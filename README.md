@@ -1,36 +1,47 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SMM Spark ✦
 
-## Getting Started
+AI-генератор постов для Instagram, Telegram, VK, TikTok и X на базе **Gemini 3.1 Flash Lite**.
 
-First, run the development server:
+- 🌐 Прод: https://smm-spark-ai.netlify.app
+- 📄 Документация: [PRD](docs/PRD.md) · [SPEC](docs/SPEC.md) · [TASKS](TASKS.md)
+
+## Возможности
+
+- Пошаговый мастер: платформа → тема → тон и параметры → результат
+- Превью поста в стиле выбранной соцсети, счётчик символов с учётом лимита платформы
+- Копирование, редактирование, перегенерация
+- История последних 20 постов в localStorage, без регистрации
+- RU / EN, светлая и тёмная тема, glassmorphism, Manrope
+
+## Запуск
 
 ```bash
+npm install
+cp .env.example .env.local   # впишите GEMINI_API_KEY
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Без ключа можно запустить mock-режим: `GEMINI_MOCK=1 npm run dev`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Переменные окружения
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Переменная       | Описание                                         |
+| ---------------- | ------------------------------------------------ |
+| `GEMINI_API_KEY` | ключ Google AI Studio (обязательно)              |
+| `GEMINI_MODEL`   | модель, по умолчанию `gemini-3.1-flash-lite`     |
+| `GEMINI_MOCK`    | `1` — отдавать тестовые ответы без вызова Gemini |
 
-## Learn More
+## Проверки
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run check        # prettier + eslint + tsc + vitest + next build
+npm run test:e2e     # Playwright: desktop + mobile, mock Gemini
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Деплой (Netlify)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npx netlify deploy --prod
+```
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+В настройках Netlify задайте `GEMINI_API_KEY` (Project configuration → Environment variables), затем сделайте повторный деплой.
