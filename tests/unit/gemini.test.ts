@@ -4,6 +4,9 @@ import type { GenerateInput } from "@/lib/types";
 
 const input: GenerateInput = {
   platform: "telegram",
+  mode: "topic",
+  sourceText: "",
+  image: false,
   topic: "Новый курс",
   audience: "",
   keywords: "",

@@ -79,9 +79,26 @@ Response 200:
 { "text": "string", "hashtags": ["#tag"], "title": "string" }
 ```
 
+Поля `mode` (`topic|text`), `sourceText` (до 3000 символов, обязателен в режиме `text`) и `image` (bool) добавлены для режима «Из моего текста» и фото.
+
 Ошибки: `400 { error: "validation", details }`, `429 { error: "rate_limited" }`, `500 { error: "missing_key" | "generation_failed" }`.
 
 Режим mock: при `GEMINI_MOCK=1` возвращается детерминированный ответ (для e2e без ключа).
+
+### POST `/api/image`
+
+Request: `{ "platform": "...", "title": "string", "text": "string 3..4000" }`
+Response 200: `{ "image": "data:image/png;base64,..." }`
+Ошибки: `429 { error: "image_quota" }` (нет квоты, на бесплатном тарифе Gemini API изображения недоступны), `429 { error: "rate_limited" }`, `502 { error: "image_failed" }`.
+Модель: `gemini-3.1-flash-lite-image` (переопределяется `GEMINI_IMAGE_MODEL`), `responseModalities: ["IMAGE"]`, `imageConfig.aspectRatio`: Instagram 4:5, TikTok 9:16, VK 1:1, Telegram и X 16:9.
+
+### Голосовой ввод
+
+Хук `useSpeechInput`: Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`), `lang = "ru-RU"`, `continuous`, `interimResults`. Финальные фразы дописываются в активное поле, промежуточные показываются под ним. Если API нет, кнопка скрыта. В чат‑артефакте Claude браузерный микрофон заблокирован, поэтому используется возможность `dictation`.
+
+### История и фото
+
+Фото сжимается на клиенте до JPEG ≤ 640px и хранится в localStorage вместе с записью. Если хранилище переполнено, фото удаляются сначала из старых записей.
 
 ## 5. Промпт
 

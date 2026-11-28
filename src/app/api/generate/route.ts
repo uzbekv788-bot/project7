@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { generateInputSchema } from "@/lib/schema";
 import { generatePost, MissingKeyError } from "@/lib/gemini";
-import { rateLimit } from "@/lib/rateLimit";
+import { isLocalMock, rateLimit } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (!rateLimit(ip)) {
+  if (!isLocalMock(ip) && !rateLimit(ip)) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
 

@@ -4,6 +4,9 @@ import type { GenerateInput } from "@/lib/types";
 
 const base: GenerateInput = {
   platform: "instagram",
+  mode: "topic",
+  sourceText: "",
+  image: true,
   topic: "Открытие кофейни",
   audience: "студенты",
   keywords: "кофе",

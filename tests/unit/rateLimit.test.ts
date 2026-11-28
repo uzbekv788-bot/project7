@@ -16,3 +16,16 @@ describe("rateLimit", () => {
     expect(rateLimit("b", 1, 1000, 0)).toBe(true);
   });
 });
+
+describe("isLocalMock", () => {
+  it("exempts loopback only in mock mode", async () => {
+    const { isLocalMock } = await import("@/lib/rateLimit");
+    const prev = process.env.GEMINI_MOCK;
+    process.env.GEMINI_MOCK = "1";
+    expect(isLocalMock("::1")).toBe(true);
+    expect(isLocalMock("10.0.0.3")).toBe(false);
+    delete process.env.GEMINI_MOCK;
+    expect(isLocalMock("::1")).toBe(false);
+    process.env.GEMINI_MOCK = prev;
+  });
+});

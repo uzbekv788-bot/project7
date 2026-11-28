@@ -21,10 +21,19 @@ export function loadHistory(): HistoryItem[] {
   }
 }
 
+/** Saves history; if storage is full, drops photos from older items (then all) and retries. */
 export function saveHistory(list: HistoryItem[]): void {
-  try {
-    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
-  } catch {
-    /* storage unavailable */
+  const attempts = [list, stripImages(list, 3), stripImages(list, 0)];
+  for (const attempt of attempts) {
+    try {
+      window.localStorage.setItem(HISTORY_KEY, JSON.stringify(attempt));
+      return;
+    } catch {
+      /* quota exceeded or storage unavailable: try a lighter version */
+    }
   }
+}
+
+export function stripImages(list: HistoryItem[], keep: number): HistoryItem[] {
+  return list.map((item, i) => (i < keep ? item : { ...item, image: undefined }));
 }

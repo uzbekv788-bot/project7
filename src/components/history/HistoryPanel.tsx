@@ -51,8 +51,23 @@ export function HistoryPanel({ onOpen }: { onOpen: (item: HistoryItem) => void }
                   <span>·</span>
                   <time dateTime={new Date(item.createdAt).toISOString()}>{fmt.format(item.createdAt)}</time>
                 </div>
-                <p className="mt-1 truncate text-sm font-bold">{item.output.title || item.input.topic}</p>
-                <p className="text-muted line-clamp-2 text-xs">{item.output.text}</p>
+                <div className="mt-1 flex gap-3">
+                  {item.image && (
+                    // eslint-disable-next-line @next/next/no-img-element -- local data URL thumbnail
+                    <img
+                      src={item.image}
+                      alt=""
+                      data-testid="history-thumb"
+                      className="h-12 w-12 shrink-0 rounded-[8px] object-cover"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold">
+                      {item.output.title || item.input.topic || item.input.sourceText}
+                    </p>
+                    <p className="text-muted line-clamp-2 text-xs">{item.output.text}</p>
+                  </div>
+                </div>
               </button>
               <button
                 type="button"

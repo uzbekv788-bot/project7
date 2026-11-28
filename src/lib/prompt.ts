@@ -38,8 +38,15 @@ export function buildSystemInstruction(input: GenerateInput): string {
 
 export function buildUserPrompt(input: GenerateInput): string {
   const length = input.platform === "x" ? "under 240 characters" : LENGTH_TEXT[input.length];
+  const source =
+    input.mode === "text"
+      ? [
+          "Turn the user's own draft below into a polished post. Keep their facts, meaning and voice; do not add new facts.",
+          `User's draft:\n"""\n${input.sourceText}\n"""`,
+        ]
+      : [`Topic: ${input.topic}`];
   const lines = [
-    `Topic: ${input.topic}`,
+    ...source,
     input.audience ? `Target audience: ${input.audience}` : "",
     input.keywords ? `Keywords to include naturally: ${input.keywords}` : "",
     `Tone: ${TONE_TEXT[input.tone]}`,
@@ -51,4 +58,32 @@ export function buildUserPrompt(input: GenerateInput): string {
     input.cta ? "End with a clear call to action." : "Do not add a call to action.",
   ];
   return lines.filter(Boolean).join("\n");
+}
+
+const IMAGE_STYLE: Record<GenerateInput["platform"], string> = {
+  instagram: "bright, aesthetic lifestyle photo, Instagram feed style",
+  telegram: "clean editorial photo suitable for a channel post cover",
+  vk: "friendly, natural photo for a community post",
+  tiktok: "vertical, dynamic, eye-catching shot, TikTok cover style",
+  x: "simple, bold photo that reads well at small size",
+};
+
+export const IMAGE_ASPECT: Record<GenerateInput["platform"], string> = {
+  instagram: "4:5",
+  telegram: "16:9",
+  vk: "1:1",
+  tiktok: "9:16",
+  x: "16:9",
+};
+
+export function buildImagePrompt(platform: GenerateInput["platform"], title: string, text: string): string {
+  return [
+    `Create a photorealistic image to illustrate a ${PLATFORM_META[platform].name} post.`,
+    title ? `Post title: ${title}` : "",
+    `Post text: ${text.slice(0, 600)}`,
+    `Style: ${IMAGE_STYLE[platform]}. High quality, natural light.`,
+    "Do not render any text, letters, captions, logos or watermarks in the image.",
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

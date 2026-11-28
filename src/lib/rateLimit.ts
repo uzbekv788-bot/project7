@@ -14,3 +14,10 @@ export function rateLimit(key: string, limit = 10, windowMs = 60_000, now = Date
 export function resetRateLimit() {
   buckets.clear();
 }
+
+const LOCAL_IPS = new Set(["local", "::1", "127.0.0.1", "::ffff:127.0.0.1"]);
+
+/** Local requests in mock mode (e2e tests, offline dev) are not rate limited. */
+export function isLocalMock(ip: string): boolean {
+  return process.env.GEMINI_MOCK === "1" && LOCAL_IPS.has(ip);
+}

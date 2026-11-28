@@ -7,6 +7,9 @@ const item = (id: string): HistoryItem => ({
   createdAt: 0,
   input: {
     platform: "vk",
+    mode: "topic",
+    sourceText: "",
+    image: false,
     topic: "t",
     audience: "",
     keywords: "",

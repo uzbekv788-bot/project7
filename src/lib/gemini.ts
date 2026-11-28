@@ -10,9 +10,10 @@ export class MissingKeyError extends Error {}
 export function mockGenerate(input: GenerateInput): GenerateOutput {
   const ru = input.lang === "ru";
   const emoji = input.emoji ? "✨ " : "";
+  const subject = input.mode === "text" ? input.sourceText : input.topic;
   const body = ru
-    ? `${emoji}${input.topic}\n\nЭто тестовый пост для ${input.platform}. Он показывает, как будет выглядеть результат генерации.`
-    : `${emoji}${input.topic}\n\nThis is a test post for ${input.platform}. It shows what a generated result looks like.`;
+    ? `${emoji}${subject}\n\nЭто тестовый пост для ${input.platform}. Он показывает, как будет выглядеть результат генерации.`
+    : `${emoji}${subject}\n\nThis is a test post for ${input.platform}. It shows what a generated result looks like.`;
   const cta = input.cta ? (ru ? "\n\n👉 Пишите в комментариях!" : "\n\n👉 Tell us in the comments!") : "";
   return {
     title: ru ? "Тестовый пост" : "Test post",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PostPreview } from "@/components/preview/PostPreview";
+import { PostPreview, type ImageStatus } from "@/components/preview/PostPreview";
 import { PLATFORM_META } from "@/lib/platforms";
 import type { GenerateOutput, Platform } from "@/lib/types";
 import { useApp } from "@/providers/AppProvider";
@@ -16,6 +16,10 @@ interface Props {
   onEdit: (text: string) => void;
   onRegenerate: () => void;
   onRestart: () => void;
+  image?: string;
+  imageStatus: ImageStatus;
+  imageError: string | null;
+  onRegenerateImage: () => void;
 }
 
 function useTypewriter(text: string, enabled: boolean) {
@@ -47,6 +51,10 @@ export function StepResult({
   onEdit,
   onRegenerate,
   onRestart,
+  image,
+  imageStatus,
+  imageError,
+  onRegenerateImage,
 }: Props) {
   const { t } = useApp();
   const [editing, setEditing] = useState(false);
@@ -129,7 +137,15 @@ export function StepResult({
           platform={platform}
           text={typed}
           hashtags={typed.length >= output.text.length ? output.hashtags : []}
+          image={image}
+          imageStatus={imageStatus}
         />
+      )}
+
+      {imageError && (
+        <p role="status" data-testid="image-error" className="text-danger text-sm font-semibold">
+          🖼 {t(`error.${imageError}` as DictKey) || t("error.image_failed")}
+        </p>
       )}
 
       <div className="flex flex-wrap gap-2">
@@ -164,6 +180,27 @@ export function StepResult({
         <button type="button" className="btn btn-ghost" onClick={onRegenerate} data-testid="regenerate-btn">
           ↻ {t("btn.regenerate")}
         </button>
+        {imageStatus !== "off" && (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={onRegenerateImage}
+            disabled={imageStatus === "loading"}
+            data-testid="regenerate-image-btn"
+          >
+            🖼 {t("image.regenerate")}
+          </button>
+        )}
+        {imageStatus === "done" && image && (
+          <a
+            className="btn btn-ghost"
+            href={image}
+            download={`smm-spark-${platform}.${image.startsWith("data:image/svg") ? "svg" : image.startsWith("data:image/jpeg") ? "jpg" : "png"}`}
+            data-testid="download-image-btn"
+          >
+            ⬇ {t("image.download")}
+          </a>
+        )}
         <button type="button" className="btn btn-ghost" onClick={onRestart} data-testid="restart-btn">
           + {t("btn.restart")}
         </button>

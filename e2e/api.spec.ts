@@ -36,3 +36,24 @@ test.describe("API /api/generate", () => {
     expect(statuses).toContain(429);
   });
 });
+
+test.describe("API /api/image", () => {
+  test.skip(({ isMobile }) => isMobile, "API checks run once");
+
+  test("returns an image data URL", async ({ request }) => {
+    const res = await request.post("/api/image", {
+      data: { platform: "instagram", title: "Кофе", text: "Открытие кофейни" },
+      headers: { "x-forwarded-for": "10.0.1.1" },
+    });
+    expect(res.status()).toBe(200);
+    expect((await res.json()).image).toMatch(/^data:image\//);
+  });
+
+  test("rejects invalid input", async ({ request }) => {
+    const res = await request.post("/api/image", {
+      data: { platform: "instagram", text: "" },
+      headers: { "x-forwarded-for": "10.0.1.2" },
+    });
+    expect(res.status()).toBe(400);
+  });
+});

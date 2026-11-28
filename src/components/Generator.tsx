@@ -2,18 +2,26 @@
 
 import { useCallback, useRef, useState } from "react";
 import { HistoryPanel } from "@/components/history/HistoryPanel";
+import type { ImageStatus } from "@/components/preview/PostPreview";
 import { Stepper } from "@/components/wizard/Stepper";
 import { StepPlatform } from "@/components/wizard/StepPlatform";
 import { StepResult } from "@/components/wizard/StepResult";
 import { StepTone } from "@/components/wizard/StepTone";
 import { StepTopic } from "@/components/wizard/StepTopic";
-import { generate as requestPost } from "@/lib/generateClient";
+import {
+  compressImage,
+  generatePostImage,
+  generate as requestPost,
+  isInClaudeViewer,
+} from "@/lib/generateClient";
 import type { GenerateInput, GenerateOutput, HistoryItem } from "@/lib/types";
 import { useApp } from "@/providers/AppProvider";
 
 const DEFAULT_INPUT: Omit<GenerateInput, "lang"> = {
   platform: "instagram",
+  mode: "topic",
   topic: "",
+  sourceText: "",
   audience: "",
   keywords: "",
   tone: "friendly",
@@ -21,7 +29,10 @@ const DEFAULT_INPUT: Omit<GenerateInput, "lang"> = {
   emoji: true,
   hashtags: true,
   cta: true,
+  image: true,
 };
+
+type Current = { id: string; createdAt: number; input: GenerateInput };
 
 export function Generator() {
   const { t, lang, pushHistory } = useApp();
@@ -32,32 +43,77 @@ export function Generator() {
   const [error, setError] = useState<string | null>(null);
   const [animate, setAnimate] = useState(false);
   const [topicTouched, setTopicTouched] = useState(false);
-  const currentId = useRef<string | null>(null);
+  const [image, setImage] = useState<string | undefined>();
+  const [imageStatus, setImageStatus] = useState<ImageStatus>("off");
+  const [imageError, setImageError] = useState<string | null>(null);
+  const current = useRef<Current | null>(null);
+  const outputRef = useRef<GenerateOutput | null>(null);
+  const imageRun = useRef(0);
   const cardRef = useRef<HTMLDivElement>(null);
 
   const patch = (p: Partial<GenerateInput>) => setInput((prev) => ({ ...prev, ...p }));
-  const topicValid = input.topic.trim().length >= 3;
+  const mainText = input.mode === "text" ? input.sourceText : input.topic;
+  const topicValid = mainText.trim().length >= 3;
+
+  const saveCurrent = useCallback(
+    (out: GenerateOutput, img?: string) => {
+      const c = current.current;
+      if (!c) return;
+      pushHistory({ id: c.id, createdAt: c.createdAt, input: c.input, output: out, image: img });
+    },
+    [pushHistory],
+  );
+
+  const makeImage = useCallback(
+    async (out: GenerateOutput, platform: GenerateInput["platform"]) => {
+      const run = ++imageRun.current;
+      setImage(undefined);
+      setImageError(null);
+      setImageStatus("loading");
+      const result = await generatePostImage({ platform, title: out.title, text: out.text });
+      if (run !== imageRun.current) return; // a newer request replaced this one
+      if (!result.ok) {
+        setImageStatus("error");
+        setImageError(result.error);
+        return;
+      }
+      setImage(result.image);
+      setImageStatus("done");
+      const small = await compressImage(result.image);
+      if (run === imageRun.current) saveCurrent(outputRef.current ?? out, small);
+    },
+    [saveCurrent],
+  );
 
   const generate = useCallback(async () => {
     const payload: GenerateInput = { ...input, lang };
+    const wantImage = payload.image && !isInClaudeViewer();
+    imageRun.current++;
     setStep(3);
     setStatus("loading");
     setError(null);
+    setImage(undefined);
+    setImageError(null);
+    setImageStatus(wantImage ? "loading" : "off");
+
     const result = await requestPost(payload);
     if (!result.ok) {
       setError(result.error);
       setStatus("error");
+      setImageStatus("off");
       return;
     }
     const out = result.output;
     const id =
       typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now());
-    currentId.current = id;
+    current.current = { id, createdAt: Date.now(), input: payload };
+    outputRef.current = out;
     setOutput(out);
     setAnimate(true);
     setStatus("done");
-    pushHistory({ id, createdAt: Date.now(), input: payload, output: out });
-  }, [input, lang, pushHistory]);
+    saveCurrent(out);
+    if (wantImage) void makeImage(out, payload.platform);
+  }, [input, lang, saveCurrent, makeImage]);
 
   const next = () => {
     if (step === 1 && !topicValid) {
@@ -72,19 +128,29 @@ export function Generator() {
   };
 
   const restart = () => {
+    imageRun.current++;
     setInput(DEFAULT_INPUT);
     setOutput(null);
     setTopicTouched(false);
-    currentId.current = null;
+    setImage(undefined);
+    setImageStatus("off");
+    setImageError(null);
+    current.current = null;
+    outputRef.current = null;
     setStep(0);
   };
 
   const openHistory = (item: HistoryItem) => {
+    imageRun.current++;
     const { lang: _lang, ...rest } = item.input;
     void _lang;
-    setInput(rest);
+    setInput({ ...DEFAULT_INPUT, ...rest });
     setOutput(item.output);
-    currentId.current = item.id;
+    outputRef.current = item.output;
+    current.current = { id: item.id, createdAt: item.createdAt, input: { ...DEFAULT_INPUT, ...item.input } };
+    setImage(item.image);
+    setImageStatus(item.image ? "done" : "off");
+    setImageError(null);
     setAnimate(false);
     setStatus("done");
     setStep(3);
@@ -95,15 +161,14 @@ export function Generator() {
     if (!output) return;
     const updated = { ...output, text };
     setOutput(updated);
+    outputRef.current = updated;
     setAnimate(false);
-    if (currentId.current) {
-      pushHistory({
-        id: currentId.current,
-        createdAt: Date.now(),
-        input: { ...input, lang },
-        output: updated,
-      });
-    }
+    if (image) void compressImage(image).then((small) => saveCurrent(updated, small));
+    else saveCurrent(updated);
+  };
+
+  const regenerateImage = () => {
+    if (output) void makeImage(output, input.platform);
   };
 
   return (
@@ -111,13 +176,15 @@ export function Generator() {
       id="generator"
       className="mx-auto grid max-w-6xl scroll-mt-24 gap-6 px-4 pb-16 lg:grid-cols-[1fr_320px]"
     >
-      <div ref={cardRef} className="glass scroll-mt-24 p-5 sm:p-7" data-testid="wizard">
+      <div ref={cardRef} className="glass min-w-0 scroll-mt-24 p-5 sm:p-7" data-testid="wizard">
         <Stepper current={step} />
         <div key={step} className="step-enter mt-7">
           {step === 0 && <StepPlatform value={input.platform} onChange={(platform) => patch({ platform })} />}
           {step === 1 && (
             <StepTopic
+              mode={input.mode}
               topic={input.topic}
+              sourceText={input.sourceText}
               audience={input.audience}
               keywords={input.keywords}
               showError={topicTouched}
@@ -135,6 +202,10 @@ export function Generator() {
               onEdit={edit}
               onRegenerate={() => void generate()}
               onRestart={restart}
+              image={image}
+              imageStatus={imageStatus}
+              imageError={imageError}
+              onRegenerateImage={regenerateImage}
             />
           )}
         </div>

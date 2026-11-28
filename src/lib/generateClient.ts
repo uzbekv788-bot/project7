@@ -78,3 +78,51 @@ export function generate(input: GenerateInput): Promise<GenerateResult> {
   const runtime = claudeRuntime();
   return runtime?.use ? generateViaClaude(runtime, input) : generateViaApi(input);
 }
+
+export type ImageResult = { ok: true; image: string } | { ok: false; error: string };
+
+/** Generates a photo for a post with Gemini via the site API. Not available inside a chat artifact. */
+export async function generatePostImage(input: {
+  platform: GenerateInput["platform"];
+  title: string;
+  text: string;
+}): Promise<ImageResult> {
+  if (isInClaudeViewer()) return { ok: false, error: "image_unavailable" };
+  try {
+    const res = await fetch("/api/image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const data = (await res.json().catch(() => ({}))) as { image?: string; error?: string };
+    if (!res.ok || typeof data.image !== "string" || !data.image.startsWith("data:image/")) {
+      return { ok: false, error: data.error === "image_quota" ? "image_quota" : "image_failed" };
+    }
+    return { ok: true, image: data.image };
+  } catch {
+    return { ok: false, error: "image_failed" };
+  }
+}
+
+/** Downscales an image data URL to a small JPEG so it fits in localStorage history. */
+export function compressImage(dataUrl: string, maxSide = 640, quality = 0.72): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return resolve(dataUrl);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      try {
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
