@@ -10,7 +10,7 @@
 | Тесты | Vitest (unit), Playwright (e2e) |
 | Качество | ESLint (next/core-web-vitals + TS), Prettier, `tsc --noEmit` |
 | Хостинг | Netlify (`@netlify/plugin-nextjs`) |
-| Репозиторий | GitHub `uzbekv788-bot/smm-spark` |
+| Репозиторий | GitHub `uzbekv788-bot/project7` |
 
 ## 2. Архитектура
 ```
