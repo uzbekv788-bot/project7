@@ -7,6 +7,7 @@ import { StepPlatform } from "@/components/wizard/StepPlatform";
 import { StepResult } from "@/components/wizard/StepResult";
 import { StepTone } from "@/components/wizard/StepTone";
 import { StepTopic } from "@/components/wizard/StepTopic";
+import { generate as requestPost } from "@/lib/generateClient";
 import type { GenerateInput, GenerateOutput, HistoryItem } from "@/lib/types";
 import { useApp } from "@/providers/AppProvider";
 
@@ -42,30 +43,20 @@ export function Generator() {
     setStep(3);
     setStatus("loading");
     setError(null);
-    try {
-      const res = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = (await res.json().catch(() => ({}))) as Partial<GenerateOutput> & { error?: string };
-      if (!res.ok || !data.text) {
-        setError(data.error && data.error !== "generation_failed" ? data.error : "generic");
-        setStatus("error");
-        return;
-      }
-      const out: GenerateOutput = { title: data.title ?? "", text: data.text, hashtags: data.hashtags ?? [] };
-      const id =
-        typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now());
-      currentId.current = id;
-      setOutput(out);
-      setAnimate(true);
-      setStatus("done");
-      pushHistory({ id, createdAt: Date.now(), input: payload, output: out });
-    } catch {
-      setError("generic");
+    const result = await requestPost(payload);
+    if (!result.ok) {
+      setError(result.error);
       setStatus("error");
+      return;
     }
+    const out = result.output;
+    const id =
+      typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now());
+    currentId.current = id;
+    setOutput(out);
+    setAnimate(true);
+    setStatus("done");
+    pushHistory({ id, createdAt: Date.now(), input: payload, output: out });
   }, [input, lang, pushHistory]);
 
   const next = () => {

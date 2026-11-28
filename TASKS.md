@@ -56,3 +56,10 @@
 - [ ] 6.3.1. Снять Visitor Access (защиту входом) в настройках Netlify — делает владелец
 - [ ] 6.4. Smoke-проверка продакшена (после снятия Visitor Access)
 - [x] 6.5. README, финальный коммит и пуш
+
+## Шаг 7. Демо в чате Claude
+
+- [x] 7.1. Клиент генерации `generateClient`: API Gemini на сайте, `sample` (Claude) внутри чата
+- [x] 7.2. Сборка в один HTML-файл (`npm run build:artifact`, esbuild + Tailwind)
+- [x] 7.3. Публикация артефакта в чате и проверка с mock-рантаймом
+- [x] 7.4. Коммит и пуш
