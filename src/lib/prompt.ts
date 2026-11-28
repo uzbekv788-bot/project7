@@ -32,7 +32,8 @@ export function buildSystemInstruction(input: GenerateInput): string {
     `Platform: ${meta.name}. ${PLATFORM_RULES[input.platform]}`,
     `Hard limit: the post text plus hashtags must not exceed ${meta.limit} characters.`,
     "Never invent concrete facts, prices, dates or contacts that the user did not provide.",
-    "Return JSON only, matching the schema: title (a short internal title, max 8 words), text (the post body WITHOUT hashtags), hashtags (array of strings starting with #).",
+    "Return JSON only, matching the schema: title (a short internal title, max 8 words), text (the post body WITHOUT hashtags), hashtags (array of strings starting with #), cover.",
+    `cover is the design of an image card for the post: headline (catchy, max 6 words, in ${language}, no hashtags), emojis (1-3 emoji that depict the subject), palette (exactly 3 hex colors like #1e3a8a that match the mood of the topic: background start, background end, accent).`,
   ].join("\n");
 }
 

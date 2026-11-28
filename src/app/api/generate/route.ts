@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateInputSchema } from "@/lib/schema";
-import { generatePost, MissingKeyError } from "@/lib/gemini";
+import { BusyError, generatePost, MissingKeyError } from "@/lib/gemini";
 import { isLocalMock, rateLimit } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -31,6 +31,9 @@ export async function POST(req: Request) {
     const output = await generatePost(parsed.data);
     return NextResponse.json(output);
   } catch (err) {
+    if (err instanceof BusyError) {
+      return NextResponse.json({ error: "busy" }, { status: 503 });
+    }
     if (err instanceof MissingKeyError) {
       return NextResponse.json({ error: "missing_key" }, { status: 500 });
     }

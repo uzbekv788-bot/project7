@@ -28,10 +28,19 @@ export interface GenerateInput {
   image: boolean;
 }
 
+/** AI-designed cover for the post, rendered in the browser when no photo is available. */
+export interface CoverSpec {
+  headline: string;
+  emojis: string[];
+  /** Three hex colors: background start, background end, accent. */
+  palette: string[];
+}
+
 export interface GenerateOutput {
   title: string;
   text: string;
   hashtags: string[];
+  cover?: CoverSpec;
 }
 
 export interface HistoryItem {

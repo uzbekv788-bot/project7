@@ -6,6 +6,7 @@ import { PLATFORM_META } from "@/lib/platforms";
 import type { GenerateOutput, Platform } from "@/lib/types";
 import { useApp } from "@/providers/AppProvider";
 import type { DictKey } from "@/lib/i18n";
+import { isInClaudeViewer } from "@/lib/generateClient";
 
 interface Props {
   platform: Platform;
@@ -19,6 +20,7 @@ interface Props {
   image?: string;
   imageStatus: ImageStatus;
   imageError: string | null;
+  imageNote?: string | null;
   onRegenerateImage: () => void;
 }
 
@@ -54,9 +56,12 @@ export function StepResult({
   image,
   imageStatus,
   imageError,
+  imageNote,
   onRegenerateImage,
 }: Props) {
   const { t } = useApp();
+  const [inChat, setInChat] = useState(false);
+  useEffect(() => setInChat(isInClaudeViewer()), []);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [copied, setCopied] = useState(false);
@@ -142,6 +147,11 @@ export function StepResult({
         />
       )}
 
+      {imageNote && !imageError && (
+        <p data-testid="image-note" className="text-muted text-sm">
+          ℹ️ {t(imageNote as DictKey)}
+        </p>
+      )}
       {imageError && (
         <p role="status" data-testid="image-error" className="text-danger text-sm font-semibold">
           🖼 {t(`error.${imageError}` as DictKey) || t("error.image_failed")}
@@ -191,7 +201,7 @@ export function StepResult({
             🖼 {t("image.regenerate")}
           </button>
         )}
-        {imageStatus === "done" && image && (
+        {imageStatus === "done" && image && !inChat && (
           <a
             className="btn btn-ghost"
             href={image}

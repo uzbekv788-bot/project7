@@ -39,3 +39,52 @@ describe("gemini", () => {
     await expect(generatePost(input)).rejects.toBeInstanceOf(MissingKeyError);
   });
 });
+
+describe("withRetry", () => {
+  it("retries transient 503 errors and then succeeds", async () => {
+    const { withRetry } = await import("@/lib/gemini");
+    let calls = 0;
+    const r = await withRetry(
+      async () => {
+        calls++;
+        if (calls < 3) throw Object.assign(new Error("high demand"), { status: 503 });
+        return "ok";
+      },
+      3,
+      1,
+    );
+    expect(r).toBe("ok");
+    expect(calls).toBe(3);
+  });
+  it("gives up with BusyError", async () => {
+    const { withRetry, BusyError } = await import("@/lib/gemini");
+    await expect(
+      withRetry(async () => Promise.reject(Object.assign(new Error("x"), { status: 503 })), 2, 1),
+    ).rejects.toBeInstanceOf(BusyError);
+  });
+  it("does not retry other errors", async () => {
+    const { withRetry } = await import("@/lib/gemini");
+    let calls = 0;
+    await expect(
+      withRetry(async () => {
+        calls++;
+        throw Object.assign(new Error("bad"), { status: 400 });
+      }),
+    ).rejects.toThrow("bad");
+    expect(calls).toBe(1);
+  });
+});
+
+describe("cover spec", () => {
+  it("sanitizes palette and emojis", async () => {
+    const { coverSchema, DEFAULT_PALETTE } = await import("@/lib/schema");
+    const c = coverSchema.parse({
+      headline: " Hi ",
+      emojis: ["☕", "", "🌴", "🔥", "🎮"],
+      palette: ["red", "#fff"],
+    });
+    expect(c.headline).toBe("Hi");
+    expect(c.emojis).toEqual(["☕", "🌴", "🔥"]);
+    expect(c.palette).toEqual(DEFAULT_PALETTE);
+  });
+});

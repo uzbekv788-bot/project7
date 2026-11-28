@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sanitizeCover } from "./coverSpec";
 import { LANGS, LENGTHS, MODES, PLATFORMS, TONES } from "./types";
 
 export const generateInputSchema = z
@@ -26,10 +27,22 @@ export const generateInputSchema = z
     }
   });
 
+export { DEFAULT_PALETTE } from "./coverSpec";
+
+export const coverSchema = z.unknown().transform((v, ctx) => {
+  const c = sanitizeCover(v);
+  if (!c) {
+    ctx.addIssue({ code: "custom", message: "Invalid cover" });
+    return z.NEVER;
+  }
+  return c;
+});
+
 export const generateOutputSchema = z.object({
   title: z.string().default(""),
   text: z.string().min(1),
   hashtags: z.array(z.string()).default([]),
+  cover: coverSchema.optional().catch(undefined),
 });
 
 export const imageInputSchema = z.object({

@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { isInClaudeViewer } from "@/lib/generateClient";
 import { LENGTHS, TONES, type GenerateInput } from "@/lib/types";
 import { useApp } from "@/providers/AppProvider";
 
@@ -20,15 +18,13 @@ interface Props {
 
 export function StepTone({ value, onChange }: Props) {
   const { t } = useApp();
-  const [inChat, setInChat] = useState(false);
-  useEffect(() => setInChat(isInClaudeViewer()), []);
   type ToggleKey = "emoji" | "hashtags" | "cta" | "image";
   const toggles: Array<{ key: ToggleKey; label: string }> = [
     { key: "emoji", label: t("opt.emoji") },
     { key: "hashtags", label: t("opt.hashtags") },
     { key: "cta", label: t("opt.cta") },
   ];
-  if (!inChat) toggles.push({ key: "image", label: `🖼 ${t("opt.image")}` });
+  toggles.push({ key: "image", label: `🖼 ${t("opt.image")}` });
 
   return (
     <div className="space-y-6">

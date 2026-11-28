@@ -6,6 +6,31 @@ import type { GenerateInput, GenerateOutput } from "./types";
 export const DEFAULT_MODEL = "gemini-3.1-flash-lite";
 
 export class MissingKeyError extends Error {}
+export class BusyError extends Error {}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function isTransient(err: unknown): boolean {
+  const status = (err as { status?: number })?.status;
+  return (
+    status === 503 ||
+    status === 500 ||
+    /UNAVAILABLE|high demand|overloaded/i.test(String((err as Error)?.message))
+  );
+}
+
+/** Retries transient Gemini errors (503 "high demand") with a short backoff. */
+export async function withRetry<T>(fn: () => Promise<T>, attempts = 3, delayMs = 800): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!isTransient(err)) throw err;
+      if (i >= attempts - 1) throw new BusyError("Gemini is overloaded");
+      await sleep(delayMs * (i + 1));
+    }
+  }
+}
 
 export function mockGenerate(input: GenerateInput): GenerateOutput {
   const ru = input.lang === "ru";
@@ -19,6 +44,11 @@ export function mockGenerate(input: GenerateInput): GenerateOutput {
     title: ru ? "Тестовый пост" : "Test post",
     text: body + cta,
     hashtags: input.hashtags ? ["#smm", "#smmspark"] : [],
+    cover: {
+      headline: ru ? "Тестовая обложка" : "Test cover",
+      emojis: ["☕", "✨"],
+      palette: ["#1e1b4b", "#be185d", "#fbbf24"],
+    },
   };
 }
 
@@ -29,24 +59,35 @@ export async function generatePost(input: GenerateInput): Promise<GenerateOutput
   if (!apiKey) throw new MissingKeyError("GEMINI_API_KEY is not set");
 
   const ai = new GoogleGenAI({ apiKey });
-  const response = await ai.models.generateContent({
-    model: process.env.GEMINI_MODEL || DEFAULT_MODEL,
-    contents: buildUserPrompt(input),
-    config: {
-      systemInstruction: buildSystemInstruction(input),
-      temperature: 0.9,
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          title: { type: Type.STRING },
-          text: { type: Type.STRING },
-          hashtags: { type: Type.ARRAY, items: { type: Type.STRING } },
+  const response = await withRetry(() =>
+    ai.models.generateContent({
+      model: process.env.GEMINI_MODEL || DEFAULT_MODEL,
+      contents: buildUserPrompt(input),
+      config: {
+        systemInstruction: buildSystemInstruction(input),
+        temperature: 0.9,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING },
+            text: { type: Type.STRING },
+            hashtags: { type: Type.ARRAY, items: { type: Type.STRING } },
+            cover: {
+              type: Type.OBJECT,
+              properties: {
+                headline: { type: Type.STRING },
+                emojis: { type: Type.ARRAY, items: { type: Type.STRING } },
+                palette: { type: Type.ARRAY, items: { type: Type.STRING } },
+              },
+              required: ["headline", "emojis", "palette"],
+            },
+          },
+          required: ["title", "text", "hashtags", "cover"],
         },
-        required: ["title", "text", "hashtags"],
       },
-    },
-  });
+    }),
+  );
 
   const parsed = generateOutputSchema.parse(JSON.parse(response.text ?? "{}"));
   return {

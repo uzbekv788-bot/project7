@@ -120,7 +120,7 @@ test("photo can be turned off", async ({ page }) => {
   expect(imageCalls).toBe(0);
 });
 
-test("explains when the image quota is missing", async ({ page }) => {
+test("without Gemini photo quota draws an AI cover instead", async ({ page }) => {
   await page.route("**/api/image", (route) =>
     route.fulfill({ status: 429, contentType: "application/json", body: '{"error":"image_quota"}' }),
   );
@@ -129,6 +129,21 @@ test("explains when the image quota is missing", async ({ page }) => {
   await page.getByTestId("topic-input").fill("Открытие кофейни");
   await page.getByTestId("next-btn").click();
   await page.getByTestId("next-btn").click();
-  await expect(page.getByTestId("post-hashtags")).toBeVisible();
-  await expect(page.getByTestId("image-error")).toContainText("платный тариф");
+  await expect(page.getByTestId("post-image")).toBeVisible();
+  await expect(page.getByTestId("post-image")).toHaveAttribute("src", /^data:image\/png;base64,/);
+  await expect(page.getByTestId("image-note")).toContainText("AI-обложку");
+  await expect(page.getByTestId("image-error")).toHaveCount(0);
+  await expect(page.getByTestId("history-thumb")).toHaveCount(1);
+});
+
+test("shows a clear message when Gemini is overloaded", async ({ page }) => {
+  await page.route("**/api/generate", (route) =>
+    route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"busy"}' }),
+  );
+  await page.goto("/");
+  await page.getByTestId("next-btn").click();
+  await page.getByTestId("topic-input").fill("Открытие кофейни");
+  await page.getByTestId("next-btn").click();
+  await page.getByTestId("next-btn").click();
+  await expect(page.getByTestId("result-error")).toContainText("перегружен");
 });

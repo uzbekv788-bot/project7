@@ -1,4 +1,5 @@
 import { buildSystemInstruction, buildUserPrompt } from "./prompt";
+import { sanitizeCover } from "./coverSpec";
 import type { GenerateInput, GenerateOutput } from "./types";
 
 export type GenerateResult = { ok: true; output: GenerateOutput } | { ok: false; error: string };
@@ -30,6 +31,7 @@ function normalize(raw: unknown): GenerateOutput | null {
     title: typeof r.title === "string" ? r.title : "",
     text: r.text.trim(),
     hashtags: tags.map((h) => (h.startsWith("#") ? h : `#${h}`).replace(/\s+/g, "")),
+    cover: sanitizeCover(r.cover),
   };
 }
 
@@ -41,7 +43,7 @@ async function generateViaClaude(runtime: ClaudeRuntime, input: GenerateInput): 
     "",
     buildUserPrompt(input),
     "",
-    'Answer with JSON only: {"title": string, "text": string, "hashtags": string[]}',
+    'Answer with JSON only: {"title": string, "text": string, "hashtags": string[], "cover": {"headline": string, "emojis": string[], "palette": [string, string, string]}}',
   ].join("\n");
   try {
     const out = normalize(await sample.json(prompt, { modelTier: "quick", cache: false }));

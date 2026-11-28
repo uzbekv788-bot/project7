@@ -14,6 +14,7 @@ import {
   generate as requestPost,
   isInClaudeViewer,
 } from "@/lib/generateClient";
+import { renderCover } from "@/lib/cover";
 import type { GenerateInput, GenerateOutput, HistoryItem } from "@/lib/types";
 import { useApp } from "@/providers/AppProvider";
 
@@ -46,6 +47,7 @@ export function Generator() {
   const [image, setImage] = useState<string | undefined>();
   const [imageStatus, setImageStatus] = useState<ImageStatus>("off");
   const [imageError, setImageError] = useState<string | null>(null);
+  const [imageNote, setImageNote] = useState<string | null>(null);
   const current = useRef<Current | null>(null);
   const outputRef = useRef<GenerateOutput | null>(null);
   const imageRun = useRef(0);
@@ -69,17 +71,36 @@ export function Generator() {
       const run = ++imageRun.current;
       setImage(undefined);
       setImageError(null);
+      setImageNote(null);
       setImageStatus("loading");
-      const result = await generatePostImage({ platform, title: out.title, text: out.text });
-      if (run !== imageRun.current) return; // a newer request replaced this one
-      if (!result.ok) {
+
+      let img: string | undefined;
+      let note: string | null = null;
+      // 1) A real photo from Gemini (site only; needs a paid Gemini API plan).
+      if (!isInClaudeViewer()) {
+        const photo = await generatePostImage({ platform, title: out.title, text: out.text });
+        if (run !== imageRun.current) return;
+        if (photo.ok) img = photo.image;
+        else note = photo.error === "image_quota" ? "image.coverNote" : null;
+      }
+      // 2) Otherwise draw the AI-designed cover in the browser.
+      if (!img) {
+        try {
+          img = await renderCover(out.cover, platform, run * 7919 + Date.now());
+        } catch {
+          img = undefined;
+        }
+      }
+      if (run !== imageRun.current) return;
+      if (!img) {
         setImageStatus("error");
-        setImageError(result.error);
+        setImageError("image_failed");
         return;
       }
-      setImage(result.image);
+      setImage(img);
+      setImageNote(note);
       setImageStatus("done");
-      const small = await compressImage(result.image);
+      const small = await compressImage(img);
       if (run === imageRun.current) saveCurrent(outputRef.current ?? out, small);
     },
     [saveCurrent],
@@ -87,13 +108,14 @@ export function Generator() {
 
   const generate = useCallback(async () => {
     const payload: GenerateInput = { ...input, lang };
-    const wantImage = payload.image && !isInClaudeViewer();
+    const wantImage = payload.image;
     imageRun.current++;
     setStep(3);
     setStatus("loading");
     setError(null);
     setImage(undefined);
     setImageError(null);
+    setImageNote(null);
     setImageStatus(wantImage ? "loading" : "off");
 
     const result = await requestPost(payload);
@@ -135,6 +157,7 @@ export function Generator() {
     setImage(undefined);
     setImageStatus("off");
     setImageError(null);
+    setImageNote(null);
     current.current = null;
     outputRef.current = null;
     setStep(0);
@@ -205,6 +228,7 @@ export function Generator() {
               image={image}
               imageStatus={imageStatus}
               imageError={imageError}
+              imageNote={imageNote}
               onRegenerateImage={regenerateImage}
             />
           )}
