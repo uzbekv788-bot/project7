@@ -15,7 +15,7 @@ export function Header() {
           >
             ✦
           </span>
-          <span>{t("brand")}</span>
+          <span className="whitespace-nowrap">{t("brand")}</span>
         </a>
         <div className="flex items-center gap-2">
           <a href="#history" className="btn btn-ghost hidden px-3 py-2 text-sm sm:inline-flex">
