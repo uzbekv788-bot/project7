@@ -66,7 +66,11 @@ export function PostPreview({ platform, text, hashtags }: Props) {
           {text}
         </p>
         {hashtags.length > 0 && (
-          <p data-testid="post-hashtags" className="mt-3 text-sm font-semibold" style={{ color: "var(--accent)" }}>
+          <p
+            data-testid="post-hashtags"
+            className="mt-3 text-sm font-semibold"
+            style={{ color: "var(--accent)" }}
+          >
             {hashtags.join(" ")}
           </p>
         )}

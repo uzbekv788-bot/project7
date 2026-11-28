@@ -20,7 +20,11 @@ export function HistoryPanel({ onOpen }: { onOpen: (item: HistoryItem) => void }
           {t("history.title")} <span className="text-muted text-sm">({history.length})</span>
         </h2>
         {history.length > 0 && (
-          <button type="button" className="text-muted text-sm font-semibold hover:underline" onClick={clearHistory}>
+          <button
+            type="button"
+            className="text-muted text-sm font-semibold hover:underline"
+            onClick={clearHistory}
+          >
             {t("history.clear")}
           </button>
         )}
@@ -30,8 +34,17 @@ export function HistoryPanel({ onOpen }: { onOpen: (item: HistoryItem) => void }
       ) : (
         <ul className="max-h-[560px] space-y-2 overflow-y-auto pr-1">
           {history.map((item) => (
-            <li key={item.id} data-testid="history-item" className="glass-strong group p-3 transition-all hover:-translate-y-0.5">
-              <button type="button" className="w-full text-left" onClick={() => onOpen(item)} aria-label={`${t("history.open")}: ${item.output.title}`}>
+            <li
+              key={item.id}
+              data-testid="history-item"
+              className="glass-strong group p-3 transition-all hover:-translate-y-0.5"
+            >
+              <button
+                type="button"
+                className="w-full text-left"
+                onClick={() => onOpen(item)}
+                aria-label={`${t("history.open")}: ${item.output.title}`}
+              >
                 <div className="text-muted flex items-center gap-1.5 text-xs">
                   <span aria-hidden="true">{PLATFORM_META[item.input.platform].icon}</span>
                   <span>{PLATFORM_META[item.input.platform].name}</span>

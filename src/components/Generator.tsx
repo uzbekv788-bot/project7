@@ -55,7 +55,8 @@ export function Generator() {
         return;
       }
       const out: GenerateOutput = { title: data.title ?? "", text: data.text, hashtags: data.hashtags ?? [] };
-      const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now());
+      const id =
+        typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now());
       currentId.current = id;
       setOutput(out);
       setAnimate(true);
@@ -105,12 +106,20 @@ export function Generator() {
     setOutput(updated);
     setAnimate(false);
     if (currentId.current) {
-      pushHistory({ id: currentId.current, createdAt: Date.now(), input: { ...input, lang }, output: updated });
+      pushHistory({
+        id: currentId.current,
+        createdAt: Date.now(),
+        input: { ...input, lang },
+        output: updated,
+      });
     }
   };
 
   return (
-    <section id="generator" className="mx-auto grid max-w-6xl scroll-mt-24 gap-6 px-4 pb-16 lg:grid-cols-[1fr_320px]">
+    <section
+      id="generator"
+      className="mx-auto grid max-w-6xl scroll-mt-24 gap-6 px-4 pb-16 lg:grid-cols-[1fr_320px]"
+    >
       <div ref={cardRef} className="glass scroll-mt-24 p-5 sm:p-7" data-testid="wizard">
         <Stepper current={step} />
         <div key={step} className="step-enter mt-7">

@@ -38,7 +38,16 @@ function useTypewriter(text: string, enabled: boolean) {
   return shown;
 }
 
-export function StepResult({ platform, status, output, error, animate, onEdit, onRegenerate, onRestart }: Props) {
+export function StepResult({
+  platform,
+  status,
+  output,
+  error,
+  animate,
+  onEdit,
+  onRegenerate,
+  onRestart,
+}: Props) {
   const { t } = useApp();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -116,7 +125,11 @@ export function StepResult({ platform, status, output, error, animate, onEdit, o
           aria-label={t("btn.edit")}
         />
       ) : (
-        <PostPreview platform={platform} text={typed} hashtags={typed.length >= output.text.length ? output.hashtags : []} />
+        <PostPreview
+          platform={platform}
+          text={typed}
+          hashtags={typed.length >= output.text.length ? output.hashtags : []}
+        />
       )}
 
       <div className="flex flex-wrap gap-2">

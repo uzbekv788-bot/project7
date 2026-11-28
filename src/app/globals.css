@@ -116,115 +116,114 @@ body {
 }
 
 @layer components {
-.glass {
-  background: var(--glass-bg);
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-}
-.glass-strong {
-  background: var(--glass-strong);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius);
-}
+  .glass {
+    background: var(--glass-bg);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .glass-strong {
+    background: var(--glass-strong);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+  }
 
-.text-gradient {
-  background: var(--gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
+  .text-gradient {
+    background: var(--gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
 
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  border-radius: var(--radius-sm);
-  padding: 0.7rem 1.2rem;
-  font-weight: 700;
-  font-size: 0.95rem;
-  transition:
-    transform 0.15s ease,
-    box-shadow 0.2s ease,
-    opacity 0.2s ease,
-    background 0.2s ease;
-  cursor: pointer;
-}
-.btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-.btn:focus-visible,
-.focus-ring:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--ring);
-}
-.btn-primary {
-  background: var(--gradient);
-  color: #fff;
-  box-shadow: 0 8px 24px -8px rgba(236, 72, 153, 0.55);
-}
-.btn-primary:not(:disabled):hover {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 28px -8px rgba(236, 72, 153, 0.65);
-}
-.btn-ghost {
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  color: var(--fg);
-}
-.btn-ghost:not(:disabled):hover {
-  background: var(--glass-strong);
-}
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-sm);
+    padding: 0.7rem 1.2rem;
+    font-weight: 700;
+    font-size: 0.95rem;
+    transition:
+      transform 0.15s ease,
+      box-shadow 0.2s ease,
+      opacity 0.2s ease,
+      background 0.2s ease;
+    cursor: pointer;
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn:focus-visible,
+  .focus-ring:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--ring);
+  }
+  .btn-primary {
+    background: var(--gradient);
+    color: #fff;
+    box-shadow: 0 8px 24px -8px rgba(236, 72, 153, 0.55);
+  }
+  .btn-primary:not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 12px 28px -8px rgba(236, 72, 153, 0.65);
+  }
+  .btn-ghost {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    color: var(--fg);
+  }
+  .btn-ghost:not(:disabled):hover {
+    background: var(--glass-strong);
+  }
 
-.field {
-  width: 100%;
-  background: var(--input-bg);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-sm);
-  padding: 0.75rem 0.9rem;
-  color: var(--fg);
-  transition:
-    box-shadow 0.2s ease,
-    border-color 0.2s ease;
-}
-.field::placeholder {
-  color: var(--muted);
-  opacity: 0.8;
-}
-.field:focus {
-  outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--ring);
-}
+  .field {
+    width: 100%;
+    background: var(--input-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    padding: 0.75rem 0.9rem;
+    color: var(--fg);
+    transition:
+      box-shadow 0.2s ease,
+      border-color 0.2s ease;
+  }
+  .field::placeholder {
+    color: var(--muted);
+    opacity: 0.8;
+  }
+  .field:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--ring);
+  }
 
-.choice {
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--glass-border);
-  background: var(--glass-bg);
-  transition:
-    transform 0.15s ease,
-    border-color 0.2s ease,
-    background 0.2s ease;
-  cursor: pointer;
-}
-.choice:hover {
-  transform: translateY(-2px);
-}
-.choice[aria-checked="true"],
-.choice[aria-pressed="true"] {
-  border-color: var(--accent);
-  background:
-    linear-gradient(var(--glass-strong), var(--glass-strong)) padding-box,
-    var(--gradient) border-box;
-  border: 2px solid transparent;
-}
-
+  .choice {
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--glass-border);
+    background: var(--glass-bg);
+    transition:
+      transform 0.15s ease,
+      border-color 0.2s ease,
+      background 0.2s ease;
+    cursor: pointer;
+  }
+  .choice:hover {
+    transform: translateY(-2px);
+  }
+  .choice[aria-checked="true"],
+  .choice[aria-pressed="true"] {
+    border-color: var(--accent);
+    background:
+      linear-gradient(var(--glass-strong), var(--glass-strong)) padding-box,
+      var(--gradient) border-box;
+    border: 2px solid transparent;
+  }
 }
 
 .step-enter {
@@ -242,12 +241,7 @@ body {
 }
 
 .shimmer {
-  background: linear-gradient(
-    90deg,
-    var(--glass-bg) 0%,
-    var(--glass-strong) 50%,
-    var(--glass-bg) 100%
-  );
+  background: linear-gradient(90deg, var(--glass-bg) 0%, var(--glass-strong) 50%, var(--glass-bg) 100%);
   background-size: 200% 100%;
   animation: shimmer 1.2s linear infinite;
   border-radius: 6px;

@@ -9,7 +9,11 @@ export function StepPlatform({ value, onChange }: { value: Platform; onChange: (
   return (
     <div>
       <h2 className="text-2xl font-extrabold">{t("platform.title")}</h2>
-      <div role="radiogroup" aria-label={t("step.platform")} className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div
+        role="radiogroup"
+        aria-label={t("step.platform")}
+        className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-5"
+      >
         {PLATFORMS.map((p) => {
           const meta = PLATFORM_META[p];
           return (

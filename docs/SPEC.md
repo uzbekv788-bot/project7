@@ -1,18 +1,20 @@
 # SPEC — SMM Spark
 
 ## 1. Стек
-| Слой | Технология |
-|------|-----------|
-| Фреймворк | Next.js 15 (App Router), React 19, TypeScript (strict) |
-| Стили | Tailwind CSS v4, CSS-переменные (дизайн-токены) |
-| AI | `@google/genai`, модель `gemini-3.1-flash-lite` (переопределяется через `GEMINI_MODEL`) |
-| Валидация | zod |
-| Тесты | Vitest (unit), Playwright (e2e) |
-| Качество | ESLint (next/core-web-vitals + TS), Prettier, `tsc --noEmit` |
-| Хостинг | Netlify (`@netlify/plugin-nextjs`) |
-| Репозиторий | GitHub `uzbekv788-bot/project7` |
+
+| Слой        | Технология                                                                              |
+| ----------- | --------------------------------------------------------------------------------------- |
+| Фреймворк   | Next.js 15 (App Router), React 19, TypeScript (strict)                                  |
+| Стили       | Tailwind CSS v4, CSS-переменные (дизайн-токены)                                         |
+| AI          | `@google/genai`, модель `gemini-3.1-flash-lite` (переопределяется через `GEMINI_MODEL`) |
+| Валидация   | zod                                                                                     |
+| Тесты       | Vitest (unit), Playwright (e2e)                                                         |
+| Качество    | ESLint (next/core-web-vitals + TS), Prettier, `tsc --noEmit`                            |
+| Хостинг     | Netlify (`@netlify/plugin-nextjs`)                                                      |
+| Репозиторий | GitHub `uzbekv788-bot/project7`                                                         |
 
 ## 2. Архитектура
+
 ```
 Browser (React client)
   ├─ Wizard (Platform → Topic → Tone → Result)
@@ -30,6 +32,7 @@ Gemini API (generativelanguage.googleapis.com)
 ```
 
 ## 3. Структура каталогов
+
 ```
 src/
   app/
@@ -50,8 +53,11 @@ e2e/*.spec.ts
 ```
 
 ## 4. API
+
 ### POST `/api/generate`
+
 Request:
+
 ```json
 {
   "platform": "instagram|telegram|vk|tiktok|x",
@@ -60,30 +66,39 @@ Request:
   "keywords": "string 0..200",
   "tone": "friendly|expert|humor|inspiring|selling",
   "length": "short|medium|long",
-  "emoji": true, "hashtags": true, "cta": true,
+  "emoji": true,
+  "hashtags": true,
+  "cta": true,
   "lang": "ru|en"
 }
 ```
+
 Response 200:
+
 ```json
 { "text": "string", "hashtags": ["#tag"], "title": "string" }
 ```
+
 Ошибки: `400 { error: "validation", details }`, `429 { error: "rate_limited" }`, `500 { error: "missing_key" | "generation_failed" }`.
 
 Режим mock: при `GEMINI_MOCK=1` возвращается детерминированный ответ (для e2e без ключа).
 
 ## 5. Промпт
+
 - System instruction: роль SMM-копирайтера, правила платформы (лимиты: X ≤ 280 символов, Instagram ≤ 2200, Telegram ≤ 4096, VK ≤ 3000, TikTok ≤ 2200), язык ответа, запрет на выдуманные факты.
 - Длина: short ≈ 40–80 слов, medium ≈ 100–180, long ≈ 220–350 (для X всегда short).
 - Структурированный JSON-вывод через `responseSchema`.
 
 ## 6. Модели данных
+
 ```ts
 type HistoryItem = { id: string; createdAt: number; input: GenerateInput; output: GenerateOutput };
 ```
+
 Хранится максимум 20 записей, новые добавляются в начало.
 
 ## 7. Дизайн-система
+
 - Шрифт: Manrope 400/500/600/700/800 (next/font, кириллица + латиница).
 - Акцент: градиент `#8B5CF6 → #EC4899`; `--accent: #8B5CF6`, `--accent-2: #EC4899`.
 - Glass: `background: var(--glass-bg)`, `backdrop-filter: blur(16px) saturate(160%)`, граница 1px `var(--glass-border)`.
@@ -92,10 +107,12 @@ type HistoryItem = { id: string; createdAt: number; input: GenerateInput; output
 - Анимации: fade/slide между шагами (200–300 мс), hover-подъём карточек, эффект «печати» результата; учитывается `prefers-reduced-motion`.
 
 ## 8. Тестирование
+
 - Unit: schema, prompt, history, rateLimit.
 - E2E (Playwright, mock-режим): полный проход мастера, валидация, копирование, история, переключение темы и языка, мобильный вьюпорт.
 - Smoke против live Gemini при наличии ключа.
 
 ## 9. Деплой
+
 - `netlify.toml`: build `npm run build`, плагин `@netlify/plugin-nextjs`.
 - Переменные окружения Netlify: `GEMINI_API_KEY` (секрет, задаёт владелец), `GEMINI_MODEL` (опционально).
