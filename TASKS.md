@@ -52,6 +52,7 @@
 
 - [x] 6.1. `netlify.toml` и плагин Next.js
 - [x] 6.2. Деплой через Netlify CLI
-- [ ] 6.3. Переменная `GEMINI_API_KEY` в Netlify (задаёт владелец) и снятие Visitor Access
-- [ ] 6.4. Smoke-проверка продакшена
+- [x] 6.3. Переменная `GEMINI_API_KEY` в Netlify, реальная генерация Gemini 3.1 Flash Lite проверена
+- [ ] 6.3.1. Снять Visitor Access (защиту входом) в настройках Netlify — делает владелец
+- [ ] 6.4. Smoke-проверка продакшена (после снятия Visitor Access)
 - [x] 6.5. README, финальный коммит и пуш
