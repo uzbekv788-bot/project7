@@ -1,4 +1,5 @@
 import { Logo } from "./Logo";
+import { FitWordmark } from "@/components/fx/FitWordmark";
 import { phoneHref } from "@/lib/format";
 import type { SiteSettings } from "@/lib/content/types";
 
@@ -45,6 +46,7 @@ export function Footer({ brand, contacts }: { brand: string; contacts: SiteSetti
             </p>
           </div>
         </div>
+        <FitWordmark text={brand} />
         <p className="border-t border-line pt-6 text-[13px] text-ink-3">
           © {new Date().getFullYear()} {brand}. Цены указаны в сумах без учёта запчастей
         </p>

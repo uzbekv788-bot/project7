@@ -1,5 +1,6 @@
 import type { SiteSettings } from "@/lib/content/types";
 import { media } from "@/lib/media";
+import { MaskReveal } from "@/components/fx/MaskReveal";
 
 /** Picture + text band, alternating sides like a printed brochure spread */
 export function Band({
@@ -40,7 +41,7 @@ export function Band({
 export function Workshop({ about }: { about: SiteSettings["about"] }) {
   return (
     <Band id="about" image="still-lift.jpg" alt="Бокс с подъёмником, машина поднята для осмотра">
-      <h2 className="display text-[clamp(34px,4.4vw,56px)] text-ink">{about.title}</h2>
+      <MaskReveal text={about.title} className="display text-[clamp(34px,4.4vw,56px)] text-ink" />
       <p className="mt-5 max-w-[32rem] text-[17px] leading-[27px] text-ink-2">{about.text}</p>
       <dl className="mt-10 grid max-w-[32rem] grid-cols-3 gap-4 border-t border-line pt-6">
         {about.facts.map((f) => (

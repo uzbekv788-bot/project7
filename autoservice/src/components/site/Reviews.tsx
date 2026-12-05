@@ -1,5 +1,6 @@
 import { Star } from "lucide-react";
 import type { Review } from "@/lib/content/types";
+import { MaskReveal } from "@/components/fx/MaskReveal";
 
 function Stars({ rating }: { rating: number }) {
   return (
@@ -22,7 +23,10 @@ export function Reviews({ reviews }: { reviews: Review[] }) {
   return (
     <section id="reviews" className="scroll-mt-20 border-y border-line bg-card">
       <div className="mx-auto max-w-[1240px] px-[clamp(20px,4vw,48px)] py-20 md:py-28">
-        <h2 className="display text-[clamp(34px,4.4vw,56px)] text-ink">Что пишут клиенты</h2>
+        <MaskReveal
+          text="Что пишут клиенты"
+          className="display text-[clamp(34px,4.4vw,56px)] text-ink"
+        />
         <div className="mt-12 grid grid-cols-1 gap-12 lg:grid-cols-[1.15fr_1fr] lg:gap-20">
           <figure className="self-start">
             <Stars rating={lead.rating} />

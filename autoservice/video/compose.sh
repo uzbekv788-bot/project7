@@ -18,4 +18,5 @@ ffmpeg -loglevel error -y -ss 2.6 -i out/master.mp4 -frames:v 1 -vf scale=1200:-
 ffmpeg -loglevel error -y -ss 4.4 -i out/master.mp4 -frames:v 1 -vf scale=1200:-2 -q:v 4 "$OUT/still-brake.jpg"
 ffmpeg -loglevel error -y -ss 7.3 -i out/master.mp4 -frames:v 1 -vf scale=1200:-2 -q:v 4 "$OUT/still-diag.jpg"
 ffmpeg -loglevel error -y -ss 11.6 -i out/master.mp4 -frames:v 1 -vf scale=1200:-2 -q:v 4 "$OUT/still-plate.jpg"
+ffmpeg -loglevel error -y -ss 9.9 -i out/master.mp4 -frames:v 1 -vf "scale=1200:-2,eq=brightness=0.04:contrast=1.1" -q:v 4 "$OUT/still-drive.jpg"
 ls -la "$OUT"

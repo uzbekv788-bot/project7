@@ -1,5 +1,6 @@
 import { Clock, MapPin, Phone, Send } from "lucide-react";
 import { BookingForm } from "./BookingForm";
+import { MaskReveal } from "@/components/fx/MaskReveal";
 import { phoneHref } from "@/lib/format";
 import type { Service, SiteSettings } from "@/lib/content/types";
 
@@ -30,7 +31,7 @@ export function Contacts({
     <section id="contacts" className="scroll-mt-20">
       <div className="mx-auto grid max-w-[1240px] grid-cols-1 gap-12 px-[clamp(20px,4vw,48px)] py-20 md:py-28 lg:grid-cols-[1fr_1.3fr] lg:gap-20">
         <div>
-          <h2 className="display text-[clamp(34px,4.4vw,56px)] text-ink">Контакты</h2>
+          <MaskReveal text="Контакты" className="display text-[clamp(34px,4.4vw,56px)] text-ink" />
           <ul className="mt-8 divide-y divide-line border-y border-line">
             {rows.map(({ icon: Icon, title, sub, href }) => (
               <li key={title} className="flex gap-3 py-4">

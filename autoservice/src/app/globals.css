@@ -121,3 +121,57 @@
   --color-positive: #16794a;
   --shadow-paper: 0 40px 90px -30px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.04);
 }
+
+/* pointer light on the price grid (see components/fx/useSpotlight.ts) */
+.spot-card {
+  --x: -9999px;
+  --y: -9999px;
+  position: relative;
+  isolation: isolate;
+}
+.spot-card > * {
+  position: relative;
+  z-index: 1;
+}
+.spot-card::before,
+.spot-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 400ms var(--ease-out-soft);
+}
+/* border light: masked down to a 1px ring, reaches neighbouring cards too */
+.spot-card::before {
+  inset: -1px;
+  padding: 1px;
+  background: radial-gradient(
+    340px circle at var(--x) var(--y),
+    rgb(127 165 255 / 0.55),
+    transparent 45%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+/* surface light: only the hovered card */
+.spot-card::after {
+  background: radial-gradient(
+    520px circle at var(--x) var(--y),
+    rgb(42 95 240 / 0.12),
+    transparent 42%
+  );
+}
+@media (hover: hover) and (pointer: fine) {
+  .spot-grid:hover .spot-card::before,
+  .spot-card:hover::after {
+    opacity: 1;
+  }
+}

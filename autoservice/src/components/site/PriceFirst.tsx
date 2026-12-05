@@ -1,5 +1,6 @@
 import { WorkOrder } from "./WorkOrder";
 import type { SiteSettings } from "@/lib/content/types";
+import { MaskReveal } from "@/components/fx/MaskReveal";
 
 const points = [
   "Диагностика на подъёмнике при вас",
@@ -12,7 +13,10 @@ export function PriceFirst({ order }: { order: SiteSettings["workOrder"] }) {
     <section id="order" className="scroll-mt-20">
       <div className="mx-auto grid max-w-[1240px] grid-cols-1 items-center gap-14 px-[clamp(20px,4vw,48px)] py-20 md:py-28 lg:grid-cols-[1fr_1fr] lg:gap-20">
         <div>
-          <h2 className="display text-[clamp(34px,4.4vw,56px)] text-ink">Цена до начала работ</h2>
+          <MaskReveal
+            text="Цена до начала работ"
+            className="display text-[clamp(34px,4.4vw,56px)] text-ink"
+          />
           <p className="mt-5 max-w-[32rem] text-[17px] leading-[27px] text-ink-2">
             Ключи берём только после того, как вы увидели заказ-наряд. Итог в чеке совпадает с ним
             до сума.
