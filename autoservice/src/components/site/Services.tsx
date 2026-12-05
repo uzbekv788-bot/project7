@@ -19,7 +19,7 @@ export function Services({ services }: { services: Service[] }) {
   return (
     <section id="services" className="scroll-mt-16 border-t border-line bg-card">
       <div className="mx-auto max-w-[1200px] px-5 py-20 md:px-8 md:py-28">
-        <div className="grid gap-6 lg:grid-cols-[1fr_2fr] lg:gap-16">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_2fr] lg:gap-16">
           <div className="lg:sticky lg:top-24 lg:self-start">
             <h2 className="text-[32px] font-medium leading-[1.15] tracking-[-0.02em] md:text-[40px]">
               Цены на работы
@@ -30,7 +30,7 @@ export function Services({ services }: { services: Service[] }) {
             </p>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <LayoutGroup>
               <div
                 role="tablist"

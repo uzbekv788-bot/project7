@@ -43,6 +43,10 @@ describe("Uzbek phones", () => {
   it("builds tel links and strips extra digits", () => {
     expect(phoneHref("+998 71 200-45-45")).toBe("tel:+998712004545");
     expect(phoneDigits("+998 90 123 45 67 89")).toBe("901234567");
+    // full number pasted after the auto-filled prefix
+    expect(formatPhoneUz("+998 +998 93 555-12-34")).toBe("+998 93 555-12-34");
+    expect(formatPhoneUz("+998 99 812-34-56")).toBe("+998 99 812-34-56");
+    expect(formatPhoneUz("+998 99 8")).toBe("+998 99 8");
   });
 });
 

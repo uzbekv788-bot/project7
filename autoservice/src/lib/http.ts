@@ -54,6 +54,7 @@ export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response
 const buckets = new Map<string, number[]>();
 
 export function rateLimit(key: string, limit: number, windowMs: number): boolean {
+  if (process.env.RATE_LIMIT_OFF === "1") return true; // e2e only
   const now = Date.now();
   const list = (buckets.get(key) ?? []).filter((t) => now - t < windowMs);
   if (list.length >= limit) {

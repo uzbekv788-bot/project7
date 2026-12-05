@@ -59,8 +59,11 @@ const UZ_CODES = new Set([
 /** Returns the 9 national digits (XX XXX XX XX) or the digits typed so far */
 export function phoneDigits(input: string): string {
   let digits = input.replace(/\D/g, "");
-  if (digits.startsWith("998")) digits = digits.slice(3);
-  else if (digits.startsWith("8") && digits.length > 9) digits = digits.slice(1);
+  // "+998" prefix, possibly twice when a full number is pasted after the auto-filled prefix
+  if (digits.startsWith("998")) {
+    digits = digits.slice(3);
+    while (digits.startsWith("998") && digits.length > 9) digits = digits.slice(3);
+  } else if (digits.startsWith("8") && digits.length > 9) digits = digits.slice(1);
   return digits.slice(0, 9);
 }
 

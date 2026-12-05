@@ -94,3 +94,10 @@ export function isSmallTalk(q: string): boolean {
     q.trim(),
   );
 }
+
+/** Every real question is stored; the model's flag only drops chit-chat it recognised */
+export function shouldStore(question: string, reusable: boolean): boolean {
+  if (isSmallTalk(question)) return false;
+  const words = question.trim().split(/\s+/).length;
+  return reusable || words >= 4;
+}

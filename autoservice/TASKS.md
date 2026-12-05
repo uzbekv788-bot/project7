@@ -55,7 +55,14 @@
 
 ## Этап 7. Качество
 
-- [ ] Unit-тесты (format, normalize, auth, telegram initData, matcher)
-- [ ] E2E Playwright: сайт, чат, заявка, админка, Mini App
-- [ ] ESLint, Prettier, TypeScript, production build
-- [ ] README с запуском и переменными
+- [x] Unit-тесты (format, normalize, auth, telegram initData, matcher)
+- [x] E2E Playwright: сайт, чат, заявка, админка, Mini App
+- [x] ESLint, Prettier, TypeScript, production build
+- [x] README с запуском и переменными
+
+## Итог проверок (05.12.2026)
+
+- Unit (Vitest): 20/20 — форматы сумов и телефонов, токен админки, initData Telegram, парсер ответа агента, правила сохранения.
+- E2E (Playwright, desktop + Pixel 7): 20/20 на одноразовой ветке Neon.
+- ESLint (0 предупреждений), Prettier, TypeScript, `next build` — без ошибок.
+- Найдено тестами и исправлено: вставка полного номера после префикса `+998` портила телефон; на мобильном прайс растягивал страницу до 665 px.

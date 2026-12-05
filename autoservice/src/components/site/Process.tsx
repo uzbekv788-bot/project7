@@ -24,7 +24,7 @@ export function Process({ about }: { about: SiteSettings["about"] }) {
   return (
     <section id="process" className="scroll-mt-16">
       <div className="mx-auto max-w-[1200px] px-5 py-20 md:px-8 md:py-28">
-        <div className="grid gap-10 lg:grid-cols-[1fr_2fr] lg:gap-16">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_2fr] lg:gap-16">
           <div>
             <h2 className="text-[32px] font-medium leading-[1.15] tracking-[-0.02em] md:text-[40px]">
               Как проходит ремонт

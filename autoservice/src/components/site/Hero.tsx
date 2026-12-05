@@ -21,7 +21,7 @@ export function Hero({ settings }: { settings: SiteSettings }) {
 
   return (
     <section id="top" className="relative">
-      <div className="mx-auto grid max-w-[1200px] items-center gap-12 px-5 pb-20 pt-10 md:px-8 md:pt-16 lg:min-h-[calc(100svh-64px)] lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:pb-24">
+      <div className="mx-auto grid max-w-[1200px] grid-cols-1 items-center gap-12 px-5 pb-20 pt-10 md:px-8 md:pt-16 lg:min-h-[calc(100svh-64px)] lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:pb-24">
         <div>
           <motion.h1
             {...rise(0)}

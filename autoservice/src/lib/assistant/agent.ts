@@ -1,6 +1,6 @@
 import "server-only";
 import { generate, type ChatTurn } from "@/lib/ai/providers";
-import { buildSystemPrompt, isSmallTalk, parseAgentReply } from "./prompt";
+import { buildSystemPrompt, parseAgentReply, shouldStore } from "./prompt";
 import {
   bumpQaHits,
   createQa,
@@ -15,12 +15,6 @@ export type AssistantAnswer = {
   source: "base" | "ai" | "fallback";
   qaId: number | null;
 };
-
-export function shouldStore(question: string, reusable: boolean): boolean {
-  if (isSmallTalk(question)) return false;
-  const words = question.trim().split(/\s+/).length;
-  return reusable || words >= 4;
-}
 
 export function matchThreshold(): number {
   const v = Number(process.env.QA_MATCH_THRESHOLD);

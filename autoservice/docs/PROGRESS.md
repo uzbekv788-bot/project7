@@ -36,7 +36,7 @@
 - Groq: модель `llama-3.3-70b-versatile` снята, по умолчанию `openai/gpt-oss-120b` (reasoning_effort low). Ключ Groq подставляет прокси (в `.env.local` `GROQ_API_KEY=proxy-injected`). Ключа Gemini в окружении нет — форма секретов не умеет заголовок `x-goog-api-key`; на хостинге задать `GEMINI_API_KEY`.
 - В этом контейнере `fetch` Node ходит мимо прокси: dev-сервер запускать с `NODE_USE_ENV_PROXY=1`, иначе Groq отдаёт 401 (и чат уходит в резервный ответ).
 - Сообщения сортируются по `coalesce(reply_to, id), id`, чтобы ответ после правки оставался под своим вопросом.
-- В Neon сейчас тестовые данные (заявка «Тест Тестов», диалоги, ответы ИИ) — перед сдачей сделать `RESET=1 npm run db:seed`.
+- Основная база Neon очищена от тестовых данных (`RESET=1 npm run db:seed`).
 
 ## Telegram (этап 6)
 
@@ -44,3 +44,8 @@
 - Mini App `/tg` (`src/components/tg/MiniApp.tsx`): вкладки Цены / Запись / Вопрос, тема из `themeParams`, haptic. Заявка из Mini App шлёт `initData`, сервер проверяет HMAC (`verifyInitData`) и подписывает заявку ником.
 - Заявки с сайта и Mini App → `notifyFeedback` → `TELEGRAM_ADMIN_CHAT_ID` через того же бота.
 - `npm run telegram:setup` — setWebhook + меню-кнопка + команды (нужен https-адрес сайта). Токена бота в окружении нет: токен идёт в URL, прокси его не подставит.
+
+## Качество (этап 7)
+
+- `npm run check` — всё зелёное. `npm run e2e` создаёт ветку Neon `e2e-*` через neonctl, гоняет Playwright на `next start -p 3200` с `AI_MOCK=1` и `RATE_LIMIT_OFF=1`, затем удаляет ветку.
+- Все этапы 1–7 закрыты. Не сделано: деплой (не просили), реальный токен бота (нужен от @BotFather).

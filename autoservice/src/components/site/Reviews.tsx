@@ -10,7 +10,7 @@ export function Reviews({ reviews }: { reviews: Review[] }) {
         <h2 className="text-[32px] font-medium leading-[1.15] tracking-[-0.02em] md:text-[40px]">
           Что пишут клиенты
         </h2>
-        <div className="mt-10 grid gap-10 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
+        <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-[1.2fr_1fr] lg:gap-16">
           <figure className="self-start border-l-2 border-accent pl-6">
             <blockquote className="text-[22px] leading-[32px] text-ink md:text-[26px] md:leading-[36px]">
               {lead.text}

@@ -2,18 +2,18 @@
 
 ## Стек
 
-| Слой          | Выбор                                                                                                |
-| ------------- | ---------------------------------------------------------------------------------------------------- |
-| Фреймворк     | Next.js 15 (App Router, Route Handlers), React 19, TypeScript                                        |
-| Стили         | Tailwind CSS 4, токены в `globals.css`                                                               |
-| Анимации      | `motion` (`motion/react`)                                                                            |
-| Иконки        | `lucide-react`                                                                                       |
-| БД            | Neon Postgres, `drizzle-orm` + `pg`, миграции `drizzle-kit`, расширение `pg_trgm`                    |
-| Работа с Neon | `neonctl` (CLI): проект, ветки, строка подключения                                                   |
-| ИИ            | Gemini `gemini-3.1-flash-lite` (REST), запасной Groq (`openai/gpt-oss-120b`, OpenAI-совместимый API) |
-| Валидация     | `zod`                                                                                                |
-| Тесты         | Vitest (unit), Playwright (e2e)                                                                      |
-| Telegram      | Bot API (webhook), Telegram Web App SDK                                                              |
+| Слой          | Выбор                                                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Фреймворк     | Next.js 15 (App Router, Route Handlers), React 19, TypeScript                                                                                                      |
+| Стили         | Tailwind CSS 4, токены в `globals.css`                                                                                                                             |
+| Анимации      | `motion` (`motion/react`)                                                                                                                                          |
+| Иконки        | `lucide-react`                                                                                                                                                     |
+| БД            | Neon Postgres через HTTP-драйвер `@neondatabase/serverless` (`drizzle-orm/neon-http`); локальный Postgres для тестов через `pg`; миграции `drizzle-kit`; `pg_trgm` |
+| Работа с Neon | `neonctl` (CLI): проект, строка подключения, одноразовые ветки для e2e (`scripts/e2e-db.ts`)                                                                       |
+| ИИ            | Gemini `gemini-3.1-flash-lite` (REST), запасной Groq (`openai/gpt-oss-120b`, OpenAI-совместимый API)                                                               |
+| Валидация     | `zod`                                                                                                                                                              |
+| Тесты         | Vitest (unit), Playwright (e2e)                                                                                                                                    |
+| Telegram      | Bot API (webhook), Telegram Web App SDK                                                                                                                            |
 
 ## Дизайн
 
@@ -69,6 +69,7 @@ autoservice/
 4. Не найдено → агент: системный промпт с прайсом, контактами, часами, 5 близких записями из базы как примерами. Провайдер `AI_PROVIDER` (`gemini` по умолчанию), при ошибке — второй провайдер. Ответ сохраняется в `qa_entries` (`source = ai`), `source = ai`.
 5. Нет ключей / оба провайдера упали → вежливый ответ с телефоном (`source = fallback`), в базу не пишется.
 6. `AI_MOCK=1` — детерминированный ответ для тестов.
+7. Агент возвращает JSON `{answer, reusable, question}`; в базу пишется обобщённая формулировка вопроса. Не сохраняются только короткие реплики и благодарности (`shouldStore`).
 
 Редактирование сообщения пользователем: `PATCH /api/chat/messages/:id` → обновить текст, удалить ответ ассистента на него, сгенерировать новый. Удаление: `DELETE` удаляет сообщение и ответ на него. Владение — по cookie `chat_sid`.
 
@@ -100,7 +101,7 @@ autoservice/
 
 ## Переменные окружения
 
-`DATABASE_URL`, `ADMIN_PASSWORD`, `ADMIN_SECRET`, `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GROQ_API_KEY`, `GROQ_MODEL`, `AI_MOCK`, `QA_MATCH_THRESHOLD`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `NEXT_PUBLIC_SITE_URL`.
+`DATABASE_URL`, `ADMIN_PASSWORD`, `ADMIN_SECRET`, `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GROQ_API_KEY`, `GROQ_MODEL`, `AI_MOCK`, `QA_MATCH_THRESHOLD`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET`, `NEXT_PUBLIC_SITE_URL`, `NEON_PROJECT_ID` (для e2e-веток), `RATE_LIMIT_OFF` (только e2e).
 
 ## Форматы
 

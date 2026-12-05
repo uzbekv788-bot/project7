@@ -18,7 +18,7 @@ export default async function Home() {
   return (
     <>
       <Header brand={settings.brand} phone={settings.contacts.phone} />
-      <main>
+      <main className="overflow-x-clip">
         <Hero settings={settings} />
         <Services services={active} />
         <Process about={settings.about} />
