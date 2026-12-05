@@ -45,7 +45,7 @@ export function ChatPanel({ greeting, suggestions, onClose, initData, title }: P
     <div className="flex h-full flex-col" data-testid="chat-panel">
       <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="relative grid size-8 shrink-0 place-items-center rounded-[8px] bg-accent text-[13px] font-medium text-white">
+          <span className="relative grid size-8 shrink-0 place-items-center rounded-[2px] bg-accent text-[13px] font-medium text-white">
             U
             <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-card bg-positive" />
           </span>
@@ -63,7 +63,7 @@ export function ChatPanel({ greeting, suggestions, onClose, initData, title }: P
               onClick={() => void chat.reset()}
               aria-label="Начать новый диалог"
               title="Новый диалог"
-              className="grid size-9 place-items-center rounded-[8px] text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink"
+              className="grid size-9 place-items-center rounded-[2px] text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink"
             >
               <RotateCcw size={16} strokeWidth={1.5} />
             </button>
@@ -73,7 +73,7 @@ export function ChatPanel({ greeting, suggestions, onClose, initData, title }: P
               type="button"
               onClick={onClose}
               aria-label="Закрыть чат"
-              className="grid size-9 place-items-center rounded-[8px] text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink"
+              className="grid size-9 place-items-center rounded-[2px] text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink"
             >
               <X size={18} strokeWidth={1.5} />
             </button>
@@ -126,7 +126,7 @@ export function ChatPanel({ greeting, suggestions, onClose, initData, title }: P
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2, ease: EASE }}
-              className="mt-3 inline-flex h-9 items-center gap-1 rounded-[12px] bg-raised px-3.5"
+              className="mt-3 inline-flex h-9 items-center gap-1 rounded-[4px] bg-raised px-3.5"
               aria-label="Ассистент печатает"
               data-testid="chat-typing"
             >
@@ -145,7 +145,7 @@ export function ChatPanel({ greeting, suggestions, onClose, initData, title }: P
         {chat.error && (
           <div
             role="alert"
-            className="mt-3 rounded-[10px] border border-negative/25 bg-negative/5 px-3 py-2 text-[13px] text-negative"
+            className="mt-3 rounded-[2px] border border-negative/25 bg-negative/5 px-3 py-2 text-[13px] text-negative"
           >
             {chat.error}{" "}
             <button type="button" onClick={chat.retry} className="underline underline-offset-2">
@@ -164,7 +164,7 @@ export function ChatPanel({ greeting, suggestions, onClose, initData, title }: P
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.25, ease: EASE, delay: 0.05 * i }}
                 onClick={() => void chat.send(s)}
-                className="rounded-[8px] border border-line-strong bg-card px-3 py-1.5 text-left text-[13px] text-ink-2 transition-colors duration-150 hover:border-accent hover:text-accent-ink"
+                className="rounded-[2px] border border-line-strong bg-card px-3 py-1.5 text-left text-[13px] text-ink-2 transition-colors duration-150 hover:border-accent hover:text-accent-ink"
               >
                 {s}
               </motion.button>
@@ -180,7 +180,7 @@ export function ChatPanel({ greeting, suggestions, onClose, initData, title }: P
         }}
         className="shrink-0 border-t border-line p-3"
       >
-        <div className="flex items-end gap-2 rounded-[12px] border border-line-strong bg-card p-1.5 pl-3 transition-[border-color] duration-150 focus-within:border-accent">
+        <div className="flex items-end gap-2 rounded-[4px] border border-line-strong bg-card p-1.5 pl-3 transition-[border-color] duration-150 focus-within:border-accent">
           <label htmlFor="chat-input" className="sr-only">
             Ваш вопрос
           </label>
@@ -204,7 +204,7 @@ export function ChatPanel({ greeting, suggestions, onClose, initData, title }: P
             type="submit"
             disabled={!draft.trim() || chat.pending}
             aria-label="Отправить"
-            className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-accent text-white transition-[background-color,opacity,transform] duration-150 hover:bg-accent-ink active:scale-[0.96] disabled:opacity-40"
+            className="grid size-9 shrink-0 place-items-center rounded-[2px] bg-accent text-white transition-[background-color,opacity,transform] duration-150 hover:bg-accent-ink active:scale-[0.96] disabled:opacity-40"
           >
             <ArrowUp size={18} strokeWidth={1.75} />
           </button>
@@ -218,8 +218,8 @@ function Bubble({ role, children }: { role: "user" | "assistant"; children: Reac
   return (
     <div className={`flex ${role === "user" ? "justify-end" : "justify-start"}`}>
       <div
-        className={`max-w-[85%] whitespace-pre-wrap break-words rounded-[12px] px-3.5 py-2.5 text-[14px] leading-[20px] ${
-          role === "user" ? "bg-ink text-white" : "bg-raised text-ink"
+        className={`max-w-[85%] whitespace-pre-wrap break-words rounded-[4px] px-3.5 py-2.5 text-[14px] leading-[20px] ${
+          role === "user" ? "bg-accent text-white" : "bg-raised text-ink"
         }`}
       >
         {children}
@@ -289,20 +289,20 @@ function UserMessage({
               onSave(value);
             }
           }}
-          className="w-[85%] resize-none rounded-[12px] border border-accent bg-card px-3.5 py-2.5 text-[14px] leading-[20px] text-ink focus:outline-none"
+          className="w-[85%] resize-none rounded-[4px] border border-accent bg-card px-3.5 py-2.5 text-[14px] leading-[20px] text-ink focus:outline-none"
           rows={2}
         />
         <div className="flex gap-1">
           <button
             type="button"
             onClick={onCancel}
-            className="h-8 rounded-[8px] px-3 text-[13px] text-ink-2 hover:bg-raised"
+            className="h-8 rounded-[2px] px-3 text-[13px] text-ink-2 hover:bg-raised"
           >
             Отмена
           </button>
           <button
             type="submit"
-            className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-ink px-3 text-[13px] text-white"
+            className="inline-flex h-8 items-center gap-1.5 rounded-[2px] bg-accent px-3 text-[13px] text-white"
           >
             <Check size={14} strokeWidth={1.75} />
             Сохранить
@@ -322,7 +322,7 @@ function UserMessage({
           onClick={onEdit}
           disabled={disabled}
           aria-label="Изменить сообщение"
-          className="grid size-7 place-items-center rounded-[6px] text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink disabled:opacity-40"
+          className="grid size-7 place-items-center rounded-[2px] text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-ink disabled:opacity-40"
         >
           <Pencil size={14} strokeWidth={1.5} />
         </button>
@@ -331,7 +331,7 @@ function UserMessage({
           onClick={onDelete}
           disabled={disabled}
           aria-label="Удалить сообщение"
-          className="grid size-7 place-items-center rounded-[6px] text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-negative disabled:opacity-40"
+          className="grid size-7 place-items-center rounded-[2px] text-ink-3 transition-colors duration-150 hover:bg-raised hover:text-negative disabled:opacity-40"
         >
           <Trash2 size={14} strokeWidth={1.5} />
         </button>

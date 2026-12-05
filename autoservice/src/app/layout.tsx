@@ -1,10 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Onest, JetBrains_Mono } from "next/font/google";
+import { Golos_Text, JetBrains_Mono, Roboto_Condensed } from "next/font/google";
 import "./globals.css";
 
-const onest = Onest({
+const golos = Golos_Text({
   subsets: ["latin", "cyrillic"],
-  variable: "--font-onest",
+  variable: "--font-golos",
+  display: "swap",
+});
+
+const condensed = Roboto_Condensed({
+  subsets: ["latin", "cyrillic"],
+  variable: "--font-roboto-condensed",
+  weight: ["600", "700"],
   display: "swap",
 });
 
@@ -23,14 +30,18 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f2f3f1",
+  themeColor: "#090c12",
   width: "device-width",
   initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru" className={`${onest.variable} ${mono.variable}`} suppressHydrationWarning>
+    <html
+      lang="ru"
+      className={`${golos.variable} ${condensed.variable} ${mono.variable}`}
+      suppressHydrationWarning
+    >
       <body>{children}</body>
     </html>
   );

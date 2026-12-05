@@ -3,7 +3,7 @@
 import { build } from "esbuild";
 import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,8 +15,12 @@ const cssPath = path.join(root, "src/app/globals.css");
 const nextShims = {
   name: "next-shims",
   setup(b) {
-    b.onResolve({ filter: /^next\/link$/ }, () => ({ path: path.join(here, "shims/next-link.tsx") }));
-    b.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: path.join(here, "shims/next-navigation.ts") }));
+    b.onResolve({ filter: /^next\/link$/ }, () => ({
+      path: path.join(here, "shims/next-link.tsx"),
+    }));
+    b.onResolve({ filter: /^next\/navigation$/ }, () => ({
+      path: path.join(here, "shims/next-navigation.ts"),
+    }));
     b.onResolve({ filter: /^server-only$/ }, () => ({ path: path.join(here, "shims/empty.ts") }));
     b.onLoad({ filter: /src[\\/].*\.tsx?$/ }, async (args) => {
       const src = await readFile(args.path, "utf8");
@@ -37,7 +41,10 @@ const js = await build({
   jsx: "automatic",
   target: "es2020",
   alias: { "@": path.join(root, "src") },
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: {
+    "process.env.NODE_ENV": '"production"',
+    "process.env.NEXT_PUBLIC_MEDIA_BASE": '"video"',
+  },
   plugins: [nextShims],
   logLevel: "warning",
 });
@@ -52,11 +59,12 @@ const html = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090c12">
 <title>Usta Servis</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
-<style>:root{--font-onest:"Onest";--font-jetbrains:"JetBrains Mono";color-scheme:light}${css.css.replace(/<\/style/gi, "<\\/style")}</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Roboto+Condensed:wght@600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>:root{--font-golos:"Golos Text";--font-roboto-condensed:"Roboto Condensed";--font-jetbrains:"JetBrains Mono"}${css.css.replace(/<\/style/gi, "<\\/style")}</style>
 </head>
 <body>
 <div id="root"></div>
@@ -67,4 +75,9 @@ const html = `<!DOCTYPE html>
 
 await mkdir(path.join(here, "dist"), { recursive: true });
 await writeFile(path.join(here, "dist/index.html"), html);
+// the hero video and stills travel beside the page as the artifact's own files
+await mkdir(path.join(here, "dist/video"), { recursive: true });
+for (const f of await readdir(path.join(root, "public/video"))) {
+  await copyFile(path.join(root, "public/video", f), path.join(here, "dist/video", f));
+}
 console.log(`artifact/dist/index.html ${(html.length / 1024).toFixed(0)} KB`);

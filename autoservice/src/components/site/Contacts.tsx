@@ -27,16 +27,14 @@ export function Contacts({
     },
   ];
   return (
-    <section id="contacts" className="scroll-mt-16">
-      <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-12 px-5 py-20 md:px-8 md:py-28 lg:grid-cols-[1fr_1.4fr] lg:gap-16">
+    <section id="contacts" className="scroll-mt-20">
+      <div className="mx-auto grid max-w-[1240px] grid-cols-1 gap-12 px-[clamp(20px,4vw,48px)] py-20 md:py-28 lg:grid-cols-[1fr_1.3fr] lg:gap-20">
         <div>
-          <h2 className="text-[32px] font-medium leading-[1.15] tracking-[-0.02em] md:text-[40px]">
-            Контакты
-          </h2>
+          <h2 className="display text-[clamp(34px,4.4vw,56px)] text-ink">Контакты</h2>
           <ul className="mt-8 divide-y divide-line border-y border-line">
             {rows.map(({ icon: Icon, title, sub, href }) => (
               <li key={title} className="flex gap-3 py-4">
-                <Icon size={18} strokeWidth={1.5} className="mt-0.5 shrink-0 text-ink-3" />
+                <Icon size={18} strokeWidth={1.5} className="mt-0.5 shrink-0 text-accent-ink" />
                 <div>
                   {href ? (
                     <a
@@ -56,8 +54,13 @@ export function Contacts({
             ))}
           </ul>
         </div>
-        <div id="booking" className="scroll-mt-20 rounded-[16px] bg-card p-6 shadow-paper md:p-8">
-          <h2 className="text-[24px] font-medium leading-[1.2] text-ink">Записаться на сервис</h2>
+        <div
+          id="booking"
+          className="scroll-mt-24 rounded-[4px] border border-line bg-card p-6 md:p-10"
+        >
+          <h2 className="font-display text-[28px] font-bold uppercase leading-[1.05] tracking-[0.04em] text-ink">
+            Записаться на сервис
+          </h2>
           <p className="mt-2 text-[15px] text-ink-2">
             Оставьте телефон — мастер перезвонит и подберёт время.
           </p>

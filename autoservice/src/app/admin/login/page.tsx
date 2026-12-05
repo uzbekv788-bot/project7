@@ -30,7 +30,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-svh place-items-center bg-g-0 px-4">
+    <main className="admin-theme grid min-h-svh place-items-center bg-g-0 px-4">
       <motion.form
         onSubmit={submit}
         initial={{ opacity: 0, y: 8 }}

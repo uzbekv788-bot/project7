@@ -17,84 +17,78 @@ export function Services({ services }: { services: Service[] }) {
   const visible = active === "Все" ? services : services.filter((s) => s.category === active);
 
   return (
-    <section id="services" className="scroll-mt-16 border-t border-line bg-card">
-      <div className="mx-auto max-w-[1200px] px-5 py-20 md:px-8 md:py-28">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_2fr] lg:gap-16">
-          <div className="lg:sticky lg:top-24 lg:self-start">
-            <h2 className="text-[32px] font-medium leading-[1.15] tracking-[-0.02em] md:text-[40px]">
-              Цены на работы
-            </h2>
-            <p className="mt-4 max-w-[28rem] text-[16px] leading-[26px] text-ink-2">
-              Цена работы без запчастей. Точную сумму пишем в заказ-наряд после диагностики, и она
-              не растёт без вашего согласия.
-            </p>
-          </div>
-
-          <div className="min-w-0">
-            <LayoutGroup>
-              <div
-                role="tablist"
-                aria-label="Категории услуг"
-                className="-mx-5 flex gap-1 overflow-x-auto px-5 pb-1 md:mx-0 md:flex-wrap md:px-0"
-              >
-                {["Все", ...categories].map((c) => {
-                  const selected = c === active;
-                  return (
-                    <button
-                      key={c}
-                      role="tab"
-                      aria-selected={selected}
-                      onClick={() => setActive(c)}
-                      className={`relative h-9 shrink-0 rounded-[8px] px-3.5 text-[14px] transition-colors duration-150 ${
-                        selected ? "text-white" : "text-ink-2 hover:text-ink"
-                      }`}
-                    >
-                      {selected && (
-                        <motion.span
-                          layoutId="service-tab"
-                          transition={{ duration: reduce ? 0 : 0.3, ease: EASE }}
-                          className="absolute inset-0 rounded-[8px] bg-ink"
-                        />
-                      )}
-                      <span className="relative">{c}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </LayoutGroup>
-
-            <motion.ul
-              layout={!reduce}
-              className="mt-6 border-t border-line"
-              data-testid="price-list"
-            >
-              <AnimatePresence initial={false} mode="popLayout">
-                {visible.map((s) => (
-                  <motion.li
-                    layout={!reduce}
-                    key={s.id}
-                    initial={reduce ? false : { opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.3, ease: EASE }}
-                    className="grid grid-cols-[1fr_auto] items-baseline gap-x-6 gap-y-1 border-b border-line py-5"
-                  >
-                    <div>
-                      <h3 className="text-[16px] font-medium text-ink">{s.title}</h3>
-                      <p className="mt-1 text-[14px] leading-[20px] text-ink-2">{s.description}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="tabular whitespace-nowrap text-[16px] font-medium text-ink">
-                        {formatPriceFrom(s.priceFrom, s.priceTo, s.isFrom)}
-                      </p>
-                      <p className="mt-1 text-[13px] text-ink-3">{s.duration}</p>
-                    </div>
-                  </motion.li>
-                ))}
-              </AnimatePresence>
-            </motion.ul>
-          </div>
+    <section id="services" className="scroll-mt-20 border-y border-line bg-card">
+      <div className="mx-auto max-w-[1240px] px-[clamp(20px,4vw,48px)] py-20 md:py-28">
+        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+          <h2 className="display text-[clamp(34px,4.4vw,56px)] text-ink">Цены на работы</h2>
+          <p className="max-w-[26rem] text-[15px] leading-[23px] text-ink-2">
+            Работа без запчастей. Точную сумму пишем в заказ-наряд после диагностики.
+          </p>
         </div>
+
+        <LayoutGroup>
+          <div
+            role="tablist"
+            aria-label="Категории услуг"
+            className="-mx-5 mt-10 flex gap-1 overflow-x-auto border-b border-line px-5 md:mx-0 md:px-0"
+          >
+            {["Все", ...categories].map((c) => {
+              const selected = c === active;
+              return (
+                <button
+                  key={c}
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActive(c)}
+                  className={`relative h-12 shrink-0 px-4 text-[15px] transition-colors duration-150 ${
+                    selected ? "text-ink" : "text-ink-3 hover:text-ink"
+                  }`}
+                >
+                  {c}
+                  {selected && (
+                    <motion.span
+                      layoutId="service-tab"
+                      transition={{ duration: reduce ? 0 : 0.3, ease: EASE }}
+                      className="absolute inset-x-0 -bottom-px h-[3px] bg-accent"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
+
+        <motion.ul
+          layout={!reduce}
+          className="mt-8 grid grid-cols-1 overflow-hidden rounded-[4px] border-l border-t border-line sm:grid-cols-2 lg:grid-cols-3"
+          data-testid="price-list"
+        >
+          <AnimatePresence initial={false} mode="popLayout">
+            {visible.map((s) => (
+              <motion.li
+                layout={!reduce}
+                key={s.id}
+                initial={reduce ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.25, ease: EASE }}
+                className="group flex min-h-[220px] flex-col border-b border-r border-line bg-card p-6 transition-colors duration-200 hover:bg-raised"
+              >
+                <p className="text-[13px] text-ink-3">{s.category}</p>
+                <h3 className="mt-3 font-display text-[22px] font-bold uppercase leading-[1.1] tracking-[0.03em] text-ink">
+                  {s.title}
+                </h3>
+                <p className="mt-2 text-[14px] leading-[21px] text-ink-2">{s.description}</p>
+                <div className="mt-auto flex items-baseline justify-between gap-4 pt-6">
+                  <p className="tabular whitespace-nowrap font-display text-[24px] font-bold tracking-[0.02em] text-accent-ink">
+                    {formatPriceFrom(s.priceFrom, s.priceTo, s.isFrom)}
+                  </p>
+                  <p className="whitespace-nowrap text-[13px] text-ink-3">{s.duration}</p>
+                </div>
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </motion.ul>
       </div>
     </section>
   );

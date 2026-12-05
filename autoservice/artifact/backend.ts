@@ -12,7 +12,12 @@ import { buildSystemPrompt, parseAgentReply, shouldStore } from "@/lib/assistant
 import { normalizeQuestion } from "@/lib/assistant/normalize";
 import { formatPhoneUz, isValidUzPhone } from "@/lib/format";
 
-type Session = { id: string; channel: "web" | "telegram"; createdAt: string; lastMessageAt: string };
+type Session = {
+  id: string;
+  channel: "web" | "telegram";
+  createdAt: string;
+  lastMessageAt: string;
+};
 type Msg = AdminMessage & { qaId: number | null };
 type Tables = {
   settings: SiteSettings;
@@ -55,7 +60,9 @@ function defaults<N extends Name>(name: N): Tables[N] {
 /* ---------------- capabilities ---------------- */
 
 type DocSnap = { exists: boolean; data(): Record<string, unknown> | undefined };
-type Db = { doc(p: string): { get(): Promise<DocSnap>; set(d: Record<string, unknown>): Promise<void> } };
+type Db = {
+  doc(p: string): { get(): Promise<DocSnap>; set(d: Record<string, unknown>): Promise<void> };
+};
 type Sample = (
   input: string,
   opts?: { modelTier?: string; cache?: boolean },
@@ -268,17 +275,29 @@ function score(question: string, stored: string) {
   const q = normalizeQuestion(question);
   const n = normalizeQuestion(stored);
   if (!q || !n) return 0;
-  return Math.max(jaccard(trigrams(n), trigrams(q)), wordSimilarity(q, n), wordSimilarity(n, q) * 0.95);
+  return Math.max(
+    jaccard(trigrams(n), trigrams(q)),
+    wordSimilarity(q, n),
+    wordSimilarity(n, q) * 0.95,
+  );
 }
 
 const THRESHOLD = 0.55;
 
-async function answerQuestion(question: string, history: { role: "user" | "assistant"; content: string }[]) {
+async function answerQuestion(
+  question: string,
+  history: { role: "user" | "assistant"; content: string }[],
+) {
   const qa = await load("qa");
   const best = qa
     .filter((e) => e.isPublished)
     .map((e) => ({ e, s: score(question, e.question) }))
-    .sort((a, b) => b.s - a.s || Number(b.e.source === "admin") - Number(a.e.source === "admin") || b.e.hits - a.e.hits)[0];
+    .sort(
+      (a, b) =>
+        b.s - a.s ||
+        Number(b.e.source === "admin") - Number(a.e.source === "admin") ||
+        b.e.hits - a.e.hits,
+    )[0];
   if (best && best.s >= THRESHOLD) {
     await mutate("qa", (rows) => {
       const r = rows.find((x) => x.id === best.e.id);
@@ -294,7 +313,9 @@ async function answerQuestion(question: string, history: { role: "user" | "assis
       const services = (await load("services")).filter((s) => s.isActive);
       const knowledge = qa
         .filter((e) => e.isPublished)
-        .sort((a, b) => Number(b.source === "admin") - Number(a.source === "admin") || b.hits - a.hits)
+        .sort(
+          (a, b) => Number(b.source === "admin") - Number(a.source === "admin") || b.hits - a.hits,
+        )
         .slice(0, 40);
       const system = buildSystemPrompt(settings, services, knowledge);
       const transcript = history
@@ -336,7 +357,9 @@ async function answerQuestion(question: string, history: { role: "user" | "assis
 async function replyTo(sessionId: string, user: Msg) {
   const all = ordered((await load("messages", true)).filter((m) => m.sessionId === sessionId));
   const idx = all.findIndex((m) => m.id === user.id);
-  const history = all.slice(0, idx === -1 ? all.length : idx).map((m) => ({ role: m.role, content: m.content }));
+  const history = all
+    .slice(0, idx === -1 ? all.length : idx)
+    .map((m) => ({ role: m.role, content: m.content }));
   const a = await answerQuestion(user.content, history);
   return addMessage({
     sessionId,
@@ -357,7 +380,11 @@ const on = (method: string, pattern: string, h: Handler) =>
   routes.push([method, new RegExp(`^${pattern.replace(/:id/g, "([^/]+)")}$`), h]);
 
 on("GET", "/api/site", async () => {
-  const [settings, services, reviews] = await Promise.all([load("settings"), load("services"), load("reviews")]);
+  const [settings, services, reviews] = await Promise.all([
+    load("settings"),
+    load("services"),
+    load("reviews"),
+  ]);
   return [
     200,
     {
@@ -377,7 +404,14 @@ on("GET", "/api/chat", async () => {
 on("POST", "/api/chat", async (req) => {
   const message = str(req.body.message, 1, 1000, "Напишите вопрос");
   const sid = await ensureSession("web");
-  const user = await addMessage({ sessionId: sid, role: "user", content: message, source: null, qaId: null, replyTo: null });
+  const user = await addMessage({
+    sessionId: sid,
+    role: "user",
+    content: message,
+    source: null,
+    qaId: null,
+    replyTo: null,
+  });
   const assistant = await replyTo(sid, user);
   return [200, { user: toPublic(user), assistant: toPublic(assistant) }];
 });
@@ -393,7 +427,8 @@ on("DELETE", "/api/chat", async () => {
 async function ownMessage(raw: string) {
   const mid = id(raw);
   const msg = (await load("messages", true)).find((m) => m.id === mid);
-  if (!msg || msg.sessionId !== currentSessionId()) throw new HttpError("Сообщение не найдено", 404);
+  if (!msg || msg.sessionId !== currentSessionId())
+    throw new HttpError("Сообщение не найдено", 404);
   if (msg.role !== "user") throw new HttpError("Можно менять только свои сообщения", 403);
   return msg;
 }
@@ -431,7 +466,8 @@ on("POST", "/api/feedback", async (req) => {
   let plate: string | null = null;
   if (typeof b.plate === "string" && b.plate.trim()) {
     plate = b.plate.trim().toUpperCase();
-    if (!/^\d{2}[A-Z]\d{3}[A-Z]{2}$|^\d{5}[A-Z]{3}$/.test(plate)) throw new HttpError("Неверный госномер");
+    if (!/^\d{2}[A-Z]\d{3}[A-Z]{2}$|^\d{5}[A-Z]{3}$/.test(plate))
+      throw new HttpError("Неверный госномер");
   }
   const item = await mutate("feedback", (rows) => {
     const f: Feedback = {
@@ -476,7 +512,9 @@ on("GET", "/api/admin/stats", async () => {
     qaTotal: qa.length,
     qaAi: qa.filter((e) => e.source === "ai").length,
     sessions: sessions.length,
-    latestFeedback: [...feedback].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6),
+    latestFeedback: [...feedback]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 6),
     latestQuestions: [...users]
       .sort((a, b) => b.id - a.id)
       .slice(0, 6)
@@ -487,12 +525,17 @@ on("GET", "/api/admin/stats", async () => {
 
 on("GET", "/api/admin/feedback", async () => [
   200,
-  { items: (await load("feedback", true)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id) },
+  {
+    items: (await load("feedback", true)).sort(
+      (a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id,
+    ),
+  },
 ]);
 on("PATCH", "/api/admin/feedback/:id", async (req, [raw]) => {
   const fid = id(raw);
   const status = req.body.status;
-  if (status !== "new" && status !== "in_progress" && status !== "done") throw new HttpError("Неверный статус");
+  if (status !== "new" && status !== "in_progress" && status !== "done")
+    throw new HttpError("Неверный статус");
   const item = await mutate("feedback", (rows) => {
     const f = rows.find((r) => r.id === fid);
     if (f) f.status = status;
@@ -501,9 +544,15 @@ on("PATCH", "/api/admin/feedback/:id", async (req, [raw]) => {
   if (!item) notFound("Заявка");
   return [200, { item }];
 });
-on("DELETE", "/api/admin/feedback/:id", async (_r, [raw]) => removeRow("feedback", id(raw), "Заявка"));
+on("DELETE", "/api/admin/feedback/:id", async (_r, [raw]) =>
+  removeRow("feedback", id(raw), "Заявка"),
+);
 
-async function removeRow(name: "feedback" | "qa" | "services" | "reviews", rid: number, what: string): Promise<[number, unknown]> {
+async function removeRow(
+  name: "feedback" | "qa" | "services" | "reviews",
+  rid: number,
+  what: string,
+): Promise<[number, unknown]> {
   const ok = await mutate(name, (rows: { id: number }[]) => {
     const i = rows.findIndex((r) => r.id === rid);
     if (i !== -1) rows.splice(i, 1);
@@ -535,7 +584,11 @@ on("GET", "/api/admin/chats", async () => {
 });
 on("GET", "/api/admin/chats/:id", async (_r, [sid]) => [
   200,
-  { messages: ordered((await load("messages", true)).filter((m) => m.sessionId === sid)).map(toAdmin) },
+  {
+    messages: ordered((await load("messages", true)).filter((m) => m.sessionId === sid)).map(
+      toAdmin,
+    ),
+  },
 ]);
 on("DELETE", "/api/admin/chats/:id", async (_r, [sid]) => {
   await mutate("messages", (rows) => {
@@ -576,7 +629,11 @@ on("DELETE", "/api/admin/messages/:id", async (_r, [raw]) => {
 /* qa */
 on("GET", "/api/admin/qa", async () => [
   200,
-  { items: (await load("qa", true)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id) },
+  {
+    items: (await load("qa", true)).sort(
+      (a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id,
+    ),
+  },
 ]);
 on("POST", "/api/admin/qa", async (req) => {
   const question = str(req.body.question, 3, 300, "Вопрос слишком короткий");
@@ -623,7 +680,10 @@ on("PUT", "/api/admin/settings", async (req) => {
   str(s.brand, 1, 60, "Укажите название");
   str(s.hero.title, 3, 160, "Заголовок слишком короткий");
   if (!s.workOrder.lines?.length) throw new HttpError("Добавьте хотя бы одну работу");
-  s.assistant.suggestions = (s.assistant.suggestions ?? []).map((x) => x.trim()).filter(Boolean).slice(0, 6);
+  s.assistant.suggestions = (s.assistant.suggestions ?? [])
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .slice(0, 6);
   const settings = await mutate("settings", (v) => {
     Object.assign(v, s);
     return v;
@@ -632,8 +692,10 @@ on("PUT", "/api/admin/settings", async (req) => {
 });
 
 function serviceBody(b: Record<string, unknown>): Omit<Service, "id"> {
-  const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : d);
-  if (typeof b.priceFrom !== "number" || b.priceFrom < 0) throw new HttpError("Цена не может быть отрицательной");
+  const num = (v: unknown, d: number) =>
+    typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : d;
+  if (typeof b.priceFrom !== "number" || b.priceFrom < 0)
+    throw new HttpError("Цена не может быть отрицательной");
   return {
     category: str(b.category, 1, 40, "Укажите категорию"),
     title: str(b.title, 2, 120, "Укажите название"),
@@ -646,7 +708,10 @@ function serviceBody(b: Record<string, unknown>): Omit<Service, "id"> {
     isActive: b.isActive !== false,
   };
 }
-on("GET", "/api/admin/services", async () => [200, { items: (await load("services", true)).sort((a, b) => a.sort - b.sort || a.id - b.id) }]);
+on("GET", "/api/admin/services", async () => [
+  200,
+  { items: (await load("services", true)).sort((a, b) => a.sort - b.sort || a.id - b.id) },
+]);
 on("POST", "/api/admin/services", async (req) => {
   const body = serviceBody(req.body);
   const item = await mutate("services", (rows) => {
@@ -667,7 +732,9 @@ on("PUT", "/api/admin/services/:id", async (req, [raw]) => {
   if (!item) notFound("Услуга");
   return [200, { item }];
 });
-on("DELETE", "/api/admin/services/:id", async (_r, [raw]) => removeRow("services", id(raw), "Услуга"));
+on("DELETE", "/api/admin/services/:id", async (_r, [raw]) =>
+  removeRow("services", id(raw), "Услуга"),
+);
 
 function reviewBody(b: Record<string, unknown>): Omit<Review, "id" | "createdAt"> {
   const rating = Number(b.rating);
@@ -679,7 +746,10 @@ function reviewBody(b: Record<string, unknown>): Omit<Review, "id" | "createdAt"
     isPublished: b.isPublished !== false,
   };
 }
-on("GET", "/api/admin/reviews", async () => [200, { items: (await load("reviews", true)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }]);
+on("GET", "/api/admin/reviews", async () => [
+  200,
+  { items: (await load("reviews", true)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)) },
+]);
 on("POST", "/api/admin/reviews", async (req) => {
   const body = reviewBody(req.body);
   const item = await mutate("reviews", (rows) => {
@@ -718,12 +788,18 @@ export function installFetchShim() {
       body = {};
     }
     const reply = (status: number, data: unknown) =>
-      new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+      new Response(JSON.stringify(data), {
+        status,
+        headers: { "Content-Type": "application/json" },
+      });
     for (const [m, re, h] of routes) {
       const match = m === method && re.exec(path);
       if (!match) continue;
       try {
-        const [status, data] = await h({ method, path, body }, match.slice(1).map(decodeURIComponent));
+        const [status, data] = await h(
+          { method, path, body },
+          match.slice(1).map(decodeURIComponent),
+        );
         return reply(status, data);
       } catch (e) {
         if (e instanceof HttpError) return reply(e.status, { error: e.message });

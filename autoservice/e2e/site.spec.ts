@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("landing", () => {
-  test("hero work order fills in and ends with the stamp", async ({ page }) => {
+  test("hero video plays; work order fills in when scrolled into view", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Ремонт авто");
+    await expect(page.getByTestId("hero-video")).toHaveAttribute("poster", /hero-poster\.jpg/);
     const order = page.getByTestId("work-order");
+    await order.scrollIntoViewIfNeeded();
     await expect(order.getByTestId("work-order-status")).toHaveText("Готово к выдаче", {
       timeout: 8000,
     });

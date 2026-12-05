@@ -26,6 +26,10 @@ const eslintConfig = [
       "playwright-report/**",
       ".claude/**",
       "drizzle/meta/**",
+      "artifact/dist/**",
+      "video/node_modules/**",
+      "video/out/**",
+      "video/title/.hyperframes/**",
     ],
   },
 ];

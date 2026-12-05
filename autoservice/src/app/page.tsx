@@ -2,6 +2,9 @@ import { Header } from "@/components/site/Header";
 import { Hero } from "@/components/site/Hero";
 import { Services } from "@/components/site/Services";
 import { Process } from "@/components/site/Process";
+import { Brands } from "@/components/site/Brands";
+import { PriceFirst } from "@/components/site/PriceFirst";
+import { Workshop } from "@/components/site/Workshop";
 import { Reviews } from "@/components/site/Reviews";
 import { Contacts } from "@/components/site/Contacts";
 import { Footer } from "@/components/site/Footer";
@@ -17,15 +20,23 @@ export default async function Home() {
 
   return (
     <>
-      <Header brand={settings.brand} phone={settings.contacts.phone} />
+      <Header
+        brand={settings.brand}
+        phone={settings.contacts.phone}
+        hours={settings.contacts.hours}
+        telegram={settings.contacts.telegram}
+      />
       <main className="overflow-x-clip">
         <Hero settings={settings} />
+        <Brands />
+        <PriceFirst order={settings.workOrder} />
         <Services services={active} />
-        <Process about={settings.about} />
+        <Workshop about={settings.about} />
+        <Process />
         <Reviews reviews={published} />
         <Contacts contacts={settings.contacts} services={active} />
       </main>
-      <Footer brand={settings.brand} address={settings.contacts.address} />
+      <Footer brand={settings.brand} contacts={settings.contacts} />
       <ChatWidget
         greeting={settings.assistant.greeting}
         suggestions={settings.assistant.suggestions}

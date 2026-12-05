@@ -13,3 +13,9 @@ next-env.d.ts
 .netlify
 .pgdata
 artifact/dist/
+
+# hero video sources: renders and caches
+video/node_modules/
+video/out/
+video/title/.hyperframes/
+video/title/renders/

@@ -91,56 +91,58 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <ToastProvider>
-      <div className="min-h-svh bg-g-0 text-g-ink">
-        <aside className="fixed inset-y-0 left-0 hidden w-[248px] flex-col border-r border-line bg-g-2/60 px-3 py-4 lg:flex">
-          <div className="px-2.5 pb-6">
+    <div className="admin-theme">
+      <ToastProvider>
+        <div className="min-h-svh bg-g-0 text-g-ink">
+          <aside className="fixed inset-y-0 left-0 hidden w-[248px] flex-col border-r border-line bg-g-2/60 px-3 py-4 lg:flex">
+            <div className="px-2.5 pb-6">
+              <Logo brand="Usta Servis" />
+              <p className="mt-1 pl-[32px] text-[12px] text-g-ink-3">Админ-панель</p>
+            </div>
+            <div className="flex-1">
+              <NavList />
+            </div>
+            {footer}
+          </aside>
+
+          <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-g-0/90 px-4 backdrop-blur lg:hidden">
             <Logo brand="Usta Servis" />
-            <p className="mt-1 pl-[32px] text-[12px] text-g-ink-3">Админ-панель</p>
-          </div>
-          <div className="flex-1">
-            <NavList />
-          </div>
-          {footer}
-        </aside>
-
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-g-0/90 px-4 backdrop-blur lg:hidden">
-          <Logo brand="Usta Servis" />
-          <button
-            type="button"
-            aria-label="Меню"
-            onClick={() => setOpen((v) => !v)}
-            className="grid size-9 place-items-center rounded-[8px] text-g-ink"
-          >
-            <Menu size={20} strokeWidth={1.5} />
-          </button>
-        </header>
-        <AnimatePresence>
-          {open && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.2, ease: EASE }}
-              className="sticky top-14 z-30 border-b border-line bg-g-0 p-3 lg:hidden"
+            <button
+              type="button"
+              aria-label="Меню"
+              onClick={() => setOpen((v) => !v)}
+              className="grid size-9 place-items-center rounded-[8px] text-g-ink"
             >
-              <NavList onNavigate={() => setOpen(false)} />
-              <div className="mt-3">{footer}</div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+              <Menu size={20} strokeWidth={1.5} />
+            </button>
+          </header>
+          <AnimatePresence>
+            {open && (
+              <motion.div
+                initial={{ opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: 0.2, ease: EASE }}
+                className="sticky top-14 z-30 border-b border-line bg-g-0 p-3 lg:hidden"
+              >
+                <NavList onNavigate={() => setOpen(false)} />
+                <div className="mt-3">{footer}</div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-        <main className="px-4 py-6 md:px-8 md:py-8 lg:ml-[248px]">
-          <motion.div
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, ease: EASE }}
-            className="mx-auto max-w-[1280px]"
-          >
-            {children}
-          </motion.div>
-        </main>
-      </div>
-    </ToastProvider>
+          <main className="px-4 py-6 md:px-8 md:py-8 lg:ml-[248px]">
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3, ease: EASE }}
+              className="mx-auto max-w-[1280px]"
+            >
+              {children}
+            </motion.div>
+          </main>
+        </div>
+      </ToastProvider>
+    </div>
   );
 }

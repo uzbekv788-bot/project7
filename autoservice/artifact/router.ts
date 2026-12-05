@@ -1,7 +1,16 @@
 import { useSyncExternalStore } from "react";
 
 /** App paths travel in the artifact URL as plain #names: /admin/qa ↔ #admin-qa */
-const ROUTES = ["/admin", "/admin/feedback", "/admin/chats", "/admin/qa", "/admin/content", "/admin/services", "/admin/reviews", "/tg"];
+const ROUTES = [
+  "/admin",
+  "/admin/feedback",
+  "/admin/chats",
+  "/admin/qa",
+  "/admin/content",
+  "/admin/services",
+  "/admin/reviews",
+  "/tg",
+];
 
 export const pathToHash = (path: string) => {
   const p = path.split(/[?#]/)[0].replace(/\/$/, "") || "/";
@@ -41,5 +50,8 @@ export function interceptLinks() {
     true,
   );
   // window.location.href = "/admin/login" in the app code is rewritten to this setter at build time
-  Object.defineProperty(window, "__ustaNav", { set: (v: string) => navigate(v), configurable: true });
+  Object.defineProperty(window, "__ustaNav", {
+    set: (v: string) => navigate(v),
+    configurable: true,
+  });
 }

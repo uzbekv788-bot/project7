@@ -30,7 +30,7 @@ export function ChatWidget({ greeting, suggestions }: { greeting: string; sugges
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
             transition={{ duration: 0.28, ease: EASE }}
             style={{ transformOrigin: "bottom right" }}
-            className="h-[min(600px,calc(100svh-104px))] w-[calc(100vw-32px)] overflow-hidden rounded-[16px] border border-line bg-card shadow-float sm:w-[384px]"
+            className="h-[min(600px,calc(100svh-104px))] w-[calc(100vw-32px)] overflow-hidden rounded-[4px] border border-line bg-card shadow-float sm:w-[384px]"
           >
             <ChatPanel
               greeting={greeting}
@@ -50,7 +50,7 @@ export function ChatWidget({ greeting, suggestions }: { greeting: string; sugges
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: EASE, delay: 0.6 }}
         whileTap={{ scale: 0.97 }}
-        className="flex h-14 items-center justify-center gap-2.5 rounded-[14px] bg-ink px-4 sm:pl-4 sm:pr-5 text-[15px] font-medium text-white shadow-float transition-colors duration-150 hover:bg-[#2a302d]"
+        className="flex h-14 items-center justify-center gap-2.5 rounded-[4px] bg-accent px-4 sm:pl-4 sm:pr-5 text-[15px] font-medium text-white shadow-float transition-colors duration-150 hover:bg-accent-strong"
         data-testid="chat-launcher"
       >
         <AnimatePresence mode="wait" initial={false}>

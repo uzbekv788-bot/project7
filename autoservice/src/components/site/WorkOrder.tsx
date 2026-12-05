@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AnimatePresence, animate, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, animate, motion, useInView, useReducedMotion } from "motion/react";
 import { Check } from "lucide-react";
 import { Plate } from "./Plate";
 import { formatNumber } from "@/lib/format";
@@ -18,6 +18,8 @@ const statuses = [
 
 export function WorkOrder({ order }: { order: SiteSettings["workOrder"] }) {
   const reduce = useReducedMotion();
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { once: true, amount: 0.35 });
   const lines = order.lines;
   const [done, setDone] = useState(0);
   const [total, setTotal] = useState(0);
@@ -28,9 +30,10 @@ export function WorkOrder({ order }: { order: SiteSettings["workOrder"] }) {
       return;
     }
     setDone(0);
+    if (!inView) return;
     const timers = lines.map((_, i) => setTimeout(() => setDone(i + 1), 700 + i * STEP_MS));
     return () => timers.forEach(clearTimeout);
-  }, [lines, reduce]);
+  }, [lines, reduce, inView]);
 
   const target = lines.slice(0, done).reduce((sum, l) => sum + l.price, 0);
 
@@ -53,17 +56,18 @@ export function WorkOrder({ order }: { order: SiteSettings["workOrder"] }) {
 
   return (
     <motion.div
+      ref={ref}
       initial={reduce ? false : { opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, ease: EASE, delay: 0.15 }}
+      animate={inView ? { opacity: 1, y: 0 } : undefined}
+      transition={{ duration: 0.5, ease: EASE, delay: 0.1 }}
       className="relative mx-auto w-full max-w-[460px] lg:mx-0"
       data-testid="work-order"
     >
       <div
         aria-hidden
-        className="absolute inset-0 translate-x-3 translate-y-3 rotate-[2.5deg] rounded-[16px] bg-[#dfe6e3] shadow-paper"
+        className="absolute inset-0 translate-x-3 translate-y-3 rotate-[2.5deg] rounded-[4px] bg-[#aeb7c6] shadow-paper"
       />
-      <div className="relative overflow-hidden rounded-[16px] bg-card shadow-paper">
+      <div className="relative overflow-hidden rounded-[4px] bg-card shadow-paper">
         <div className="flex items-start justify-between gap-4 px-6 pt-6">
           <div>
             <p className="text-[13px] text-ink-3">Заказ-наряд</p>
@@ -84,7 +88,7 @@ export function WorkOrder({ order }: { order: SiteSettings["workOrder"] }) {
             return (
               <li key={line.title} className="flex h-11 items-center gap-3 text-[14px]">
                 <span
-                  className={`grid size-5 shrink-0 place-items-center rounded-[5px] border transition-[background-color,border-color] duration-200 ${
+                  className={`grid size-5 shrink-0 place-items-center rounded-[2px] border transition-[background-color,border-color] duration-200 ${
                     checked ? "border-accent bg-accent text-white" : "border-line-strong bg-card"
                   }`}
                 >
@@ -128,7 +132,7 @@ export function WorkOrder({ order }: { order: SiteSettings["workOrder"] }) {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.2, ease: EASE }}
-                className={`inline-flex h-7 items-center rounded-[6px] px-2.5 text-[13px] font-medium ${status.tone}`}
+                className={`inline-flex h-7 items-center rounded-[2px] px-2.5 text-[13px] font-medium ${status.tone}`}
                 data-testid="work-order-status"
               >
                 {status.label}

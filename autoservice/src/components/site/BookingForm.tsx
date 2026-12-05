@@ -71,7 +71,7 @@ export function BookingForm({ services, channel = "web", initData, compact }: Pr
   }
 
   const field =
-    "h-11 w-full rounded-[10px] border border-line-strong bg-card px-3.5 text-[15px] text-ink placeholder:text-ink-3 transition-[border-color,box-shadow] duration-150 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20";
+    "h-11 w-full rounded-[2px] border border-line-strong bg-card px-3.5 text-[15px] text-ink placeholder:text-ink-3 transition-[border-color,box-shadow] duration-150 focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20";
   const label = "mb-1.5 block text-[14px] text-ink-2";
 
   return (
@@ -230,7 +230,7 @@ export function BookingForm({ services, channel = "web", initData, compact }: Pr
               <button
                 type="submit"
                 disabled={state === "sending"}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-accent px-5 text-[15px] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-accent-ink active:scale-[0.98] disabled:opacity-70 sm:w-auto"
+                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[2px] bg-accent px-5 text-[15px] font-medium text-white transition-[background-color,transform] duration-150 hover:bg-accent-ink active:scale-[0.98] disabled:opacity-70 sm:w-auto"
               >
                 {state === "sending" && <Loader2 size={16} className="animate-spin" />}
                 Отправить заявку

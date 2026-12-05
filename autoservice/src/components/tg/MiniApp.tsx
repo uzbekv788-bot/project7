@@ -78,7 +78,7 @@ export function MiniApp({ settings, services }: { settings: SiteSettings; servic
         <a
           href={phoneHref(settings.contacts.phone)}
           aria-label={`Позвонить ${settings.contacts.phone}`}
-          className="grid size-10 place-items-center rounded-[10px] text-ink-2"
+          className="grid size-10 place-items-center rounded-[2px] text-ink-2"
         >
           <Phone size={18} strokeWidth={1.5} />
         </a>
@@ -105,7 +105,7 @@ export function MiniApp({ settings, services }: { settings: SiteSettings; servic
                 {groups.map(([category, items]) => (
                   <section key={category} className="mt-5">
                     <h2 className="mb-1.5 px-1 text-[13px] text-ink-3">{category}</h2>
-                    <ul className="divide-y divide-line overflow-hidden rounded-[12px] bg-card">
+                    <ul className="divide-y divide-line overflow-hidden rounded-[4px] bg-card">
                       {items.map((s) => (
                         <li
                           key={s.id}
@@ -126,7 +126,7 @@ export function MiniApp({ settings, services }: { settings: SiteSettings; servic
                 <button
                   type="button"
                   onClick={() => go("booking")}
-                  className="mt-6 h-12 w-full rounded-[12px] bg-accent text-[15px] font-medium text-white"
+                  className="mt-6 h-12 w-full rounded-[4px] bg-accent text-[15px] font-medium text-white"
                 >
                   Записаться
                 </button>
@@ -138,7 +138,7 @@ export function MiniApp({ settings, services }: { settings: SiteSettings; servic
                 <p className="mb-5 mt-1 text-[14px] text-ink-2">
                   Мастер перезвонит в течение 15 минут в рабочее время
                 </p>
-                <div className="rounded-[12px] bg-card p-4">
+                <div className="rounded-[4px] bg-card p-4">
                   <BookingForm
                     compact
                     channel="telegram"
@@ -150,7 +150,7 @@ export function MiniApp({ settings, services }: { settings: SiteSettings; servic
             )}
             {tab === "chat" && (
               <div className="h-full px-4 pb-4">
-                <div className="h-full overflow-hidden rounded-[12px] bg-card">
+                <div className="h-full overflow-hidden rounded-[4px] bg-card">
                   <ChatPanel
                     greeting={settings.assistant.greeting}
                     suggestions={settings.assistant.suggestions}
@@ -175,7 +175,7 @@ export function MiniApp({ settings, services }: { settings: SiteSettings; servic
               type="button"
               onClick={() => go(key)}
               aria-current={active ? "page" : undefined}
-              className={`relative flex h-12 flex-col items-center justify-center gap-0.5 rounded-[10px] text-[12px] transition-colors duration-150 ${
+              className={`relative flex h-12 flex-col items-center justify-center gap-0.5 rounded-[2px] text-[12px] transition-colors duration-150 ${
                 active ? "text-accent-ink" : "text-ink-3"
               }`}
             >
