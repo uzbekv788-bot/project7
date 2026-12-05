@@ -57,7 +57,7 @@ npx neonctl connection-string --project-id <id> --database-name usta --pooled
 1. Создайте бота у @BotFather, запишите токен в `TELEGRAM_BOT_TOKEN`.
 2. Задеплойте сайт на https-адрес и укажите его в `NEXT_PUBLIC_SITE_URL`.
 3. `npm run telegram:setup` — webhook, кнопка меню с Mini App, команды.
-4. Напишите боту `/id` из нужного чата и укажите этот id в `TELEGRAM_ADMIN_CHAT_ID`.
+4. Напишите боту `/start` из чата администратора и выполните `npm run telegram:chat-id` (до установки webhook) — id запишется в `.env.local`. После webhook то же самое даёт команда `/id` в боте.
 
 ## Проверки
 

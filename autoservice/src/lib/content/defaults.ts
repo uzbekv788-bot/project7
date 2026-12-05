@@ -35,7 +35,7 @@ export const defaultSettings: SiteSettings = {
     landmark: "Ориентир: метро «Буюк Ипак Йули», 300 м в сторону Корасув",
     phone: "+998 71 200-45-45",
     phoneSecondary: "+998 90 123-45-67",
-    telegram: "usta_servis_bot",
+    telegram: "ClaudeUZB7_bot",
     hours: "Пн–Сб 9:00–20:00, Вс 10:00–16:00",
     mapUrl: "https://yandex.uz/maps/?text=Ташкент%2C%20Буюк%20Ипак%20Йули%20154",
   },
