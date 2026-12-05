@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Полярная ночь — экспедиции</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;800&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: тихая, восхищённая ночь — мало слов, много неба.
+   IDEA: камера-путешественник летит по замёрзшей долине к сиянию, прокрутка = маршрут.
+   PICTURE: живая 3D-сцена на весь экран: горы, озеро, звёзды, снег и занавесы сияния.
+   COLOUR and TYPE: ночь #050d16, лёд #e8f4ff, сияние #5dffb4 и фиолет #b48cff; Unbounded + Manrope.
+   LAYOUT: сцена закреплена позади, стеклянные панели проплывают поверх слева/справа. */
+:root{color-scheme:dark;--bg:#050d16;--ink:#e8f4ff;--mute:#9fb3c8;--aur:#5dffb4;--vio:#b48cff;--glass:rgba(8,20,34,.55);--line:rgba(180,220,255,.16)}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Manrope,system-ui,sans-serif;overflow-x:clip}
+#scene{position:fixed;inset:0;width:100vw;height:100vh;display:block;z-index:0}
+.veil{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(120% 80% at 50% 110%,rgba(5,13,22,.0),rgba(5,13,22,.55))}
+main,footer{position:relative;z-index:2}header{z-index:5}
+h1,h2,h3{font-family:Unbounded,Manrope,sans-serif;line-height:1.05;text-wrap:balance;margin:0 0 .5em;font-weight:600}
+h1{font-size:clamp(40px,7.2vw,96px);font-weight:800;letter-spacing:-.02em}
+h2{font-size:clamp(30px,4.2vw,52px)}
+h3{font-size:20px}
+p{margin:0 0 1em;max-width:62ch}
+a{color:inherit}
+header{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:20px;padding:14px max(5vw,16px);background:rgba(5,13,22,.55);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.logo{font:600 17px Unbounded,sans-serif;text-decoration:none;display:flex;align-items:center;gap:10px;margin-right:auto;white-space:nowrap}
+.logo i{width:22px;height:22px;border-radius:50%;background:conic-gradient(from 200deg,var(--aur),var(--vio),var(--aur));box-shadow:0 0 18px var(--aur)}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav a{text-decoration:none;color:var(--mute);padding:10px 12px;border-radius:999px;font-weight:500}
+nav a:hover,nav a:focus-visible{color:var(--ink);background:rgba(255,255,255,.07)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font:600 16px Manrope,sans-serif;text-decoration:none;cursor:pointer;backdrop-filter:blur(8px)}
+.btn.main{background:var(--aur);color:#03241a;border-color:transparent;box-shadow:0 0 40px rgba(93,255,180,.35)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,nav a:focus-visible{outline:2px solid var(--aur);outline-offset:3px}
+.sec{min-height:115vh;display:flex;align-items:center;padding:96px max(5vw,16px)}
+.sec.r{justify-content:flex-end}
+.inner{width:min(1240px,100%);margin:0 auto}
+.panel{width:min(560px,100%);padding:clamp(22px,3vw,40px);border-radius:28px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2)}
+.hero{position:relative;min-height:100vh;align-items:flex-end;padding-bottom:12vh}
+.hero h1,.hero p{text-shadow:0 2px 30px rgba(3,10,18,.8)}
+.hero p{font-size:clamp(17px,1.6vw,20px);color:#cfe0f0}
+.row{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.hint{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);color:var(--mute);font-size:13px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.hint b{width:2px;height:38px;background:linear-gradient(var(--aur),transparent);animation:drip 1.8s infinite}
+@keyframes drip{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+.tours{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;width:100%}
+.tour{padding:24px;border-radius:24px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;flex-direction:column;transition:transform .4s,border-color .4s}
+.tour:hover{transform:translateY(-6px);border-color:rgba(93,255,180,.5)}
+.tour .chance{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--mute);margin:4px 0 14px}
+.bar{flex:1;height:6px;border-radius:9px;background:rgba(255,255,255,.1);overflow:hidden}
+.bar span{display:block;height:100%;background:linear-gradient(90deg,var(--aur),var(--vio))}
+.price{margin-top:auto;display:flex;justify-content:space-between;align-items:baseline;padding-top:14px;border-top:1px solid var(--line)}
+.price b{font:600 22px Unbounded,sans-serif;white-space:nowrap}
+.note{font-size:13px;color:var(--mute);margin-top:14px}
+.time{list-style:none;margin:0;padding:0}
+.time li{display:grid;grid-template-columns:88px minmax(0,1fr);gap:16px;padding:14px 0;border-top:1px solid var(--line)}
+.time b{font:600 22px Unbounded,sans-serif;color:var(--aur);white-space:nowrap}
+.kp{display:flex;align-items:baseline;gap:14px;margin:8px 0 4px}
+.kp output{font:800 clamp(56px,8vw,96px)/1 Unbounded,sans-serif;background:linear-gradient(var(--aur),var(--vio));-webkit-background-clip:text;background-clip:text;color:transparent}
+input[type=range]{width:100%;height:44px;accent-color:var(--aur);background:none}
+.scale{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+form{display:grid;gap:14px}
+label{display:grid;gap:6px;font-size:14px;color:var(--mute)}
+input,select{font:16px Manrope,sans-serif;color:var(--ink);background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:14px;min-height:48px;padding:0 14px}
+select option{background:#0b1a2a}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.ok{display:none;padding:14px;border-radius:14px;background:rgba(93,255,180,.12);border:1px solid rgba(93,255,180,.4)}
+footer{padding:48px max(5vw,16px);background:linear-gradient(rgba(5,13,22,0),#050d16 40%);color:var(--mute);font-size:14px}
+footer .inner{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
+#load{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:var(--bg);transition:opacity .9s}
+#load div{width:200px;text-align:center;font:600 14px Unbounded,sans-serif;color:var(--mute)}
+#load i{display:block;height:2px;margin-top:14px;background:var(--aur);width:0;transition:width .3s}
+.prog{position:fixed;right:18px;top:50%;transform:translateY(-50%);z-index:3;width:2px;height:160px;background:rgba(255,255,255,.12);border-radius:2px}
+.prog i{display:block;width:100%;background:var(--aur);box-shadow:0 0 10px var(--aur);height:0}
+@media(max-width:900px){.tours{grid-template-columns:minmax(0,1fr)}nav a:not(.cta){display:none}.prog{display:none}}
+@media(max-width:600px){.logo{font-size:14px}header{gap:10px}nav .btn{padding:0 16px;font-size:14px}.sec,.sec.r{justify-content:center;min-height:auto;padding-block:30vh}.hero{position:relative;min-height:100vh;padding-block:0 12vh}.two{grid-template-columns:minmax(0,1fr)}.time li{grid-template-columns:72px minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.hint b{animation:none}.tour{transition:none}}
+</style>
+</head>
+<body>
+<div id="load"><div>Ждём темноты…<i id="loadbar"></i></div></div>
+<canvas id="scene" aria-hidden="true"></canvas>
+<div class="veil"></div>
+<div class="prog"><i id="progbar"></i></div>
+
+<header>
+  <a class="logo" href="#top"><i></i>Полярная ночь</a>
+  <nav>
+    <a href="#tours">Экспедиции</a>
+    <a href="#night">Как проходит ночь</a>
+    <a href="#forecast">Прогноз</a>
+    <a class="btn main cta" href="#book">Забронировать</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="sec hero">
+    <div class="inner">
+      <h1>Ночь, когда<br>небо оживает</h1>
+      <p>Маленькие группы, тёплые домики у озера и гиды, которые знают, где облака расходятся. Прокрутите вниз — и пролетите по долине к сиянию.</p>
+      <div class="row"><a class="btn main" href="#tours">Выбрать экспедицию</a><a class="btn" href="#forecast">Проверить прогноз</a></div>
+    </div>
+    <div class="hint">Прокрутите<b></b></div>
+  </section>
+
+  <section class="sec" id="tours">
+    <div class="inner">
+      <div class="panel" style="margin-bottom:20px"><h2>Три дороги на север</h2><p style="margin:0">Каждый маршрут построен вокруг тёмных, ясных ночей: мы уезжаем от городского света и ловим разрывы в облаках.</p></div>
+      <div class="tours" id="tourlist"></div>
+      <p class="note">Маршруты, цены и вероятности — пример для демонстрации сайта.</p>
+    </div>
+  </section>
+
+  <section class="sec r" id="night">
+    <div class="panel">
+      <h2>Как проходит ночь</h2>
+      <ul class="time" id="timeline"></ul>
+    </div>
+  </section>
+
+  <section class="sec" id="forecast">
+    <div class="panel">
+      <h2>Покрутите небо</h2>
+      <p>Индекс Kp показывает силу геомагнитной бури. Подвиньте ползунок — сияние в сцене позади изменится вместе с ним.</p>
+      <div class="kp"><output id="kpv">5</output><span id="kpt">Яркие дуги над горизонтом</span></div>
+      <input type="range" id="kp" min="0" max="9" step="1" value="5" aria-label="Индекс Kp">
+      <div class="scale"><span>0 · тихо</span><span>9 · буря</span></div>
+    </div>
+  </section>
+
+  <section class="sec r" id="book">
+    <div class="panel">
+      <h2>Оставить заявку</h2>
+      <form id="form">
+        <label>Имя<input id="fname" name="name" required autocomplete="name"></label>
+        <label>Экспедиция<select id="ftour" name="tour"></select></label>
+        <div class="two">
+          <label>Дата начала<input id="fdate" name="date" type="date" required></label>
+          <label>Путешественников<input id="fppl" name="people" type="number" min="1" max="8" value="2" required></label>
+        </div>
+        <button class="btn main" type="submit">Отправить заявку</button>
+        <div class="ok" id="ok" role="status"></div>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="inner">
+    <span>Полярная ночь — демонстрационный 3D-сайт.</span>
+    <span>Сцена: Three.js, процедурные горы и шейдер сияния.</span>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+// ---------- контент ----------
+const tours=[
+  {n:'Лофотены',d:'7 ночей · Норвегия',t:'Фьорды, рыбацкие домики на сваях и ночные выезды на пустые пляжи.',c:82,p:'189 000 ₽'},
+  {n:'Териберка',d:'4 ночи · Кольский полуостров',t:'Край Баренцева моря, тундра и снегоходы до самой тёмной точки.',c:74,p:'96 000 ₽'},
+  {n:'Лапландия',d:'6 ночей · Финляндия',t:'Стеклянные иглу, хаски и озёра, где сияние отражается дважды.',c:88,p:'214 000 ₽'}];
+const steps=[['18:00','Гид сверяет прогноз Kp и карту облачности, выбирает точку.'],['21:00','Выезд: термосы, тёплые комбинезоны, штативы для камер.'],['23:30','Пик активности. Тушим фары — и ждём, когда небо начнёт двигаться.'],['02:00','Возвращение, горячий ужин и ваши снимки на большом экране.']];
+const kpText=['Небо спокойно','Слабое свечение у горизонта','Бледная дуга на севере','Заметная зелёная дуга','Дуга начинает танцевать','Яркие дуги над горизонтом','Занавесы до середины неба','Сияние над головой','Цветные короны и фиолет','Исторический шторм'];
+const $=s=>document.querySelector(s);
+$('#tourlist').innerHTML=tours.map(t=>`<article class="tour"><h3>${t.n}</h3><div style="color:var(--mute);font-size:14px">${t.d}</div><div class="chance">Шанс увидеть<div class="bar"><span style="width:${t.c}%"></span></div>${t.c}%</div><p>${t.t}</p><div class="price"><span>от</span><b>${t.p}</b></div></article>`).join('');
+$('#timeline').innerHTML=steps.map(s=>`<li><b>${s[0]}</b><span>${s[1]}</span></li>`).join('');
+$('#ftour').innerHTML=tours.map(t=>`<option>${t.n}</option>`).join('');
+const today=new Date();today.setDate(today.getDate()+14);
+$('#fdate').value=`${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+$('#form').addEventListener('submit',e=>{e.preventDefault();const ok=$('#ok');ok.style.display='block';ok.textContent=`Спасибо, ${$('#fname').value.trim()||'путешественник'}! Это демо-сайт: заявка на «${$('#ftour').value}» никуда не отправлена.`});
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const loadbar=$('#loadbar');
+const hideLoad=()=>{loadbar.style.width='100%';setTimeout(()=>{$('#load').style.opacity=0;setTimeout(()=>$('#load').remove(),900)},250)};
+if(!window.THREE){hideLoad();}else{
+loadbar.style.width='40%';
+// ---------- шум ----------
+const hash=(x,y)=>{let h=Math.imul(x,374761393)+Math.imul(y,668265263)|0;h=Math.imul(h^(h>>>13),1274126177);return((h^(h>>>16))>>>0)/4294967295};
+const sm=t=>t*t*(3-2*t);
+const noise=(x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),xf=x-xi,yf=y-yi,u=sm(xf),v=sm(yf);
+  const a=hash(xi,yi),b=hash(xi+1,yi),c=hash(xi,yi+1),d=hash(xi+1,yi+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const ridged=(x,y)=>{let s=0,a=.55,f=1;for(let i=0;i<5;i++){const n=1-Math.abs(noise(x*f,y*f)*2-1);s+=n*n*a;a*=.5;f*=2.03}return s};
+const smooth=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return sm(t)};
+const riverX=z=>Math.sin(z*.028)*16+Math.sin(z*.011)*8;
+const heightAt=(x,z)=>{const d=Math.abs(x-riverX(z));const v=smooth(7,46,d);return ridged(x*.016+3,z*.016+7)*40*v+(1-v)*-1.5+v*v*6};
+
+// ---------- сцена ----------
+const canvas=$('#scene');
+const mobile=innerWidth<700;
+const renderer=new THREE.WebGLRenderer({canvas,antialias:!mobile,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.5:2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputEncoding=THREE.sRGBEncoding;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+const scene=new THREE.Scene();
+const fogCol=new THREE.Color('#071624');
+scene.background=fogCol;scene.fog=new THREE.FogExp2(fogCol,.0075);
+const camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,900);
+
+scene.add(new THREE.HemisphereLight('#6d8fbf','#0a1018',.55));
+const moon=new THREE.DirectionalLight('#cfe2ff',.9);moon.position.set(-60,80,40);scene.add(moon);
+const auroraLight=new THREE.PointLight('#5dffb4',2.2,260,1.6);auroraLight.position.set(0,60,-120);scene.add(auroraLight);
+
+// горы
+const seg=mobile?150:220,size=320;
+const tg=new THREE.PlaneGeometry(size,size,seg,seg);tg.rotateX(-Math.PI/2);
+const pos=tg.attributes.position;
+for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i);pos.setY(i,heightAt(x,z))}
+tg.computeVertexNormals();
+const nrm=tg.attributes.normal,cols=new Float32Array(pos.count*3);
+const snow=new THREE.Color('#e9f3ff'),rock=new THREE.Color('#1b2633'),moss=new THREE.Color('#13202b'),tmp=new THREE.Color();
+for(let i=0;i<pos.count;i++){const y=pos.getY(i),ny=nrm.getY(i);
+  const s=smooth(.62,.82,ny)*smooth(4,16,y+hash(i,7)*6);
+  tmp.copy(y<2?moss:rock).lerp(snow,s);cols.set([tmp.r,tmp.g,tmp.b],i*3)}
+tg.setAttribute('color',new THREE.BufferAttribute(cols,3));
+const terrain=new THREE.Mesh(tg,new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:.85,metalness:.05}));
+scene.add(terrain);
+loadbar.style.width='70%';
+
+// озеро / река
+const water=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshStandardMaterial({color:'#0a2235',roughness:.12,metalness:.85,transparent:true,opacity:.92}));
+water.rotation.x=-Math.PI/2;water.position.y=.2;scene.add(water);
+
+// ели вдоль берега
+const treeG=new THREE.ConeGeometry(1,3.4,6);treeG.translate(0,1.7,0);
+const trees=new THREE.InstancedMesh(treeG,new THREE.MeshStandardMaterial({color:'#0d2a24',flatShading:true,roughness:1}),mobile?500:1100);
+const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),sc=new THREE.Vector3(),pv=new THREE.Vector3();let tn=0;
+for(let k=0;tn<trees.count&&k<30000;k++){const z=(hash(k,1)-.5)*size*.9,side=hash(k,2)<.5?-1:1,x=riverX(z)+side*(8+hash(k,3)*26);const y=heightAt(x,z);
+  if(y<.6||y>14)continue;const s=.6+hash(k,4)*1.1;m4.compose(pv.set(x,y-.2,z),q,sc.set(s,s*(1+hash(k,5)*.6),s));trees.setMatrixAt(tn++,m4)}
+trees.count=tn;scene.add(trees);
+
+// звёзды
+const dc=document.createElement('canvas');dc.width=dc.height=32;const dx=dc.getContext('2d');const gr=dx.createRadialGradient(16,16,0,16,16,16);gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(1,'rgba(255,255,255,0)');dx.fillStyle=gr;dx.fillRect(0,0,32,32);const dot=new THREE.CanvasTexture(dc);
+const sN=2600,sp=new Float32Array(sN*3);
+for(let i=0;i<sN;i++){const th=Math.random()*Math.PI*2,ph=Math.random()*Math.PI*.45,r=420;sp.set([Math.cos(th)*Math.sin(ph)*r,Math.cos(ph)*r*.8+20,Math.sin(th)*Math.sin(ph)*r],i*3)}
+const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.BufferAttribute(sp,3));
+const stars=new THREE.Points(sg,new THREE.PointsMaterial({color:'#dfeaff',size:2.2,sizeAttenuation:false,map:dot,fog:false,transparent:true,opacity:.9}));scene.add(stars);
+
+// снег
+const fN=mobile?900:2200,fp=new Float32Array(fN*3);
+for(let i=0;i<fN;i++)fp.set([(Math.random()-.5)*120,Math.random()*60,(Math.random()-.5)*120],i*3);
+const fg=new THREE.BufferGeometry();fg.setAttribute('position',new THREE.BufferAttribute(fp,3));
+const flakes=new THREE.Points(fg,new THREE.PointsMaterial({color:'#ffffff',size:.35,map:dot,alphaTest:.02,transparent:true,opacity:.8,depthWrite:false}));scene.add(flakes);
+
+// сияние — шейдерные занавесы
+const uni={uT:{value:0},uK:{value:5/9}};
+const aMat=new THREE.ShaderMaterial({uniforms:uni,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false,
+vertexShader:`uniform float uT;varying vec2 vUv;void main(){vUv=uv;vec3 p=position;
+  p.z+=sin(p.x*.02+uT*.25)*18.+sin(p.x*.05-uT*.4)*6.;p.y+=sin(p.x*.03+uT*.3)*3.;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+fragmentShader:`uniform float uT;uniform float uK;varying vec2 vUv;
+  float h(float n){return fract(sin(n)*43758.5453);}
+  float n1(float x){float i=floor(x),f=fract(x);return mix(h(i),h(i+1.),f*f*(3.-2.*f));}
+  void main(){float x=vUv.x*40.;
+    float rays=n1(x*1.7+uT*.6)*.6+n1(x*5.3-uT*1.1)*.4;rays=pow(rays,1.6);
+    float base=smoothstep(.0,.08,vUv.y)*pow(1.-vUv.y,1.4+ (1.-uK)*2.5);
+    float band=n1(vUv.x*6.+uT*.15);
+    vec3 g=vec3(.36,1.,.70),v=vec3(.70,.55,1.),pk=vec3(1.,.45,.75);
+    vec3 col=mix(g,v,smoothstep(.25,.85,vUv.y));col=mix(col,pk,smoothstep(.75,1.,uK)*smoothstep(.0,.25,vUv.y)*(1.-smoothstep(.25,.6,vUv.y))*.6);
+    float a=base*(.45+rays)*(.5+band*.8)*(.2+uK*1.6);
+    float edge=smoothstep(0.,.08,vUv.x)*smoothstep(1.,.92,vUv.x);
+    gl_FragColor=vec4(col*a*edge,a*edge);}`});
+const curtains=[];
+[[0,52,-130,1],[-60,62,-90,.8],[70,58,-170,.9]].forEach(([x,y,z,s],i)=>{
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(320*s,70*s,160,1),aMat);m.position.set(x,y,z);m.rotation.y=(i-1)*.25;scene.add(m);curtains.push(m)});
+loadbar.style.width='90%';
+
+// ---------- путь камеры ----------
+const path=new THREE.CatmullRomCurve3([[125,36],[85,24],[40,13],[0,8],[-35,6.5],[-70,9],[-100,14]].map(([z,y])=>new THREE.Vector3(riverX(z),y,z)));
+let target=0,prog=0,mx=0,my=0,smx=0,smy=0;
+const onScroll=()=>{const max=document.documentElement.scrollHeight-innerHeight;target=max>0?scrollY/max:0;$('#progbar').style.height=(target*100)+'%'};
+addEventListener('scroll',onScroll,{passive:true});onScroll();
+addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5},{passive:true});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+const kp=$('#kp');
+const setKp=()=>{const v=+kp.value;$('#kpv').textContent=v;$('#kpt').textContent=kpText[v];uni.uK.value=v/9;auroraLight.intensity=.6+v*.45};
+kp.addEventListener('input',setKp);setKp();
+
+const look=new THREE.Vector3(),cp=new THREE.Vector3(),clock=new THREE.Clock();
+let t=0;
+const frame=()=>{
+  const dt=Math.min(clock.getDelta(),.05);if(!reduce)t+=dt;
+  prog+=(target-prog)*(reduce?1:Math.min(1,dt*3.2));
+  smx+=(mx-smx)*Math.min(1,dt*2.5);smy+=(my-smy)*Math.min(1,dt*2.5);
+  const p=Math.min(prog,.999);
+  path.getPointAt(p,cp);path.getPointAt(Math.min(p+.03,1),look);
+  camera.position.copy(cp).add(new THREE.Vector3(smx*6,-smy*3,0));
+  look.y+=(1-p)*(-6.5)+p*p*24+8;look.x+=smx*10;look.z-=p*60;
+  camera.lookAt(look);
+  uni.uT.value=t;
+  const fa=fg.attributes.position;
+  for(let i=0;i<fN;i++){let y=fa.getY(i)-dt*(2+(i%7)*.4);if(y<0)y+=60;fa.setY(i,y);fa.setX(i,fa.getX(i)+Math.sin(t+i)*dt*.6)}
+  fa.needsUpdate=true;flakes.position.set(camera.position.x,camera.position.y-30,camera.position.z);
+  stars.rotation.y=t*.004;
+  renderer.render(scene,camera);requestAnimationFrame(frame)};
+frame();hideLoad();
+}
+}
+</script>
+</body>
+</html>
