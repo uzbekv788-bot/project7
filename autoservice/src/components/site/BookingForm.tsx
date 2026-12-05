@@ -63,6 +63,7 @@ export function BookingForm({ services, channel = "web", initData, compact }: Pr
         throw new Error(data.error ?? "Не удалось отправить заявку");
       }
       setState("sent");
+      window.Telegram?.WebApp.HapticFeedback?.notificationOccurred("success");
     } catch (err) {
       setErrors({ form: err instanceof Error ? err.message : "Не удалось отправить заявку" });
       setState("idle");

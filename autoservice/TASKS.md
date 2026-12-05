@@ -48,10 +48,10 @@
 
 ## Этап 6. Telegram Mini App
 
-- [ ] `src/lib/telegram.ts`: sendMessage, проверка initData
-- [ ] Webhook бота: `/start` с кнопкой Mini App, ответы ассистента
-- [ ] Страница `/tg`: прайс, заявка, чат, тема Telegram
-- [ ] Скрипт `scripts/telegram-setup.ts` (webhook, menu button)
+- [x] `src/lib/telegram.ts`: sendMessage, проверка initData
+- [x] Webhook бота: `/start` с кнопкой Mini App, ответы ассистента
+- [x] Страница `/tg`: прайс, заявка, чат, тема Telegram
+- [x] Скрипт `scripts/telegram-setup.ts` (webhook, menu button)
 
 ## Этап 7. Качество
 

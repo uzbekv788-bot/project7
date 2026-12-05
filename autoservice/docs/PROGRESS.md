@@ -37,3 +37,10 @@
 - В этом контейнере `fetch` Node ходит мимо прокси: dev-сервер запускать с `NODE_USE_ENV_PROXY=1`, иначе Groq отдаёт 401 (и чат уходит в резервный ответ).
 - Сообщения сортируются по `coalesce(reply_to, id), id`, чтобы ответ после правки оставался под своим вопросом.
 - В Neon сейчас тестовые данные (заявка «Тест Тестов», диалоги, ответы ИИ) — перед сдачей сделать `RESET=1 npm run db:seed`.
+
+## Telegram (этап 6)
+
+- Webhook `src/app/api/telegram/webhook/route.ts` (секрет в заголовке `X-Telegram-Bot-Api-Secret-Token`): `/start` с кнопкой web_app, `/id` для получения chat id администратора, текст → тот же ассистент, диалог пишется в `chat_sessions` (channel=telegram, telegram_chat_id).
+- Mini App `/tg` (`src/components/tg/MiniApp.tsx`): вкладки Цены / Запись / Вопрос, тема из `themeParams`, haptic. Заявка из Mini App шлёт `initData`, сервер проверяет HMAC (`verifyInitData`) и подписывает заявку ником.
+- Заявки с сайта и Mini App → `notifyFeedback` → `TELEGRAM_ADMIN_CHAT_ID` через того же бота.
+- `npm run telegram:setup` — setWebhook + меню-кнопка + команды (нужен https-адрес сайта). Токена бота в окружении нет: токен идёт в URL, прокси его не подставит.
