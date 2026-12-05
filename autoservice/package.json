@@ -20,7 +20,8 @@
     "e2e:db": "tsx scripts/e2e-db.ts create",
     "e2e:db:drop": "tsx scripts/e2e-db.ts delete",
     "e2e": "npm run e2e:db && npm run build && playwright test; code=$?; npm run e2e:db:drop; exit $code",
-    "telegram:chat-id": "tsx scripts/telegram-chat-id.ts"
+    "telegram:chat-id": "tsx scripts/telegram-chat-id.ts",
+    "artifact:build": "node artifact/build.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

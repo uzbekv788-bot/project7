@@ -67,3 +67,10 @@ npm run e2e       # ветка Neon для тестов → build → Playwright
 ```
 
 Для e2e без Neon задайте `E2E_DATABASE_URL` (например, локальный Postgres) и выполните `npm run e2e:db && npm run build && npm run test:e2e`.
+
+## Запуск в чате Claude (артефакт)
+
+`npm run artifact:build` собирает `artifact/dist/index.html`: один файл с сайтом, чатом, админкой и Mini App.
+Вместо API Next.js работает встроенный бэкенд `artifact/backend.ts` с тем же контрактом `/api/*`:
+данные хранятся в базе артефакта (или в localStorage), ответы ИИ даёт Claude через возможность `sample`.
+Отправка заявок в Telegram в артефакте недоступна: браузер артефакта не пускает запросы к внешним хостам.
