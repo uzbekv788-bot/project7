@@ -36,14 +36,12 @@ async function main() {
     console.log(`Услуги: ${defaultServices.length}`);
   }
   if ((await count("reviews")) === 0) {
-    await db
-      .insert(schema.reviews)
-      .values(
-        defaultReviews.map(({ id: _id, createdAt, ...r }) => ({
-          ...r,
-          createdAt: new Date(createdAt),
-        })),
-      );
+    await db.insert(schema.reviews).values(
+      defaultReviews.map(({ id: _id, createdAt, ...r }) => ({
+        ...r,
+        createdAt: new Date(createdAt),
+      })),
+    );
     console.log(`Отзывы: ${defaultReviews.length}`);
   }
   if ((await count("qa_entries")) === 0) {

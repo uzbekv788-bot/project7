@@ -2,18 +2,18 @@
 
 ## Стек
 
-| Слой          | Выбор                                                                                                    |
-| ------------- | -------------------------------------------------------------------------------------------------------- |
-| Фреймворк     | Next.js 15 (App Router, Route Handlers), React 19, TypeScript                                            |
-| Стили         | Tailwind CSS 4, токены в `globals.css`                                                                   |
-| Анимации      | `motion` (`motion/react`)                                                                                |
-| Иконки        | `lucide-react`                                                                                           |
-| БД            | Neon Postgres, `drizzle-orm` + `pg`, миграции `drizzle-kit`, расширение `pg_trgm`                        |
-| Работа с Neon | `neonctl` (CLI): проект, ветки, строка подключения                                                       |
-| ИИ            | Gemini `gemini-3.1-flash-lite` (REST), запасной Groq (`llama-3.3-70b-versatile`, OpenAI-совместимый API) |
-| Валидация     | `zod`                                                                                                    |
-| Тесты         | Vitest (unit), Playwright (e2e)                                                                          |
-| Telegram      | Bot API (webhook), Telegram Web App SDK                                                                  |
+| Слой          | Выбор                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| Фреймворк     | Next.js 15 (App Router, Route Handlers), React 19, TypeScript                                        |
+| Стили         | Tailwind CSS 4, токены в `globals.css`                                                               |
+| Анимации      | `motion` (`motion/react`)                                                                            |
+| Иконки        | `lucide-react`                                                                                       |
+| БД            | Neon Postgres, `drizzle-orm` + `pg`, миграции `drizzle-kit`, расширение `pg_trgm`                    |
+| Работа с Neon | `neonctl` (CLI): проект, ветки, строка подключения                                                   |
+| ИИ            | Gemini `gemini-3.1-flash-lite` (REST), запасной Groq (`openai/gpt-oss-120b`, OpenAI-совместимый API) |
+| Валидация     | `zod`                                                                                                |
+| Тесты         | Vitest (unit), Playwright (e2e)                                                                      |
+| Telegram      | Bot API (webhook), Telegram Web App SDK                                                              |
 
 ## Дизайн
 

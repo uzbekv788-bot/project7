@@ -28,3 +28,12 @@
 - Из контейнера закрыт TCP 5432 → Neon используется через HTTP-драйвер `@neondatabase/serverless` + `drizzle-orm/neon-http`. Локальный Postgres — через `pg`. Выбор в `src/lib/db/factory.ts` по хосту `*.neon.tech`. Транзакции не использовать (neon-http их не поддерживает).
 - Миграции: `npm run db:generate` (drizzle-kit) → `npm run db:migrate`; первая миграция включает `CREATE EXTENSION pg_trgm`. Seed: `npm run db:seed` (идемпотентный, `RESET=1` очищает).
 - Поиск ответа: `findSimilarQa` в `src/lib/db/repo.ts` (pg_trgm, кириллица работает в C.UTF-8).
+
+## API и ассистент (этап 5)
+
+- Маршруты: `src/app/api/chat`, `src/app/api/chat/messages/[id]`, `src/app/api/feedback`, `src/app/api/admin/*`. Защита — `src/middleware.ts` + `src/lib/auth.ts` (HMAC cookie `usta_admin`).
+- Агент: `src/lib/assistant/agent.ts` (поиск в базе → `generate()` из `src/lib/ai/providers.ts` → запись в `qa_entries` с source=ai). Промпт и парсер JSON — `src/lib/assistant/prompt.ts`. `AI_MOCK=1` для тестов.
+- Groq: модель `llama-3.3-70b-versatile` снята, по умолчанию `openai/gpt-oss-120b` (reasoning_effort low). Ключ Groq подставляет прокси (в `.env.local` `GROQ_API_KEY=proxy-injected`). Ключа Gemini в окружении нет — форма секретов не умеет заголовок `x-goog-api-key`; на хостинге задать `GEMINI_API_KEY`.
+- В этом контейнере `fetch` Node ходит мимо прокси: dev-сервер запускать с `NODE_USE_ENV_PROXY=1`, иначе Groq отдаёт 401 (и чат уходит в резервный ответ).
+- Сообщения сортируются по `coalesce(reply_to, id), id`, чтобы ответ после правки оставался под своим вопросом.
+- В Neon сейчас тестовые данные (заявка «Тест Тестов», диалоги, ответы ИИ) — перед сдачей сделать `RESET=1 npm run db:seed`.

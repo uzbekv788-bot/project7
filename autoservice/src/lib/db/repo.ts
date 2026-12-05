@@ -295,7 +295,11 @@ export async function listMessages(sessionId: string): Promise<AdminMessage[]> {
     .select()
     .from(t.chatMessages)
     .where(eq(t.chatMessages.sessionId, sessionId))
-    .orderBy(asc(t.chatMessages.id));
+    // an assistant reply always sits right after the message it answers, even after an edit
+    .orderBy(
+      sql`coalesce(${t.chatMessages.replyTo}, ${t.chatMessages.id})`,
+      asc(t.chatMessages.id),
+    );
   return rows.map(toMessage);
 }
 
@@ -350,6 +354,11 @@ export async function deleteMessageWithReplies(id: number): Promise<number[]> {
     .where(or(eq(t.chatMessages.id, id), eq(t.chatMessages.replyTo, id)))
     .returning({ id: t.chatMessages.id });
   return rows.map((r) => r.id);
+}
+
+export async function deleteMessage(id: number): Promise<boolean> {
+  const rows = await getDb().delete(t.chatMessages).where(eq(t.chatMessages.id, id)).returning();
+  return rows.length > 0;
 }
 
 export async function deleteReplies(id: number): Promise<void> {
