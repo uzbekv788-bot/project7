@@ -1,1 +1,74 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-onest), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  /* concrete neutrals — site */
+  --color-bg: #f2f3f1;
+  --color-card: #ffffff;
+  --color-raised: #e7e9e6;
+  --color-ink: #151917;
+  --color-ink-2: #4d5450;
+  --color-ink-3: #656c68;
+  --color-line: rgb(21 25 23 / 0.09);
+  --color-line-strong: rgb(21 25 23 / 0.16);
+
+  /* tashkent tile turquoise */
+  --color-accent: #0b7471;
+  --color-accent-ink: #075856;
+  --color-accent-soft: #dcefed;
+
+  --color-positive: #16794a;
+  --color-negative: #c62f2f;
+
+  /* graphite — admin */
+  --color-g-0: #f7f7f8;
+  --color-g-1: #ffffff;
+  --color-g-2: #efeff1;
+  --color-g-ink: #18181b;
+  --color-g-ink-2: #52525b;
+  --color-g-ink-3: #71717a;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-float: 0 8px 24px rgb(21 25 23 / 0.07), 0 1px 2px rgb(21 25 23 / 0.05);
+  --shadow-paper: 0 1px 0 rgb(21 25 23 / 0.04), 0 24px 48px -24px rgb(21 25 23 / 0.18);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 0;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: var(--color-accent-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
