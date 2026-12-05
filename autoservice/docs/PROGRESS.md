@@ -19,4 +19,4 @@
 
 ## Состояние
 
-- Этап 1 готов.
+- Этапы 1–3 готовы: лендинг (src/components/site), чат-виджет (src/components/chat, хук useChat → /api/chat), админка (src/app/admin/(panel)/*, UI-примитивы src/components/admin/ui.tsx). API ещё нет.
