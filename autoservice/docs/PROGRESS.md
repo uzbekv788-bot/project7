@@ -20,3 +20,11 @@
 ## Состояние
 
 - Этапы 1–3 готовы: лендинг (src/components/site), чат-виджет (src/components/chat, хук useChat → /api/chat), админка (src/app/admin/(panel)/*, UI-примитивы src/components/admin/ui.tsx). API ещё нет.
+
+## БД Neon (этап 4)
+
+- Проект Neon `usta-servis`, id `morning-term-52727566`, регион aws-eu-central-1, PG 18, БД `usta`, ветка `main`. Создан через `neonctl` (ключ подставляет прокси окружения, в командах `NEON_API_KEY=proxy-injected`).
+- Строка подключения (pooled) в `autoservice/.env.local` (не в git). Там же сгенерированные `ADMIN_PASSWORD`, `ADMIN_SECRET`.
+- Из контейнера закрыт TCP 5432 → Neon используется через HTTP-драйвер `@neondatabase/serverless` + `drizzle-orm/neon-http`. Локальный Postgres — через `pg`. Выбор в `src/lib/db/factory.ts` по хосту `*.neon.tech`. Транзакции не использовать (neon-http их не поддерживает).
+- Миграции: `npm run db:generate` (drizzle-kit) → `npm run db:migrate`; первая миграция включает `CREATE EXTENSION pg_trgm`. Seed: `npm run db:seed` (идемпотентный, `RESET=1` очищает).
+- Поиск ответа: `findSimilarQa` в `src/lib/db/repo.ts` (pg_trgm, кириллица работает в C.UTF-8).
