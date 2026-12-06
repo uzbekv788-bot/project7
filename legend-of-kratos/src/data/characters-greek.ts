@@ -495,8 +495,8 @@ export const greekCharacters: Character[] = [
       en: "Master of the realm of the dead, who once aided Kratos.",
     },
     bio: {
-      ru: "В God of War (2005) Аид дарит Кратосу магию «Армия Аида». Но смерти его жены Персефоны, племянницы Афины и брата Посейдона доводят его почти до безумия. В God of War III он встречает Кратоса в своём царстве; Кратос убивает его и забирает Когти Аида, отчего души Подземного мира вырываются на свободу.",
-      en: "In God of War (2005) Hades grants Kratos the magic Army of Hades. But the deaths of his wife Persephone, his niece Athena and his brother Poseidon drive him close to madness. In God of War III he confronts Kratos in his realm; Kratos kills him and takes the Claws of Hades, setting the Underworld's souls loose.",
+      ru: "В God of War (2005) Аид дарит Кратосу магию «Армия Аида». Позже он винит Кратоса в гибели своей жены Персефоны, племянницы Афины и брата Посейдона. В God of War III он встречает Кратоса в своём царстве; Кратос убивает его и забирает Когти Аида, отчего души Подземного мира вырываются на свободу.",
+      en: "In God of War (2005) Hades grants Kratos the magic Army of Hades. Later he blames Kratos for the deaths of his wife Persephone, his niece Athena and his brother Poseidon. In God of War III he confronts Kratos in his realm; Kratos kills him and takes the Claws of Hades, setting the Underworld's souls loose.",
     },
     myth: {
       ru: "Аид — брат Зевса и Посейдона, которому при разделе мира достался Подземный мир. Он не бог смерти (это Танатос), а владыка умерших. Он похитил Персефону, дочь Деметры, и сделал её своей царицей. Греки избегали произносить его имя и называли его Плутоном — «богатым».",
