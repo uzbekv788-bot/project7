@@ -19,3 +19,6 @@ video/node_modules/
 video/out/
 video/title/.hyperframes/
 video/title/renders/
+
+# local verification screenshots
+/*.png
