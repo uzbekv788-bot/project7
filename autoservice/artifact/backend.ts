@@ -11,6 +11,7 @@ import type { AdminMessage, ChatSessionRow, Feedback, QaEntry, Stats } from "@/l
 import { buildSystemPrompt, parseAgentReply, shouldStore } from "@/lib/assistant/prompt";
 import { normalizeQuestion } from "@/lib/assistant/normalize";
 import { formatPhoneUz, isValidUzPhone } from "@/lib/format";
+import { judgeRun, makePromoCode, normalizePromo } from "@/lib/game/promo";
 
 type Session = {
   id: string;
@@ -19,12 +20,14 @@ type Session = {
   lastMessageAt: string;
 };
 type Msg = AdminMessage & { qaId: number | null };
+type Promo = { code: string; discount: number; score: number; createdAt: string };
 type Tables = {
   settings: SiteSettings;
   services: Service[];
   reviews: Review[];
   qa: QaEntry[];
   feedback: Feedback[];
+  promos: Promo[];
   sessions: Session[];
   messages: Msg[];
 };
@@ -51,6 +54,7 @@ function defaults<N extends Name>(name: N): Tables[N] {
       updatedAt: t,
     })),
     feedback: [],
+    promos: [],
     sessions: [],
     messages: [],
   };
@@ -457,6 +461,25 @@ on("DELETE", "/api/chat/messages/:id", async (_req, [raw]) => {
   return [200, { deletedIds }];
 });
 
+/* gift game */
+on("POST", "/api/promo", async (req) => {
+  const score = Number(req.body.score);
+  const seconds = Number(req.body.seconds);
+  const verdict = judgeRun({ score: Math.floor(score), seconds });
+  if ("error" in verdict) throw new HttpError(verdict.error, 422);
+  const promo: Promo = {
+    code: makePromoCode(verdict.discount, (n) => crypto.getRandomValues(new Uint8Array(n))),
+    discount: verdict.discount,
+    score: Math.floor(score),
+    createdAt: now(),
+  };
+  await mutate("promos", (rows) => {
+    rows.unshift(promo);
+    rows.splice(500);
+  });
+  return [201, { code: promo.code, discount: promo.discount }];
+});
+
 /* feedback */
 on("POST", "/api/feedback", async (req) => {
   const b = req.body;
@@ -468,6 +491,12 @@ on("POST", "/api/feedback", async (req) => {
     plate = b.plate.trim().toUpperCase();
     if (!/^\d{2}[A-Z]\d{3}[A-Z]{2}$|^\d{5}[A-Z]{3}$/.test(plate))
       throw new HttpError("Неверный госномер");
+  }
+  let promo: Promo | null = null;
+  if (typeof b.promoCode === "string" && b.promoCode.trim()) {
+    const code = normalizePromo(b.promoCode);
+    promo = (await load("promos")).find((p) => p.code === code) ?? null;
+    if (!promo) throw new HttpError("Промокод не найден", 422);
   }
   const item = await mutate("feedback", (rows) => {
     const f: Feedback = {
@@ -481,6 +510,8 @@ on("POST", "/api/feedback", async (req) => {
       channel: b.channel === "telegram" ? "telegram" : "web",
       status: "new",
       telegramSent: false,
+      promoCode: promo?.code ?? null,
+      discount: promo?.discount ?? null,
       createdAt: now(),
     };
     rows.unshift(f);

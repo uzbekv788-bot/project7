@@ -60,6 +60,11 @@ export default function OverviewPage() {
                         </p>
                         <p className="tabular text-[13px] text-g-ink-3">{f.phone}</p>
                       </div>
+                      {f.discount ? (
+                        <span className="tabular rounded-[2px] bg-accent/10 px-1.5 py-0.5 text-[12px] font-medium text-accent">
+                          −{f.discount}%
+                        </span>
+                      ) : null}
                       {f.plate && <Plate value={f.plate} size="sm" />}
                       <span className="tabular hidden text-[12px] text-g-ink-3 sm:block">
                         {formatDateTime(f.createdAt)}

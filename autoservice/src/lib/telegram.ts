@@ -64,6 +64,8 @@ export type FeedbackForMessage = {
   message?: string | null;
   channel: "web" | "telegram";
   telegramUser?: string | null;
+  promoCode?: string | null;
+  discount?: number | null;
 };
 
 export function feedbackMessage(f: FeedbackForMessage): string {
@@ -75,6 +77,7 @@ export function feedbackMessage(f: FeedbackForMessage): string {
     ["Госномер", plate],
     ["Услуга", f.service ?? "Диагностика"],
     ["Комментарий", f.message],
+    ["Скидка из игры", f.discount ? `${f.discount}% · ${f.promoCode}` : null],
     ["Источник", f.channel === "telegram" ? `Mini App ${f.telegramUser ?? ""}`.trim() : "Сайт"],
   ];
   return [

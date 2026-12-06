@@ -11,6 +11,7 @@ import { Reviews } from "@/components/site/Reviews";
 import { Contacts } from "@/components/site/Contacts";
 import { Footer } from "@/components/site/Footer";
 import { ChatWidget } from "@/components/chat/ChatWidget";
+import { GiftLauncher } from "@/components/game/GiftLauncher";
 import { MiniApp } from "@/components/tg/MiniApp";
 import { AdminShell } from "@/components/admin/AdminShell";
 import Overview from "@/app/admin/(panel)/page";
@@ -96,6 +97,7 @@ function App() {
           <Contacts contacts={settings.contacts} services={services} />
         </main>
         <Footer brand={settings.brand} contacts={settings.contacts} />
+        <GiftLauncher />
         <ChatWidget
           greeting={settings.assistant.greeting}
           suggestions={settings.assistant.suggestions}

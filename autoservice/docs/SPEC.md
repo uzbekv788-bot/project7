@@ -57,7 +57,8 @@ autoservice/
 | `qa_entries`    | `id`, `question`, `answer`, `source` (`admin`/`ai`), `is_published`, `hits`, `created_at`, `updated_at`                                                             |
 | `chat_sessions` | `id` uuid, `channel` (`web`/`telegram`), `telegram_chat_id`?, `created_at`, `last_message_at`                                                                       |
 | `chat_messages` | `id`, `session_id` FK cascade, `role` (`user`/`assistant`), `content`, `source` (`base`/`ai`/`fallback`)?, `qa_id`?, `reply_to`?, `edited_at`?, `created_at`        |
-| `feedback`      | `id`, `name`, `phone`, `car`?, `plate`?, `service`?, `message`?, `channel` (`web`/`telegram`), `status` (`new`/`in_progress`/`done`), `telegram_sent`, `created_at` |
+| `feedback`      | `id`, `name`, `phone`, `car`?, `plate`?, `service`?, `message`?, `channel` (`web`/`telegram`), `status` (`new`/`in_progress`/`done`), `telegram_sent`, `promo_code`?, `discount`?, `created_at` |
+| `promos`        | `id`, `code` (уникальный, `USTA5-XXXXX`), `discount` (5/10/15), `score`, `created_at` |
 
 Индексы: GIN `gin_trgm_ops` на `lower(question)`.
 
@@ -80,7 +81,8 @@ autoservice/
 | GET                  | `/api/chat`                                | история текущей сессии                                       |
 | POST                 | `/api/chat`                                | `{ message }` → `{ user, assistant }`                        |
 | PATCH/DELETE         | `/api/chat/messages/:id`                   | правка / удаление своего сообщения                           |
-| POST                 | `/api/feedback`                            | заявка с сайта или Mini App (`initData` для TG)              |
+| POST                 | `/api/feedback`                            | заявка с сайта или Mini App (`initData` для TG), `promoCode`? |
+| POST                 | `/api/promo`                               | `{ score, seconds }` → промокод игры, если очков хватает      |
 | POST                 | `/api/admin/login`, `/api/admin/logout`    | сессия админа                                                |
 | GET/PUT              | `/api/admin/settings`                      | контент сайта                                                |
 | GET/POST, PUT/DELETE | `/api/admin/services[/:id]`                | услуги                                                       |
@@ -91,7 +93,11 @@ autoservice/
 | GET, PATCH/DELETE    | `/api/admin/feedback[/:id]`                | заявки                                                       |
 | POST                 | `/api/telegram/webhook`                    | Bot API webhook, заголовок `X-Telegram-Bot-Api-Secret-Token` |
 
-Все ответы — JSON, ошибки `{ error }` с HTTP-кодом. Ввод валидируется zod. Лимит частоты для `/api/chat` и `/api/feedback` (в памяти, по IP).
+Все ответы — JSON, ошибки `{ error }` с HTTP-кодом. Ввод валидируется zod. Лимит частоты для `/api/chat`, `/api/feedback` и `/api/promo` (в памяти, по IP).
+
+### Игра «Дорога к скидке»
+
+Логика: `src/lib/game/engine.ts` (без DOM), отрисовка: `src/components/game`. Сервер не верит очкам на слово: `judgeRun` сравнивает их с максимумом, который даёт идеальная езда за заявленное время (`maxScoreAt`), и только тогда выпускает код. Тест `tests/game.test.ts` прогоняет бота с перебором ходов и проверяет, что генератор не строит непроезжих участков.
 
 ## Безопасность
 

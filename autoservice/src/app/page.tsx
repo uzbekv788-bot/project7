@@ -9,6 +9,7 @@ import { Reviews } from "@/components/site/Reviews";
 import { Contacts } from "@/components/site/Contacts";
 import { Footer } from "@/components/site/Footer";
 import { ChatWidget } from "@/components/chat/ChatWidget";
+import { GiftLauncher } from "@/components/game/GiftLauncher";
 import { getSiteData } from "@/lib/content/load";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +38,7 @@ export default async function Home() {
         <Contacts contacts={settings.contacts} services={active} />
       </main>
       <Footer brand={settings.brand} contacts={settings.contacts} />
+      <GiftLauncher />
       <ChatWidget
         greeting={settings.assistant.greeting}
         suggestions={settings.assistant.suggestions}

@@ -28,7 +28,7 @@ export default defineConfig({
     {
       name: "mobile",
       use: { ...devices["Pixel 7"] },
-      testMatch: /(site|tg)\.spec\.ts/,
+      testMatch: /(site|tg|gift)\.spec\.ts/,
     },
   ],
   webServer: {

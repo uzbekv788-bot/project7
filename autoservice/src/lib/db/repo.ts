@@ -416,6 +416,8 @@ const toFeedback = (r: FeedbackRow): Feedback => ({
   channel: r.channel,
   status: r.status,
   telegramSent: r.telegramSent,
+  promoCode: r.promoCode,
+  discount: r.discount,
   createdAt: iso(r.createdAt)!,
 });
 
@@ -428,6 +430,8 @@ export type FeedbackInput = {
   message?: string | null;
   channel: "web" | "telegram";
   telegramUser?: string | null;
+  promoCode?: string | null;
+  discount?: number | null;
 };
 
 export async function createFeedback(input: FeedbackInput): Promise<Feedback> {
@@ -512,4 +516,20 @@ export async function getStats(): Promise<Stats> {
     latestFeedback,
     latestQuestions,
   };
+}
+
+/* ---------------- promo codes (gift game) ---------------- */
+
+export async function createPromo(input: {
+  code: string;
+  discount: number;
+  score: number;
+}): Promise<{ code: string; discount: number }> {
+  const [row] = await getDb().insert(t.promos).values(input).returning();
+  return { code: row.code, discount: row.discount };
+}
+
+export async function findPromo(code: string): Promise<{ code: string; discount: number } | null> {
+  const [row] = await getDb().select().from(t.promos).where(eq(t.promos.code, code)).limit(1);
+  return row ? { code: row.code, discount: row.discount } : null;
 }

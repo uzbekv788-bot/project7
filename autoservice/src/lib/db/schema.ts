@@ -100,9 +100,20 @@ export const feedback = pgTable("feedback", {
     .notNull()
     .default("web"),
   telegramUser: text("telegram_user"),
+  promoCode: text("promo_code"),
+  discount: integer("discount"),
   status: text("status", { enum: ["new", "in_progress", "done"] })
     .notNull()
     .default("new"),
   telegramSent: boolean("telegram_sent").notNull().default(false),
+  createdAt: createdAt(),
+});
+
+/** Discount codes won in the gift game: 5, 10 or 15 % */
+export const promos = pgTable("promos", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull().unique(),
+  discount: integer("discount").notNull(),
+  score: integer("score").notNull(),
   createdAt: createdAt(),
 });

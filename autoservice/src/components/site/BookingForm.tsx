@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Gift, Loader2, X } from "lucide-react";
 import { formatPhoneUz, isValidUzPhone } from "@/lib/format";
+import { loadPromo, type SavedPromo } from "@/lib/game/promo";
 import { Plate } from "./Plate";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -28,6 +29,15 @@ export function BookingForm({ services, channel = "web", initData, compact }: Pr
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [promo, setPromo] = useState<SavedPromo | null>(null);
+
+  // a discount won in the gift game rides along with the booking
+  useEffect(() => {
+    setPromo(loadPromo());
+    const onPromo = (e: Event) => setPromo((e as CustomEvent<SavedPromo>).detail);
+    window.addEventListener("usta:promo", onPromo);
+    return () => window.removeEventListener("usta:promo", onPromo);
+  }, []);
 
   const plateClean = plate
     .toUpperCase()
@@ -56,6 +66,7 @@ export function BookingForm({ services, channel = "web", initData, compact }: Pr
           message: message.trim() || undefined,
           channel,
           initData,
+          promoCode: promo?.code,
         }),
       });
       if (!res.ok) {
@@ -92,6 +103,7 @@ export function BookingForm({ services, channel = "web", initData, compact }: Pr
             <p className="text-[22px] font-medium text-ink">Заявка принята</p>
             <p className="max-w-[28rem] text-[15px] leading-[22px] text-ink-2">
               Мастер перезвонит на {formatPhoneUz(phone)} в течение 15 минут в рабочее время.
+              {promo && ` Скидка ${promo.discount}% закреплена за заявкой.`}
             </p>
             <button
               type="button"
@@ -218,6 +230,26 @@ export function BookingForm({ services, channel = "web", initData, compact }: Pr
                 maxLength={1000}
               />
             </div>
+            {promo && (
+              <div
+                className={`flex items-center gap-3 rounded-[2px] border border-accent/40 bg-accent-soft px-3.5 py-2.5 ${compact ? "" : "sm:col-span-2"}`}
+                data-testid="booking-promo"
+              >
+                <Gift size={18} strokeWidth={1.5} className="shrink-0 text-accent-ink" />
+                <p className="min-w-0 flex-1 text-[14px] text-ink">
+                  Скидка {promo.discount}% из игры
+                  <span className="ml-2 font-mono text-[13px] text-ink-2">{promo.code}</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPromo(null)}
+                  aria-label="Не применять скидку"
+                  className="grid size-7 place-items-center rounded-[2px] text-ink-3 hover:text-ink"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            )}
             {errors.form && (
               <p
                 className={`text-[14px] text-negative ${compact ? "" : "sm:col-span-2"}`}

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { createFeedback, markFeedbackSent } from "@/lib/db/repo";
+import { createFeedback, findPromo, markFeedbackSent } from "@/lib/db/repo";
+import { normalizePromo } from "@/lib/game/promo";
 import { formatPhoneUz, isValidUzPhone } from "@/lib/format";
 import { clientIp, fail, handle, json, parseBody, rateLimit } from "@/lib/http";
 import { notifyFeedback, telegramUserLabel, verifyInitData } from "@/lib/telegram";
@@ -29,6 +30,7 @@ const Body = z.object({
   message: optional(1000),
   channel: z.enum(["web", "telegram"]).default("web"),
   initData: z.string().max(4096).optional(),
+  promoCode: z.string().max(32).optional(),
 });
 
 export const POST = handle(async (req: Request) => {
@@ -43,6 +45,12 @@ export const POST = handle(async (req: Request) => {
     if (check.ok) telegramUser = telegramUserLabel(check.user);
   }
 
+  let promo: { code: string; discount: number } | null = null;
+  if (body.promoCode) {
+    promo = await findPromo(normalizePromo(body.promoCode));
+    if (!promo) return fail("Промокод не найден", 422);
+  }
+
   const item = await createFeedback({
     name: body.name,
     phone: formatPhoneUz(body.phone),
@@ -52,6 +60,8 @@ export const POST = handle(async (req: Request) => {
     message: body.message,
     channel: body.channel,
     telegramUser,
+    promoCode: promo?.code ?? null,
+    discount: promo?.discount ?? null,
   });
 
   const sent = await notifyFeedback({ ...item, telegramUser });

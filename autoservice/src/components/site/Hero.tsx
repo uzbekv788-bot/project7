@@ -108,7 +108,7 @@ export function Hero({ settings }: { settings: SiteSettings }) {
         onClick={() => setPaused((v) => !v)}
         aria-label={paused ? "Включить видео" : "Остановить видео"}
         aria-pressed={paused}
-        className="absolute bottom-6 left-[clamp(20px,4vw,48px)] grid size-11 place-items-center rounded-[2px] border border-line-strong text-ink-2 backdrop-blur-sm transition-colors duration-150 hover:border-ink-3 hover:text-ink md:bottom-[92px] md:left-auto md:right-[calc(clamp(20px,4vw,48px)-10px)]"
+        className="absolute right-[clamp(20px,4vw,48px)] top-24 grid size-11 place-items-center rounded-[2px] border border-line-strong text-ink-2 backdrop-blur-sm transition-colors duration-150 hover:border-ink-3 hover:text-ink md:bottom-[92px] md:top-auto md:right-[calc(clamp(20px,4vw,48px)-10px)]"
       >
         {paused ? <Play size={16} strokeWidth={1.5} /> : <Pause size={16} strokeWidth={1.5} />}
       </button>

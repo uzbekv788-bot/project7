@@ -22,6 +22,8 @@ export type Feedback = {
   channel: "web" | "telegram";
   status: FeedbackStatus;
   telegramSent: boolean;
+  promoCode: string | null;
+  discount: number | null;
   createdAt: string;
 };
 

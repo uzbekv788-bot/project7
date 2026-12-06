@@ -117,6 +117,14 @@ export default function FeedbackPage() {
                         {f.phone}
                       </a>
                       {f.plate && <Plate value={f.plate} size="sm" />}
+                      {f.discount ? (
+                        <span
+                          title={`Промокод ${f.promoCode}`}
+                          className="tabular rounded-[2px] bg-accent/10 px-1.5 py-0.5 text-[12px] font-medium text-accent"
+                        >
+                          −{f.discount}% · {f.promoCode}
+                        </span>
+                      ) : null}
                     </div>
                     <p className="mt-1 text-[14px] text-g-ink-2">
                       {[f.car, f.service ?? "Диагностика"].filter(Boolean).join(", ")}
