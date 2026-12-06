@@ -1,0 +1,388 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   THE LEGEND OF KRATOS — design tokens
+   Palette: obsidian, marble, antique gold, bronze, crimson, ember.
+   Norse accent (frost) is used only inside Norse-era surfaces.
+------------------------------------------------------------------- */
+@theme {
+  --color-obsidian: #0a0908;
+  --color-basalt: #13110f;
+  --color-slate: #1c1916;
+  --color-stone: #2a2520;
+  --color-ash: #6f665b;
+  --color-marble: #ede6d8;
+  --color-marble-dim: #bdb3a2;
+  --color-parchment: #d9cdb4;
+  --color-gold: #c9a45c;
+  --color-gold-bright: #e6c67e;
+  --color-bronze: #9a6a3a;
+  --color-crimson: #8e1b1b;
+  --color-blood: #b3261e;
+  --color-ember: #e0702a;
+  --color-frost: #9cc3d5;
+  --color-ice: #dcecf2;
+  --color-rune: #7fb2a5;
+
+  --font-display: "Forum", "Cormorant Garamond", Georgia, serif;
+  --font-serif: "Spectral", Georgia, serif;
+  --font-sans: "Manrope Variable", "Manrope", system-ui, sans-serif;
+  --font-runic: "Noto Sans Runic", "Segoe UI Historic", sans-serif;
+  --font-italic: "Cormorant Garamond", Georgia, serif;
+
+  --ease-cinema: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-heavy: cubic-bezier(0.7, 0, 0.2, 1);
+}
+
+:root {
+  color-scheme: dark;
+  --edge: clamp(1.25rem, 4vw, 3.5rem);
+  --header-h: 4.25rem;
+}
+
+html {
+  background: var(--color-obsidian);
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-h) + 1rem);
+}
+
+body {
+  background: var(--color-obsidian);
+  color: var(--color-marble);
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+::selection {
+  background: rgba(201, 164, 92, 0.35);
+  color: #fff;
+}
+
+/* A visible, on-brand focus ring for every interactive element. */
+:focus-visible {
+  outline: 2px solid var(--color-gold-bright);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+/* ---------- Layout primitives ---------- */
+.edge {
+  padding-inline: var(--edge);
+}
+.container-wide {
+  width: 100%;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding-inline: var(--edge);
+}
+.container-read {
+  width: 100%;
+  max-width: 46rem;
+  margin-inline: auto;
+}
+
+/* ---------- Type ---------- */
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.02em;
+}
+.eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--color-gold);
+}
+.label {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.prose-legend p + p {
+  margin-top: 1.1em;
+}
+.prose-legend a {
+  color: var(--color-gold-bright);
+  text-decoration: underline;
+  text-decoration-color: rgba(201, 164, 92, 0.4);
+  text-underline-offset: 3px;
+}
+
+/* ---------- Surfaces ---------- */
+.marble-veins {
+  background-image:
+    radial-gradient(120% 80% at 10% 0%, rgba(237, 230, 216, 0.07), transparent 60%),
+    radial-gradient(90% 70% at 100% 100%, rgba(142, 27, 27, 0.12), transparent 60%),
+    linear-gradient(180deg, #15120f 0%, #0d0b0a 100%);
+}
+.panel {
+  background: linear-gradient(180deg, rgba(28, 25, 22, 0.92), rgba(16, 14, 12, 0.94));
+  border: 1px solid rgba(201, 164, 92, 0.18);
+  box-shadow:
+    0 1px 0 rgba(237, 230, 216, 0.04) inset,
+    0 30px 60px -30px rgba(0, 0, 0, 0.8);
+}
+.panel-frost {
+  background: linear-gradient(180deg, rgba(18, 26, 30, 0.92), rgba(10, 14, 17, 0.95));
+  border: 1px solid rgba(156, 195, 213, 0.2);
+}
+.gold-rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201, 164, 92, 0.6), transparent);
+}
+.meander {
+  /* Original Greek-key border built from CSS gradients (no external art). */
+  height: 12px;
+  background-image:
+    linear-gradient(90deg, var(--color-gold) 2px, transparent 2px),
+    linear-gradient(0deg, var(--color-gold) 2px, transparent 2px);
+  background-size: 12px 12px;
+  opacity: 0.35;
+  mask-image: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+}
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.08;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.9'/></svg>");
+  mix-blend-mode: overlay;
+}
+.vignette::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 40%, transparent 50%, rgba(0, 0, 0, 0.75) 100%);
+  z-index: 1;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.7rem 1.4rem;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  transition:
+    background-color 0.35s var(--ease-cinema),
+    color 0.35s var(--ease-cinema),
+    border-color 0.35s var(--ease-cinema),
+    transform 0.35s var(--ease-cinema),
+    box-shadow 0.35s var(--ease-cinema);
+}
+.btn-primary {
+  background: linear-gradient(180deg, #d7b46c, #a9813f);
+  color: #160f06;
+  border: 1px solid #e6c67e;
+  box-shadow: 0 0 0 0 rgba(224, 112, 42, 0);
+}
+.btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 40px -10px rgba(224, 112, 42, 0.7);
+}
+.btn-ghost {
+  background: rgba(10, 9, 8, 0.35);
+  color: var(--color-marble);
+  border: 1px solid rgba(201, 164, 92, 0.45);
+}
+.btn-ghost:hover {
+  border-color: var(--color-gold-bright);
+  color: var(--color-gold-bright);
+  background: rgba(201, 164, 92, 0.08);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.35rem 0.85rem;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  border: 1px solid rgba(201, 164, 92, 0.25);
+  color: var(--color-marble-dim);
+  background: rgba(19, 17, 15, 0.6);
+  transition: all 0.25s var(--ease-cinema);
+}
+.chip:hover {
+  border-color: rgba(230, 198, 126, 0.7);
+  color: var(--color-marble);
+}
+.chip[aria-pressed="true"],
+.chip[data-active="true"] {
+  border-color: var(--color-gold);
+  color: #160f06;
+  background: var(--color-gold);
+}
+
+/* ---------- Card hover layer ---------- */
+.lift {
+  transition:
+    transform 0.5s var(--ease-cinema),
+    border-color 0.5s var(--ease-cinema),
+    box-shadow 0.5s var(--ease-cinema);
+}
+.lift:hover {
+  transform: translateY(-4px);
+  border-color: rgba(230, 198, 126, 0.55);
+  box-shadow: 0 30px 60px -30px rgba(224, 112, 42, 0.35);
+}
+
+/* ---------- Ember drift (CSS fallback particles) ---------- */
+@keyframes ember-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--drift, 30px), -110vh, 0) scale(0.4);
+    opacity: 0;
+  }
+}
+.ember {
+  position: absolute;
+  bottom: -10px;
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #ffd08a 0%, #e0702a 45%, transparent 70%);
+  filter: blur(0.3px);
+  animation: ember-rise linear infinite;
+}
+@keyframes flicker {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  45% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.7;
+  }
+}
+.flicker {
+  animation: flicker 3.2s ease-in-out infinite;
+}
+@keyframes slow-drift {
+  0% {
+    transform: translateX(-4%);
+  }
+  100% {
+    transform: translateX(4%);
+  }
+}
+.fog {
+  animation: slow-drift 28s ease-in-out infinite alternate;
+}
+@keyframes snow-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0);
+  }
+  100% {
+    transform: translate3d(var(--drift, 20px), 110vh, 0);
+  }
+}
+.flake {
+  position: absolute;
+  top: -10px;
+  border-radius: 9999px;
+  background: rgba(220, 236, 242, 0.85);
+  animation: snow-fall linear infinite;
+}
+
+/* ---------- Reveal ---------- */
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 1s var(--ease-cinema),
+    transform 1s var(--ease-cinema);
+}
+.reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Scrollbars ---------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #4a3f31 transparent;
+}
+
+/* ---------- Reduced motion: nothing stays hidden, nothing drifts ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .reveal {
+    opacity: 1;
+    transform: none;
+  }
+  .ember,
+  .flake {
+    display: none;
+  }
+}
+
+/* Screen-reader only */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Home loader: hidden for visitors who already saw it this session, and for reduced motion. */
+html[data-intro-seen] .lok-loader {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lok-loader {
+    display: none;
+  }
+}
+
+/* Saga: arrive from the home page's entrance transition out of black. */
+@keyframes saga-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.saga-enter {
+  animation: saga-in 1.2s var(--ease-cinema) both;
+}

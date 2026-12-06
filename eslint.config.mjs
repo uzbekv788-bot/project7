@@ -21,6 +21,7 @@ const eslintConfig = [
       ".netlify/**",
       "test-results/**",
       "playwright-report/**",
+      "legend-of-kratos/**",
     ],
   },
 ];

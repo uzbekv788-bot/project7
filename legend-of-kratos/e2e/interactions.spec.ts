@@ -1,0 +1,153 @@
+import { expect, test } from "@playwright/test";
+import { returningVisitor, watchErrors } from "./helpers";
+
+test.describe("first visit", () => {
+  test("home shows the loader, then the title and the enter button leads into the saga", async ({ page }) => {
+    const watch = watchErrors(page);
+    await page.goto("/ru/");
+    await expect(page.locator("#hero-title")).toHaveAttribute("aria-label", /ЛЕГЕНДА О КРАТОСЕ|Легенда о Кратосе/i);
+    const enter = page.getByRole("button", { name: /Войти в мир/ });
+    await expect(enter).toBeVisible({ timeout: 8000 });
+    await enter.click();
+    await page.waitForURL(/\/ru\/saga\/$/, { timeout: 8000 });
+    watch.expectNone();
+  });
+
+  test("spoiler gate hides the story until accepted and remembers the choice", async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem("lok-intro-seen", "1"));
+    await page.goto("/en/history/");
+    const gate = page.getByRole("alertdialog");
+    await expect(gate).toBeVisible();
+    await gate.getByRole("button").click();
+    await expect(gate).toHaveCount(0);
+    await page.goto("/en/secrets/");
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  });
+});
+
+test.describe("interactive archive", () => {
+  test.beforeEach(async ({ page }) => returningVisitor(page));
+
+  test("realm map: game toggle, location select, deep link, layers", async ({ page }) => {
+    const watch = watchErrors(page);
+    await page.goto("/en/realms/midgard/");
+    await page.getByRole("radio", { name: /Ragnar/ }).click();
+    await expect(page).toHaveURL(/game=ragnarok/);
+    const node = page.locator("svg [role=button]").first();
+    const name = (await node.getAttribute("aria-label")) ?? "";
+    await node.click();
+    await expect(page).toHaveURL(/loc=/);
+    await expect(page.locator("#rm-loc-title")).toHaveText(name.replace(/\s*\(.*$/, ""));
+    await page.goto("/en/realms/midgard/?game=gow2018&loc=lake-of-nine");
+    await expect(page.locator("#rm-loc-title")).toHaveText(/Lake of Nine/);
+    await expect(page.getByText(/fan-made schematic|Fan-made schematic/i).first()).toBeVisible();
+    watch.expectNone();
+  });
+
+  test("language switch keeps the page, query and hash", async ({ page, isMobile }) => {
+    await page.goto("/ru/realms/midgard/?game=gow2018&loc=lake-of-nine");
+    if (isMobile) await page.getByRole("button", { name: /Меню|Открыть меню/ }).click();
+    await page.locator('a[hreflang="en"]:visible').first().click();
+    await expect(page).toHaveURL(/\/en\/realms\/midgard\/\?game=gow2018&loc=lake-of-nine$/);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/en\/$/);
+  });
+
+  test("weapons: tabs switch the weapon and the URL, the viewer renders", async ({ page }) => {
+    const watch = watchErrors(page);
+    await page.goto("/ru/weapons/");
+    const tabs = page.getByRole("tab");
+    await expect(tabs).toHaveCount(8);
+    await tabs.nth(1).click();
+    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
+    await expect(page).toHaveURL(/\?w=/);
+    await expect(page.locator("canvas").first()).toBeVisible({ timeout: 10_000 });
+    watch.expectNone();
+  });
+
+  test("relationship map: era toggle, type filter, node opens the profile", async ({ page }) => {
+    const watch = watchErrors(page);
+    await page.goto("/en/relationships/");
+    await page.getByRole("radio", { name: /Norse/ }).click();
+    await expect(page).toHaveURL(/era=norse/);
+    const killed = page.getByRole("button", { name: "Killed", exact: true });
+    await killed.click();
+    await expect(killed).toHaveAttribute("aria-pressed", "false");
+    await page.locator('svg a[href$="/characters/freya/"]').click();
+    await expect(page).toHaveURL(/\/en\/characters\/freya\/$/);
+    await expect(page.locator("h1")).toContainText("Freya");
+    watch.expectNone();
+  });
+
+  test("family tree: a click opens the profile", async ({ page }) => {
+    await page.goto("/ru/family/");
+    await page.locator('svg a[href$="/characters/atreus/"]').click();
+    await expect(page).toHaveURL(/\/ru\/characters\/atreus\/$/);
+  });
+
+  test("characters: profiles are recorded as recently viewed", async ({ page }) => {
+    await page.goto("/en/characters/athena/");
+    await expect(page.locator("h1")).toContainText("Athena");
+    await page.waitForFunction(() => localStorage.getItem("lok-recent")?.includes("athena"));
+    await page.goto("/en/characters/");
+    await expect(page.getByRole("region", { name: /Recently viewed/ }).getByRole("link", { name: /Athena/ })).toBeVisible();
+  });
+
+  test("gallery: filter, lightbox with keyboard, attribution", async ({ page }) => {
+    const watch = watchErrors(page);
+    await page.goto("/en/gallery/");
+    const thumbs = page.locator("main button[aria-haspopup=dialog]");
+    const all = await thumbs.count();
+    expect(all).toBeGreaterThan(40);
+    await page.getByRole("radio", { name: "Norse era" }).click();
+    expect(await thumbs.count()).toBeLessThan(all);
+    await thumbs.first().click();
+    const box = page.locator("[aria-labelledby=lb-title]");
+    await expect(box).toBeVisible();
+    await expect(box.getByText(/Credit:/)).toBeVisible();
+    await expect(box.getByRole("link", { name: /Wikimedia Commons/ })).toBeVisible();
+    const first = await box.locator("h2").innerText();
+    await page.keyboard.press("ArrowRight");
+    await expect(box.locator("h2")).not.toHaveText(first);
+    await page.keyboard.press("Escape");
+    await expect(box).toHaveCount(0);
+    watch.expectNone();
+  });
+
+  test("search: palette from the header and the full search page", async ({ page, isMobile }) => {
+    await page.goto("/ru/");
+    if (!isMobile) {
+      await page.keyboard.press("Control+k");
+      const input = page.getByRole("combobox");
+      await input.fill("Мимир");
+      await expect(page.getByRole("option").first()).toContainText("Мимир");
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(/\/ru\/characters\/mimir\/$/);
+    }
+    await page.goto("/ru/search/?q=Athena");
+    await expect(page.getByRole("link", { name: /Афина/ }).first()).toBeVisible();
+  });
+
+  test("timeline: a game link filters the events", async ({ page }) => {
+    await page.goto("/en/timeline/?game=gow3");
+    await expect(page.locator("#tl-events select")).toHaveValue("gow3");
+    const before = await page.locator("main li.relative").count();
+    expect(before).toBeGreaterThan(0);
+    await page.locator("#tl-events select").selectOption("all");
+    await expect(page).not.toHaveURL(/game=/);
+    expect(await page.locator("main li.relative").count()).toBeGreaterThan(before);
+  });
+
+  test("sound is off by default and toggles without errors", async ({ page }) => {
+    const watch = watchErrors(page);
+    await page.goto("/en/");
+    const toggle = page.getByRole("button", { name: /Toggle sound/ });
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    watch.expectNone();
+  });
+});
