@@ -3,8 +3,10 @@
 //   node standalone/build.mjs          ONE self-contained HTML file (standalone/dist/index.html):
 //                                      scripts, styles, fonts and ≤1000 px images inlined.
 //   node standalone/build.mjs --multi  standalone/dist-multi/: index.html with scripts, styles and
-//                                      fonts inlined, plus the full-size images, the 3D model and the
-//                                      soundtrack as files beside it, loaded by relative path.
+//                                      fonts inlined, plus the full-size images and the 3D model as
+//                                      files beside it, loaded by relative path; opens from disk too.
+//                                      The soundtrack is left out and its player hidden, unless
+//                                      --audio is given (for a private copy, not for publishing).
 import { build } from "esbuild";
 import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
@@ -18,6 +20,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const src = path.join(root, "src");
 const MULTI = process.argv.includes("--multi");
+// --audio: include the soundtrack (for a private copy; the chat artifact is published without it).
+const WITH_AUDIO = MULTI && process.argv.includes("--audio");
 const outDir = path.join(here, MULTI ? "dist-multi" : "dist");
 const out = path.join(outDir, "index.html");
 const require = createRequire(import.meta.url);
@@ -134,6 +138,8 @@ async function script(media) {
     define: {
       "process.env.NODE_ENV": '"production"',
       "process.env.NEXT_PUBLIC_SITE_URL": "undefined",
+      // The soundtrack player only appears in a build that ships the track (--multi --audio).
+      "process.env.NEXT_PUBLIC_LOK_AUDIO": WITH_AUDIO ? "undefined" : '"0"',
     },
   });
   const js = res.outputFiles[0].text;
@@ -183,11 +189,19 @@ if (MULTI) {
       n++;
     }
   }
-  for (const f of ["models/blades-of-chaos.glb", "audio/soundtrack.mp3"]) {
+  // The artifact host serves only web file types and file:// pages cannot fetch, so the model ships
+  // as a script holding its bytes in base64 (read by standalone/shims/asset.ts).
+  for (const f of ["models/blades-of-chaos.glb"]) {
     await mkdir(path.dirname(path.join(outDir, f)), { recursive: true });
-    await copyFile(path.join(root, "public", f), path.join(outDir, f));
+    const key = `__lok_bin_${f.replace(/\W/g, "_")}`;
+    const b64 = (await readFile(path.join(root, "public", f))).toString("base64");
+    await writeFile(path.join(outDir, `${f}.js`), `window[${JSON.stringify(key)}]=${JSON.stringify(b64)};\n`);
   }
-  console.log(`files    ${n} images, the 3D model and the soundtrack beside index.html`);
+  if (WITH_AUDIO) {
+    await mkdir(path.join(outDir, "audio"), { recursive: true });
+    await copyFile(path.join(root, "public/audio/soundtrack.mp3"), path.join(outDir, "audio/soundtrack.mp3"));
+  }
+  console.log(`files    ${n} images, the 3D model${WITH_AUDIO ? " and the soundtrack" : ""} beside index.html`);
 }
 const size = Buffer.byteLength(html);
 console.log(`\n${path.relative(root, out)}  ${(size / 1024 / 1024).toFixed(2)} MB`);

@@ -1,12 +1,12 @@
 "use client";
 
-import { OrbitControls, useProgress } from "@react-three/drei";
-import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
-import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef } from "react";
+import { OrbitControls } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Component, type ReactNode, Suspense, use, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { asset } from "@/lib/asset";
+import { type GLTF, GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { loadBinary } from "@/lib/asset";
 
 /**
  * The supplied "Blades of Chaos" model (GLB), shown as two pairs: four copies of
@@ -38,8 +38,27 @@ const ARMS: Arm[] = [
   { angle: (7 * Math.PI) / 4, flip: true, z: -PAIR_Z },
 ];
 
+/* The model is read once per visit and shared by every viewer; progress is exposed for the loading bar. */
+let modelPromise: Promise<GLTF> | null = null;
+let progress = 0;
+const progressListeners = new Set<() => void>();
+function setProgress(p: number) {
+  progress = p;
+  for (const l of progressListeners) l();
+}
+function loadModel(): Promise<GLTF> {
+  if (!modelPromise) {
+    setProgress(0);
+    modelPromise = loadBinary(BLADES_URL, setProgress).then((buf) => new GLTFLoader().parseAsync(buf, ""));
+    modelPromise.catch(() => {
+      modelPromise = null; // let a later visit retry
+    });
+  }
+  return modelPromise;
+}
+
 function useBladeMesh() {
-  const gltf = useLoader(GLTFLoader, asset(BLADES_URL));
+  const gltf = use(loadModel());
   const gl = useThree((s) => s.gl);
   return useMemo(() => {
     let found: THREE.Mesh | null = null;
@@ -226,13 +245,22 @@ class Boundary extends Component<{ fallback: ReactNode; children: ReactNode }, {
 }
 
 export function BladesLoading({ label }: { label: string }) {
-  const { progress, active } = useProgress();
+  const p = useSyncExternalStore(
+    (cb) => {
+      progressListeners.add(cb);
+      return () => {
+        progressListeners.delete(cb);
+      };
+    },
+    () => progress,
+    () => 0,
+  );
   return (
     <div className="pointer-events-none absolute inset-0 grid place-items-center">
       <div className="text-center">
         <p className="font-sans text-[0.66rem] uppercase tracking-[0.3em] text-ash">{label}</p>
         <div className="mx-auto mt-3 h-px w-40 overflow-hidden bg-gold/15">
-          <div className="h-full bg-gradient-to-r from-crimson via-ember to-gold-bright transition-[width] duration-300" style={{ width: `${active ? Math.max(6, progress) : 6}%` }} />
+          <div className="h-full bg-gradient-to-r from-crimson via-ember to-gold-bright transition-[width] duration-300" style={{ width: `${Math.max(6, p * 100)}%` }} />
         </div>
       </div>
     </div>

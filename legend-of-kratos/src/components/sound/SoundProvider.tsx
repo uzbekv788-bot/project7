@@ -175,7 +175,8 @@ function restore() {
   if (restored) return;
   restored = true;
   const probe = document.createElement("audio");
-  const supported = !!probe.canPlayType && probe.canPlayType("audio/mpeg") !== "";
+  // A build can ship without the track (NEXT_PUBLIC_LOK_AUDIO=0); the player then stays hidden.
+  const supported = process.env.NEXT_PUBLIC_LOK_AUDIO !== "0" && !!probe.canPlayType && probe.canPlayType("audio/mpeg") !== "";
   probe.volume = 0.5;
   const volumeControl = probe.volume === 0.5;
   let volume = DEFAULT_VOLUME;
