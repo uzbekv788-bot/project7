@@ -9,7 +9,6 @@ import Link from "next/link";
 
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { BackToTop } from "@/components/BackToTop";
 import { SoundProvider } from "@/components/sound/SoundProvider";
 import { SearchPalette } from "@/components/SearchPalette";
 import { LOCALE_KEY } from "@/components/LanguageSwitcher";
@@ -135,7 +134,6 @@ async function resolve(path: string): Promise<string> {
 }
 
 function Shell({ locale, children }: { locale: Locale; children: ReactNode }) {
-  const d = getDictionary(locale);
   return (
     <>
       <a
@@ -144,15 +142,12 @@ function Shell({ locale, children }: { locale: Locale; children: ReactNode }) {
       >
         {locale === "ru" ? "Перейти к содержанию" : "Skip to content"}
       </a>
-      <SoundProvider>
-        <SiteHeader locale={locale} />
-        <main id="main" tabIndex={-1} className="relative outline-none">
-          {children}
-        </main>
-        <SiteFooter locale={locale} />
-        <BackToTop label={d.ui.backToTop} />
-        <SearchPalette locale={locale} />
-      </SoundProvider>
+      <SiteHeader locale={locale} />
+      <main id="main" tabIndex={-1} className="relative outline-none">
+        {children}
+      </main>
+      <SiteFooter locale={locale} />
+      <SearchPalette locale={locale} />
     </>
   );
 }
@@ -170,10 +165,13 @@ function App() {
     flushScroll();
   }, [path]);
 
+  // The soundtrack sits outside the keyed shell, so switching language never interrupts it.
   return (
-    <Shell key={r.locale} locale={r.locale}>
-      <Fragment key={path}>{r.element}</Fragment>
-    </Shell>
+    <SoundProvider>
+      <Shell key={r.locale} locale={r.locale}>
+        <Fragment key={path}>{r.element}</Fragment>
+      </Shell>
+    </SoundProvider>
   );
 }
 

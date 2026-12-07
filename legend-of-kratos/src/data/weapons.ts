@@ -1,17 +1,11 @@
 import type { L } from "@/lib/i18n";
 import type { GameId } from "./types";
 
-/** Which procedural (original, stylised) model the 3D viewer builds. */
-export type WeaponModel = "chainBlades" | "axe" | "spear" | "greatsword" | "shield" | "rage";
-
 export interface Weapon {
   id: string;
   name: L;
   official: string;
   era: "greek" | "norse" | "both";
-  model: WeaponModel;
-  /** Colours for the stylised model: metal, edge glow, accent. */
-  palette: { metal: string; glow: string; accent: string };
   tagline: L;
   history: L;
   origin: L;
@@ -31,8 +25,6 @@ export const weapons: Weapon[] = [
     name: { ru: "Клинки Хаоса", en: "Blades of Chaos" },
     official: "Blades of Chaos",
     era: "both",
-    model: "chainBlades",
-    palette: { metal: "#6b6259", glow: "#e0702a", accent: "#8e1b1b" },
     tagline: { ru: "Цепи, вплавленные в плоть", en: "Chains seared into flesh" },
     history: {
       ru: "Арес даровал клинки Кратосу на поле боя с варварами в обмен на его служение. Цепи прожгли плоть и навсегда сковали клинки с руками Спартанца. С ними он совершил худшее в жизни — убил собственную семью. В Ascension, Chains of Olympus и первой God of War это его главное оружие. Спустя годы в Мидгарде Кратос прячет клинки под полом дома, обмотав их тканью, и достаёт их, только чтобы спасти сына.",
@@ -69,8 +61,6 @@ export const weapons: Weapon[] = [
     name: { ru: "Клинки Афины", en: "Blades of Athena" },
     official: "Blades of Athena",
     era: "greek",
-    model: "chainBlades",
-    palette: { metal: "#a89f8c", glow: "#e6c67e", accent: "#9cc3d5" },
     tagline: { ru: "Оружие бога войны", en: "The weapons of a god of war" },
     history: {
       ru: "Клинки, которыми Кратос сражается, будучи богом войны: в Ghost of Sparta и в начале God of War II. На Родосе Зевс забирает у Кратоса силу, и мощь клинков ослабевает. В начале God of War III, при штурме Олимпа, Кратос ещё держит их, пока их не сменяют Клинки Изгнания.",
@@ -102,8 +92,6 @@ export const weapons: Weapon[] = [
     name: { ru: "Клинки Изгнания", en: "Blades of Exile" },
     official: "Blades of Exile",
     era: "greek",
-    model: "chainBlades",
-    palette: { metal: "#8c8478", glow: "#c7e3ff", accent: "#c9a45c" },
     tagline: { ru: "Последний дар Афины", en: "Athena's last gift" },
     history: {
       ru: "В God of War III, когда Кратос оказывается в Подземном мире, дух Афины, вознёсшийся на высший план, даёт ему Клинки Изгнания. С ними он идёт против Олимпа.",
@@ -135,8 +123,6 @@ export const weapons: Weapon[] = [
     name: { ru: "Клинок Олимпа", en: "Blade of Olympus" },
     official: "Blade of Olympus",
     era: "greek",
-    model: "greatsword",
-    palette: { metal: "#d8cfbd", glow: "#ffe9a8", accent: "#c9a45c" },
     tagline: { ru: "Меч, убивающий богов", en: "A sword that kills gods" },
     history: {
       ru: "На Родосе Зевс предлагает Кратосу Клинок Олимпа, и тот вливает в меч остатки своей божественности — после чего Зевс убивает его этим же клинком. В God of War III Кратос находит меч и убивает им Кроноса; во время последней битвы пронзает им Зевса сквозь сердце Геи. Затем Кратос вонзает Клинок в себя, выпуская силу надежды к людям.",
@@ -172,8 +158,6 @@ export const weapons: Weapon[] = [
     name: { ru: "Топор Левиафана", en: "Leviathan Axe" },
     official: "Leviathan Axe",
     era: "norse",
-    model: "axe",
-    palette: { metal: "#9aa6ad", glow: "#9cc3d5", accent: "#7fb2a5" },
     tagline: { ru: "Топор, который возвращается", en: "The axe that comes back" },
     history: {
       ru: "Топор выковали братья Хульдра — Брок и Синдри — для Фэй. После её смерти им владеет Кратос. Он метает топор и возвращает его в руку; на протяжении двух игр он получает новые рунические атаки.",
@@ -207,8 +191,6 @@ export const weapons: Weapon[] = [
     name: { ru: "Копьё Драупнира", en: "Draupnir Spear" },
     official: "Draupnir Spear",
     era: "norse",
-    model: "spear",
-    palette: { metal: "#b9a37a", glow: "#e6c67e", accent: "#7fb2a5" },
     tagline: { ru: "Кольцо, ставшее копьём", en: "A ring reforged as a spear" },
     history: {
       ru: "Норны предсказывают, что Хеймдалль убьёт Атрея. Чтобы обойти предвидение Хеймдалля, Кратос и Брок отправляются в Свартальвхейм и перековывают кольцо Драупнир в копьё. С ним Кратос побеждает Хеймдалля.",
@@ -238,8 +220,6 @@ export const weapons: Weapon[] = [
     name: { ru: "Щит Стража", en: "Guardian Shield" },
     official: "Guardian Shield",
     era: "norse",
-    model: "shield",
-    palette: { metal: "#8a7556", glow: "#c9a45c", accent: "#9a6a3a" },
     tagline: { ru: "Подарок Фэй", en: "Faye's gift" },
     history: {
       ru: "Складной щит, который Фэй подарила Кратосу. Когда он не нужен, щит складывается в наруч на руке Спартанца. Им можно и защищаться, и атаковать. В Ragnarök Кратос может выбирать между несколькими щитами с разными боевыми свойствами.",
@@ -265,8 +245,6 @@ export const weapons: Weapon[] = [
     name: { ru: "Спартанская ярость", en: "Spartan Rage" },
     official: "Spartan Rage",
     era: "both",
-    model: "rage",
-    palette: { metal: "#3b2a22", glow: "#e0702a", accent: "#b3261e" },
     tagline: { ru: "Ярость, которая всегда рядом", en: "The fury that never leaves" },
     history: {
       ru: "Каждая игра серии даёт Кратосу режим ярости: «Ярость богов» (2005), «Ярость титанов» (God of War II), «Ярость Спарты» с Клинком Олимпа (God of War III). В 2018 году это Спартанская ярость: Кратос сражается голыми руками. В Ragnarök у неё три варианта: Неистовство (Fury) — прежний бой кулаками, Доблесть (Valor) — лечение и парирование, Гнев (Wrath) — мощный удар выбранным оружием.",

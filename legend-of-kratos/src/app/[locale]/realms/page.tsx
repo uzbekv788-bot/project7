@@ -39,8 +39,8 @@ export default async function RealmsPage({ params }: { params: Promise<{ locale:
       <PageHero eyebrow={d.navGroups.worlds} title={tr(title, locale)} lede={tr(lede, locale)} sigil="tree" tone="norse">
         <Note tone="frost">
           {ru
-            ? "Это фанатские схемы, а не копии игровых карт: положение мест упрощено. Коллекционные предметы не отмечены точками — мы не можем проверить их координаты, поэтому даём сверенные количества по регионам. Данные не претендуют на полноту."
-            : "These are fan-made schematics, not copies of the in-game maps: positions are simplified. Collectibles are not plotted as points, because we cannot verify their coordinates; instead we give verified counts per region. The data does not claim to be complete."}
+            ? "Изображения внутриигровых карт официально не публикуются, поэтому карты восстановлены по игровой географии: регионы, их расположение и связи. Коллекционные предметы даны сверенными количествами по регионам, без точек на карте."
+            : "Images of the in-game maps are not officially published, so these maps are reconstructed from in-game geography: the regions, where they lie and how they connect. Collectibles are given as verified counts per region, not as points on the map."}
         </Note>
       </PageHero>
       <div className="container-wide py-12">

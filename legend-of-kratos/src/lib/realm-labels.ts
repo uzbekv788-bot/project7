@@ -10,8 +10,8 @@ export function realmMapLabels(locale: Locale): MapLabels {
     gameRagnarok: "Ragnarök",
     schematic: d.ui.schematicNote,
     schematicLong: ru
-      ? "Расположение мест упрощено для наглядности и не совпадает с игровой картой."
-      : "Positions are simplified for clarity and do not match the in-game map.",
+      ? "Изображения игровых карт официально не публикуются, поэтому карта воссоздана по проверенной географии игры: регионы и пути между ними."
+      : "Images of the in-game maps are not officially published, so this map is reconstructed from the game's verified geography: regions and the routes between them.",
     zoomIn: d.ui.zoomIn,
     zoomOut: d.ui.zoomOut,
     reset: d.ui.resetView,

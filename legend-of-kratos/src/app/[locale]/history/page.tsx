@@ -3,6 +3,8 @@ import { ChapterNav, ReadingProgress, SpoilerGate } from "@/components/client";
 import { GameTag, Note, PageHero } from "@/components/ui";
 import { characterById } from "@/data/characters";
 import { chapters, eventById } from "@/data/history";
+import { chapterImage } from "@/data/chapter-media";
+import { Attribution, MediaFigure } from "@/components/MediaFigure";
 import type { Era } from "@/data/types";
 import { getDictionary } from "@/lib/dictionary";
 import { href, type Locale, tr } from "@/lib/i18n";
@@ -108,6 +110,12 @@ export default async function HistoryPage({ params }: { params: Promise<{ locale
                     </div>
                   )}
                   <section id={ch.id} aria-labelledby={`${ch.id}-t`} className="mb-20 scroll-mt-28">
+                    {chapterImage(ch.id) && (
+                      <div className="mb-8">
+                        <MediaFigure item={chapterImage(ch.id)!} locale={locale} aspect="aspect-[21/9]" showCaption={false} />
+                        <Attribution item={chapterImage(ch.id)!} locale={locale} className="mt-2" />
+                      </div>
+                    )}
                     <header className="mb-8">
                       <p className={`label ${tone}`}>
                         {d.ui.chapter} {String(ci + 1).padStart(2, "0")}

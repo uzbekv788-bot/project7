@@ -2,10 +2,26 @@ import { expect, test } from "@playwright/test";
 import { returningVisitor, watchErrors } from "./helpers";
 
 test.describe("first visit", () => {
-  test("home shows the loader, then the title and the enter button leads into the saga", async ({ page }) => {
+  test("home: the title's words are spaced apart and the enter button leads into the saga", async ({ page }) => {
     const watch = watchErrors(page);
     await page.goto("/ru/");
-    await expect(page.locator("#hero-title")).toHaveAttribute("aria-label", /ЛЕГЕНДА О КРАТОСЕ|Легенда о Кратосе/i);
+    const title = page.locator("#hero-title");
+    await expect(title).toHaveAttribute("aria-label", "ЛЕГЕНДА О КРАТОСЕ");
+    await page.waitForTimeout(2500);
+    // Every pair of neighbouring words on one line must have a visible gap (at least 0.2em).
+    const gaps = await title.evaluate((h1) => {
+      const size = parseFloat(getComputedStyle(h1).fontSize);
+      const words = [...h1.querySelectorAll(":scope > span > span")].map((w) => w.getBoundingClientRect());
+      const out: number[] = [];
+      for (let i = 1; i < words.length; i++) {
+        if (Math.abs(words[i].top - words[i - 1].top) < 4) out.push((words[i].left - words[i - 1].right) / size);
+      }
+      return { count: words.length, gaps: out };
+    });
+    expect(gaps.count).toBe(3);
+    for (const g of gaps.gaps) expect(g).toBeGreaterThan(0.2);
+    // No generated 3D scene or loader cursor on the home page.
+    await expect(page.locator(".lok-hero canvas")).toHaveCount(0);
     const enter = page.getByRole("button", { name: /Войти в мир/ });
     await expect(enter).toBeVisible({ timeout: 8000 });
     await enter.click();
@@ -14,7 +30,6 @@ test.describe("first visit", () => {
   });
 
   test("spoiler gate hides the story until accepted and remembers the choice", async ({ page }) => {
-    await page.addInitScript(() => sessionStorage.setItem("lok-intro-seen", "1"));
     await page.goto("/en/history/");
     const gate = page.getByRole("alertdialog");
     await expect(gate).toBeVisible();
@@ -40,7 +55,7 @@ test.describe("interactive archive", () => {
     await expect(page.locator("#rm-loc-title")).toHaveText(name.replace(/\s*\(.*$/, ""));
     await page.goto("/en/realms/midgard/?game=gow2018&loc=lake-of-nine");
     await expect(page.locator("#rm-loc-title")).toHaveText(/Lake of Nine/);
-    await expect(page.getByText(/fan-made schematic|Fan-made schematic/i).first()).toBeVisible();
+    await expect(page.getByText(/Reconstructed from in-game geography/i).first()).toBeVisible();
     watch.expectNone();
   });
 
@@ -54,15 +69,18 @@ test.describe("interactive archive", () => {
     await expect(page).toHaveURL(/\/en\/$/);
   });
 
-  test("weapons: tabs switch the weapon and the URL, the viewer renders", async ({ page }) => {
+  test("weapons: the Blades of Chaos load the supplied 3D model; other tabs show official images", async ({ page }) => {
     const watch = watchErrors(page);
+    const glb = page.waitForResponse((r) => r.url().endsWith("/models/blades-of-chaos.glb") && r.ok());
     await page.goto("/ru/weapons/");
     const tabs = page.getByRole("tab");
     await expect(tabs).toHaveCount(8);
-    await tabs.nth(1).click();
-    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
-    await expect(page).toHaveURL(/\?w=/);
-    await expect(page.locator("canvas").first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("blades-viewer").locator("canvas")).toBeVisible({ timeout: 15_000 });
+    await glb;
+    await page.getByRole("tab", { name: "Топор Левиафана" }).click();
+    await expect(page).toHaveURL(/\?w=leviathan-axe/);
+    await expect(page.getByTestId("blades-viewer")).toHaveCount(0);
+    await expect(page.locator("#weapon-panel img").first()).toBeVisible();
     watch.expectNone();
   });
 
@@ -105,8 +123,8 @@ test.describe("interactive archive", () => {
     await thumbs.first().click();
     const box = page.locator("[aria-labelledby=lb-title]");
     await expect(box).toBeVisible();
-    await expect(box.getByText(/Credit:/)).toBeVisible();
-    await expect(box.getByRole("link", { name: /Wikimedia Commons/ })).toBeVisible();
+    await expect(box.getByText(/Sony Interactive Entertainment/)).toBeVisible();
+    await expect(box.getByRole("link", { name: /Source:/ })).toHaveAttribute("href", /playstation\.com|steampowered\.com/);
     const first = await box.locator("h2").innerText();
     await page.keyboard.press("ArrowRight");
     await expect(box.locator("h2")).not.toHaveText(first);
@@ -139,15 +157,26 @@ test.describe("interactive archive", () => {
     expect(await page.locator("main li.relative").count()).toBeGreaterThan(before);
   });
 
-  test("sound is off by default and toggles without errors", async ({ page }) => {
+  test("soundtrack: off by default, plays on press and keeps playing across pages", async ({ page }) => {
     const watch = watchErrors(page);
-    await page.goto("/en/");
-    const toggle = page.getByRole("button", { name: /Toggle sound/ });
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await page.goto("/en/characters/");
+    const play = page.getByTestId("soundtrack").getByRole("button", { name: /Play music/ });
+    await expect(play).toHaveAttribute("aria-pressed", "false");
+    await play.click();
+    const pause = page.getByTestId("soundtrack").getByRole("button", { name: /Pause/ });
+    await expect(pause).toHaveAttribute("aria-pressed", "true");
+    await page.waitForTimeout(1500);
+    const before = await page.evaluate(() => JSON.parse(sessionStorage.getItem("lok-music") ?? "{}").t ?? 0);
+    expect(before).toBeGreaterThan(0);
+    // Client-side navigation keeps the same track running.
+    await page.getByRole("link", { name: /The Legend of Kratos/i }).first().click();
+    await page.waitForURL(/\/en\/$/);
+    await expect(page.getByTestId("soundtrack").getByRole("button", { name: /Pause/ })).toHaveAttribute("aria-pressed", "true");
+    await page.waitForTimeout(1500);
+    const after = await page.evaluate(() => JSON.parse(sessionStorage.getItem("lok-music") ?? "{}").t ?? 0);
+    expect(after).toBeGreaterThan(before);
+    await page.getByTestId("soundtrack").getByRole("button", { name: /Pause/ }).click();
+    await expect(page.getByTestId("soundtrack").getByRole("button", { name: /Play music/ })).toHaveAttribute("aria-pressed", "false");
     watch.expectNone();
   });
 });

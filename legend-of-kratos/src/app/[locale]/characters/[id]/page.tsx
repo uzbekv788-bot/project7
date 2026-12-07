@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { RecentlyViewed, TrackView } from "@/components/client";
-import { MediaFigure } from "@/components/MediaFigure";
+import { MediaFigure, Portrait } from "@/components/MediaFigure";
 import { Medallion } from "@/components/Sigil";
 import { Breadcrumbs, GameTag, OutcomeBadge } from "@/components/ui";
 import { characterById, characters } from "@/data/characters";
 import { events } from "@/data/history";
 import { categoryLabel, battleGroupLabel } from "@/data/labels";
-import { mediaFor } from "@/data/media";
+import { mediaFor, portraitOf } from "@/data/media";
 import { familyTree, relationshipGraphs, type RelType } from "@/data/relationships";
 import { getDictionary } from "@/lib/dictionary";
 import { href, locales, type L, type Locale, tr } from "@/lib/i18n";
@@ -84,7 +84,9 @@ export default async function CharacterPage({ params }: { params: Params }) {
   const tone = norse ? "frost" : "gold";
   const rel = connections(c.id);
   const linked = events.filter((e) => e.who.includes(c.id)).sort((a, b) => a.order - b.order);
-  const art = mediaFor({ character: c.id }).slice(0, 2);
+  const scenes = mediaFor({ character: c.id });
+  const portrait = portraitOf(c.id);
+  const backdrop = scenes.find((m) => m.width / m.height > 1.3);
   const sameEra = characters.filter((x) => x.era === c.era);
   const idx = sameEra.findIndex((x) => x.id === c.id);
   const prev = sameEra[(idx - 1 + sameEra.length) % sameEra.length];
@@ -95,13 +97,25 @@ export default async function CharacterPage({ params }: { params: Params }) {
     <>
       <TrackView id={c.id} name={c.name} />
       <header className="grain vignette relative overflow-hidden border-b border-gold/10 pb-14 pt-[calc(var(--header-h)+3rem)]">
+        {backdrop && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={backdrop.src}
+            alt=""
+            aria-hidden
+            className="absolute inset-0 h-full w-full scale-105 object-cover opacity-30 blur-[2px]"
+            style={{ objectPosition: backdrop.focus }}
+          />
+        )}
         <div
           aria-hidden
           className="absolute inset-0"
           style={{
-            background: norse
-              ? "radial-gradient(60% 80% at 75% 10%, rgba(156,195,213,.16), transparent 60%)"
-              : "radial-gradient(60% 80% at 75% 10%, rgba(224,112,42,.18), transparent 60%)",
+            background: `linear-gradient(90deg, rgba(10,9,8,.96) 0%, rgba(10,9,8,.78) 45%, rgba(10,9,8,.55) 100%), linear-gradient(0deg, #0a0908 0%, transparent 40%), ${
+              norse
+                ? "radial-gradient(60% 80% at 75% 10%, rgba(156,195,213,.16), transparent 60%)"
+                : "radial-gradient(60% 80% at 75% 10%, rgba(224,112,42,.18), transparent 60%)"
+            }`,
           }}
         />
         <div className="container-wide relative z-[2]">
@@ -112,8 +126,16 @@ export default async function CharacterPage({ params }: { params: Params }) {
               { label: tr(c.name, locale) },
             ]}
           />
-          <div className="mt-8 flex flex-col gap-8 md:flex-row md:items-center">
-            <Medallion name={c.sigil} size={148} tone={tone} title={tr(c.name, locale)} />
+          <div className="mt-8 flex flex-col gap-8 md:flex-row md:items-end">
+            <div className="relative w-56 shrink-0 sm:w-64 lg:w-72">
+              <div className={`relative aspect-[4/5] overflow-hidden border ${norse ? "border-frost/30" : "border-gold/30"} bg-basalt shadow-[0_30px_80px_-20px_rgba(0,0,0,.9)]`}>
+                <Portrait item={portrait} locale={locale} name={tr(c.name, locale)} small={false} priority />
+                <div aria-hidden className="pointer-events-none absolute inset-0 shadow-[inset_0_0_60px_rgba(0,0,0,.55)]" />
+              </div>
+              <div className="absolute -bottom-6 -right-6 hidden sm:block">
+                <Medallion name={c.sigil} size={72} tone={tone} title={tr(c.name, locale)} />
+              </div>
+            </div>
             <div className="min-w-0">
               <p className={`label ${norse ? "text-frost" : "text-gold"}`}>
                 {d.ui[c.era]} · {tr(categoryLabel[c.category], locale)}
@@ -142,6 +164,16 @@ export default async function CharacterPage({ params }: { params: Params }) {
           <Block title={d.ui.introduction} id="s-intro">
             <p className="text-xl leading-relaxed text-marble">{tr(c.intro, locale)}</p>
           </Block>
+
+          {scenes.length > 0 && (
+            <Block title={ru ? "Кадры из игр" : "From the games"} id="s-scenes">
+              <div className="grid gap-6 sm:grid-cols-2">
+                {scenes.slice(0, 6).map((m, i) => (
+                  <MediaFigure key={m.id} item={m} locale={locale} small className={i === 0 && scenes.length % 2 === 1 ? "sm:col-span-2" : ""} />
+                ))}
+              </div>
+            </Block>
+          )}
 
           {c.bio && (
             <Block title={d.ui.biography} id="s-bio">
@@ -320,24 +352,6 @@ export default async function CharacterPage({ params }: { params: Params }) {
               <Link href={href(locale, "/relationships")} className="label mt-4 inline-block text-[0.68rem] text-gold hover:text-gold-bright">
                 {d.nav.relationships} →
               </Link>
-            </section>
-          )}
-
-          {art.length > 0 && (
-            <section aria-labelledby="s-art">
-              <h2 id="s-art" className="eyebrow mb-4">
-                {d.ui.mythBackground}
-              </h2>
-              <div className="space-y-8">
-                {art.map((m) => (
-                  <MediaFigure key={m.id} item={m} locale={locale} small />
-                ))}
-              </div>
-              <p className="mt-4 font-sans text-xs text-ash">
-                {ru
-                  ? "Иллюстрации мифа, а не кадры из игры. Скриншоты God of War защищены авторским правом и не публикуются."
-                  : "Illustrations of the myth, not game footage. God of War screenshots are copyrighted and are not published here."}
-              </p>
             </section>
           )}
 

@@ -364,16 +364,6 @@ body {
   border: 0;
 }
 
-/* Home loader: hidden for visitors who already saw it this session, and for reduced motion. */
-html[data-intro-seen] .lok-loader {
-  display: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .lok-loader {
-    display: none;
-  }
-}
-
 /* Saga: arrive from the home page's entrance transition out of black. */
 @keyframes saga-in {
   from {
@@ -385,4 +375,136 @@ html[data-intro-seen] .lok-loader {
 }
 .saga-enter {
   animation: saga-in 1.2s var(--ease-cinema) both;
+}
+
+/* ---------- Cinematic image motion ---------- */
+@keyframes kenburns {
+  0% {
+    transform: scale(1.06) translate3d(-1%, 0.6%, 0);
+  }
+  100% {
+    transform: scale(1.14) translate3d(1.2%, -0.8%, 0);
+  }
+}
+.kenburns {
+  animation: kenburns 32s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* ---------- Soundtrack player ---------- */
+.lok-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.lok-eq i {
+  display: block;
+  width: 2px;
+  height: 3px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.55;
+  transition: height 0.4s ease;
+}
+.lok-eq.is-on i {
+  opacity: 1;
+  animation: lok-eq 1.1s ease-in-out infinite alternate;
+}
+.lok-eq.is-on i:nth-child(2) {
+  animation-duration: 0.8s;
+  animation-delay: -0.3s;
+}
+.lok-eq.is-on i:nth-child(3) {
+  animation-duration: 1.3s;
+  animation-delay: -0.6s;
+}
+.lok-eq.is-on i:nth-child(4) {
+  animation-duration: 0.95s;
+  animation-delay: -0.15s;
+}
+@keyframes lok-eq {
+  0% {
+    height: 3px;
+  }
+  100% {
+    height: 14px;
+  }
+}
+.lok-play {
+  background: radial-gradient(circle at 35% 30%, var(--color-gold-bright), var(--color-gold) 55%, #8a6a2a);
+  box-shadow: 0 0 0 1px rgba(230, 198, 126, 0.35), 0 8px 30px rgba(224, 112, 42, 0.28);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.lok-play:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 0 1px rgba(230, 198, 126, 0.6), 0 10px 36px rgba(224, 112, 42, 0.45);
+}
+.lok-range {
+  --p: 0%;
+  appearance: none;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+}
+.lok-range::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-ember), var(--color-gold-bright)) 0 / var(--p) 100% no-repeat, rgba(230, 198, 126, 0.16);
+}
+.lok-range::-moz-range-track {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(230, 198, 126, 0.16);
+}
+.lok-range::-moz-range-progress {
+  height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--color-ember), var(--color-gold-bright));
+}
+.lok-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--color-marble);
+  box-shadow: 0 0 0 3px rgba(230, 198, 126, 0.25);
+}
+.lok-range::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-marble);
+  box-shadow: 0 0 0 3px rgba(230, 198, 126, 0.25);
+}
+.lok-range:focus-visible {
+  outline: 2px solid var(--color-gold-bright);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lok-eq.is-on i {
+    animation: none;
+    height: 9px;
+  }
+}
+
+/* ---------- Home hero ---------- */
+.lok-title {
+  letter-spacing: 0.045em;
+  text-shadow: 0 4px 40px rgba(0, 0, 0, 0.65), 0 0 80px rgba(224, 112, 42, 0.25);
+}
+/* Cancel the tracking after each word's last letter, so every line is truly centred. */
+.lok-title > span > span {
+  margin-right: -0.045em;
+}
+.lok-parallax-bg {
+  transform: translate3d(calc(var(--px, 0) * -26px), calc(var(--py, 0) * -16px), 0);
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.lok-parallax-fg {
+  transform: translate3d(calc(var(--px, 0) * 8px), calc(var(--py, 0) * 5px), 0);
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
 }

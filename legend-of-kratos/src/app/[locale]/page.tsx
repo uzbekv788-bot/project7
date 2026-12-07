@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { HomeHero } from "@/components/home/HomeHero";
+import { HomeHero, type HeroMontage, type HeroSlide } from "@/components/home/HomeHero";
+import { mediaById } from "@/data/media";
+import { chapterImage } from "@/data/chapter-media";
 import { Reveal } from "@/components/client";
 import { Medallion, Sigil } from "@/components/Sigil";
 import { SectionTitle } from "@/components/ui";
@@ -77,21 +79,42 @@ const method: { icon: SigilKey; title: L; body: L }[] = [
   },
   {
     icon: "tree",
-    title: { ru: "Честные карты", en: "Honest maps" },
+    title: { ru: "Точные карты", en: "Accurate maps" },
     body: {
-      ru: "Карты миров — фанатские схемы, а не копии игровых карт. Коллекционные предметы указаны сверенными количествами, без выдуманных координат.",
-      en: "The realm maps are fan-made schematics, not copies of the game maps. Collectibles are given as verified counts, never invented coordinates.",
+      ru: "Карты Девяти миров восстановлены по игровой географии: только места из игр, без выдуманных путей и тайников. Коллекционные предметы — сверенными количествами.",
+      en: "The maps of the Nine Realms are reconstructed from in-game geography: only places from the games, no invented paths or caches. Collectibles are given as verified counts.",
     },
   },
   {
     icon: "rune",
-    title: { ru: "Честные изображения", en: "Honest images" },
+    title: { ru: "Кадры из самих игр", en: "Images from the games" },
     body: {
-      ru: "Мы не публикуем скриншоты игр и не подменяем их сгенерированными картинками. Мифы иллюстрируют картины и фото в общественном достоянии.",
-      en: "We do not publish game screenshots or replace them with generated pictures. The myths are illustrated with public-domain paintings and photos.",
+      ru: "Все изображения — официальные кадры и арты God of War от PlayStation и Santa Monica Studio, с указанием источника. Никаких сгенерированных картинок.",
+      en: "Every image is an official God of War screenshot or artwork from PlayStation and Santa Monica Studio, with its source. No generated pictures.",
     },
   },
 ];
+
+const HERO: { id: string; focus?: string }[] = [
+  { id: "r-keyart-bg", focus: "50% 45%" },
+  { id: "gow18-lake", focus: "50% 40%" },
+  { id: "val-throne", focus: "55% 40%" },
+  { id: "realm-muspelheim", focus: "50% 50%" },
+  { id: "realm-vanaheim", focus: "50% 50%" },
+];
+const MONTAGE: { id: string; label: L }[] = [
+  { id: "val-throne", label: { ru: "Олимп", en: "Olympus" } },
+  { id: "gow18-lake", label: { ru: "Мидгард", en: "Midgard" } },
+  { id: "realm-jotunheim", label: { ru: "Йотунхейм", en: "Jotunheim" } },
+  { id: "r-keyart-bg", label: { ru: "Рагнарёк", en: "Ragnarök" } },
+];
+
+function heroSlides(locale: Locale): HeroSlide[] {
+  return HERO.filter((h) => mediaById[h.id]).map((h) => ({ src: mediaById[h.id].src, focus: h.focus ?? mediaById[h.id].focus, alt: tr(mediaById[h.id].title, locale) }));
+}
+function heroMontage(locale: Locale): HeroMontage[] {
+  return MONTAGE.filter((m) => mediaById[m.id]).map((m) => ({ src: mediaById[m.id].src, focus: mediaById[m.id].focus, label: tr(m.label, locale) }));
+}
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale: raw } = await params;
@@ -103,7 +126,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
     { key: "realms", path: "/realms", icon: "tree", count: locations.length, countLabel: { ru: "мест в 9 мирах", en: "places in 9 realms" } },
     { key: "history", path: "/history", icon: "scythe", count: events.length, countLabel: { ru: "событий", en: "events" } },
     { key: "battles", path: "/battles", icon: "skull", count: characters.filter((c) => c.encounter).length, countLabel: { ru: "противников", en: "opponents" } },
-    { key: "weapons", path: "/weapons", icon: "chain", count: weapons.length, countLabel: { ru: "оружий в 3D", en: "weapons in 3D" } },
+    { key: "weapons", path: "/weapons", icon: "chain", count: weapons.length, countLabel: { ru: "видов оружия", en: "weapons" } },
     { key: "greece", path: "/greece", icon: "lightning", count: greekPlaces.length, countLabel: { ru: "мест Греции", en: "Greek places" } },
     { key: "relationships", path: "/relationships", icon: "thread" },
     { key: "family", path: "/family", icon: "pomegranate" },
@@ -125,11 +148,10 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           enterHref: href(locale, "/saga"),
           secondary: tr(t.secondary, locale),
           secondaryHref: href(locale, "/history"),
-          loading: d.ui.loading,
-          loaded: d.ui.loaded,
-          skip: d.ui.skipIntro,
           scroll: tr(t.scroll, locale),
         }}
+        slides={heroSlides(locale)}
+        montage={heroMontage(locale)}
       />
 
       {/* Two eras */}
@@ -140,10 +162,10 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         <div className="grid gap-6 lg:grid-cols-2">
           {(
             [
-              ["greek", t.greekCard, "#born-in-sparta", "lightning"],
-              ["norse", t.norseCard, "#ashes", "tree"],
+              ["greek", t.greekCard, "#born-in-sparta", "lightning", "gow3-keyart", "50% 40%"],
+              ["norse", t.norseCard, "#ashes", "tree", "gow18-boat", "60% 45%"],
             ] as const
-          ).map(([era, card, anchor, icon], i) => (
+          ).map(([era, card, anchor, icon, img, focus], i) => (
             <Reveal key={era} delay={i * 120}>
               <Link
                 href={href(locale, `/history${anchor}`)}
@@ -151,6 +173,19 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
                   era === "greek" ? "panel" : "panel-frost"
                 }`}
               >
+                {mediaById[img] && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    aria-hidden
+                    src={mediaById[img].src.replace(/\.webp$/, "-sm.webp")}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 h-full w-full object-cover opacity-45 transition duration-[1.2s] ease-out group-hover:scale-[1.04] group-hover:opacity-60"
+                    style={{ objectPosition: focus }}
+                  />
+                )}
+                <div aria-hidden className="absolute inset-0 bg-[linear-gradient(90deg,rgba(10,9,8,.92),rgba(10,9,8,.55)_60%,rgba(10,9,8,.25))]" />
                 <div
                   aria-hidden
                   className="absolute inset-0 opacity-70 transition-opacity duration-700 group-hover:opacity-100"
@@ -192,12 +227,27 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           <ol className="grid gap-px overflow-hidden border border-gold/10 bg-gold/10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {chapters.map((c, i) => (
               <li key={c.id} className="bg-obsidian">
-                <Link href={href(locale, `/history#${c.id}`)} className="group block h-full p-6 transition-colors hover:bg-slate">
+                <Link href={href(locale, `/history#${c.id}`)} className="group relative block h-full overflow-hidden p-6 transition-colors hover:bg-slate">
+                  {chapterImage(c.id) && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      aria-hidden
+                      src={chapterImage(c.id)!.src.replace(/\.webp$/, "-sm.webp")}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      className="absolute inset-0 h-full w-full object-cover opacity-20 transition duration-700 group-hover:scale-105 group-hover:opacity-35"
+                      style={{ objectPosition: chapterImage(c.id)!.focus }}
+                    />
+                  )}
+                  <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-obsidian via-obsidian/70 to-obsidian/30" />
+                  <span className="relative block">
                   <span className={`font-display text-sm tabular-nums ${c.era === "norse" ? "text-frost" : c.era === "transition" ? "text-parchment" : "text-gold"}`}>
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   <span className="mt-3 block font-display text-xl leading-tight text-marble group-hover:text-gold-bright">{tr(c.title, locale)}</span>
                   <span className="mt-2 block font-sans text-[0.8rem] leading-snug text-marble-dim">{tr(c.subtitle, locale)}</span>
+                  </span>
                 </Link>
               </li>
             ))}

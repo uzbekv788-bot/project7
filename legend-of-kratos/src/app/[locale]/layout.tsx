@@ -16,7 +16,6 @@ import { getDictionary } from "@/lib/dictionary";
 import { siteUrl } from "@/lib/site";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { BackToTop } from "@/components/BackToTop";
 import { SoundProvider } from "@/components/sound/SoundProvider";
 import { SearchPalette } from "@/components/SearchPalette";
 
@@ -36,7 +35,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const d = getDictionary(l);
   const description =
     l === "ru"
-      ? "Интерактивная двуязычная энциклопедия саги о Кратосе: от Спарты и Олимпа до Девяти миров. Хронология, персонажи, битвы, оружие и карты-схемы."
+      ? "Интерактивная двуязычная энциклопедия саги о Кратосе: от Спарты и Олимпа до Девяти миров. Хронология, персонажи, битвы, оружие и карты миров."
       : "An interactive bilingual encyclopedia of the saga of Kratos, from Sparta and Olympus to the Nine Realms. Timeline, characters, battles, weapons and schematic maps.";
   return {
     metadataBase: new URL(siteUrl),
@@ -65,7 +64,6 @@ export default async function LocaleLayout({
 }) {
   const { locale } = await params;
   if (!isLocale(locale)) notFound();
-  const d = getDictionary(locale);
 
   return (
     <html lang={locale} suppressHydrationWarning>
@@ -82,7 +80,6 @@ export default async function LocaleLayout({
             {children}
           </main>
           <SiteFooter locale={locale} />
-          <BackToTop label={d.ui.backToTop} />
           <SearchPalette locale={locale} />
         </SoundProvider>
       </body>

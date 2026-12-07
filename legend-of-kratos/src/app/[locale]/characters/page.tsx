@@ -3,6 +3,7 @@ import { RecentlyViewed } from "@/components/client";
 import { PageHero } from "@/components/ui";
 import { characters } from "@/data/characters";
 import { categoryLabel } from "@/data/labels";
+import { portraitOf, smallSrc } from "@/data/media";
 import { getDictionary } from "@/lib/dictionary";
 import { href, tr } from "@/lib/i18n";
 import { pageMeta, resolveLocale } from "@/lib/meta";
@@ -36,6 +37,10 @@ export default async function CharactersPage({ params }: { params: Promise<{ loc
     outcome: c.outcomes[0] && c.id !== "kratos" ? d.outcomes[c.outcomes.find((o) => o !== "family") ?? c.outcomes[0]] : undefined,
     games: c.games.length,
     href: href(locale, `/characters/${c.id}`),
+    portrait: (() => {
+      const p = portraitOf(c.id);
+      return p ? { src: smallSrc(p.src), focus: p.focus } : undefined;
+    })(),
   }));
   const major = characters.filter((c) => c.major).length;
 
@@ -54,6 +59,7 @@ export default async function CharactersPage({ params }: { params: Promise<{ loc
           <CharacterBrowser
             items={items}
             labels={{
+              locale,
               all: d.ui.all,
               greek: d.ui.greek,
               norse: d.ui.norse,

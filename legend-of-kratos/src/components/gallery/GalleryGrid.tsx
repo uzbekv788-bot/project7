@@ -10,7 +10,7 @@ export type GalleryItem = MediaItem & { gameIds: string[] };
 function Thumb({ item, locale, onOpen }: { item: GalleryItem; locale: Locale; onOpen: () => void }) {
   const [failed, setFailed] = useState(false);
   const title = item.title[locale];
-  const ratio = item.width && item.height ? `${item.width} / ${item.height}` : "4 / 5";
+  const ratio = String(Math.max(0.7, Math.min(item.width / item.height, 2)));
   return (
     <button type="button" onClick={onOpen} className="group relative mb-5 block w-full break-inside-avoid overflow-hidden border border-gold/15 bg-basalt text-left focus-visible:outline-2" aria-haspopup="dialog">
       <span className="relative block" style={{ aspectRatio: ratio }}>
@@ -22,6 +22,7 @@ function Thumb({ item, locale, onOpen }: { item: GalleryItem; locale: Locale; on
             loading="lazy"
             decoding="async"
             onError={() => setFailed(true)}
+            style={{ objectPosition: item.focus }}
             className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-[1.03]"
           />
         ) : (
@@ -30,7 +31,7 @@ function Thumb({ item, locale, onOpen }: { item: GalleryItem; locale: Locale; on
       </span>
       <span className="block border-t border-gold/10 px-4 py-3">
         <span className="block font-display text-lg leading-tight text-marble group-hover:text-gold-bright">{title}</span>
-        <span className="mt-1 block font-sans text-[0.7rem] text-ash">{item.credit}</span>
+        <span className="mt-1 block font-sans text-[0.7rem] text-ash">{item.sourceName ?? item.credit}</span>
       </span>
     </button>
   );
@@ -55,21 +56,21 @@ export function GalleryGrid({
     character: string;
     game: string;
     kind: string;
-    artwork: string;
-    photo: string;
+    screenshot: string;
+    art: string;
+    render: string;
     reset: string;
     none: string;
     shown: string;
     close: string;
     prev: string;
     next: string;
-    gameHint: string;
   };
 }) {
   const [era, setEra] = useState<"all" | "greek" | "norse">("all");
   const [character, setCharacter] = useState("");
   const [game, setGame] = useState("");
-  const [kind, setKind] = useState<"all" | "artwork" | "photo">("all");
+  const [kind, setKind] = useState<"all" | "screenshot" | "art" | "render">("all");
   const [open, setOpen] = useState<number | null>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
@@ -79,7 +80,7 @@ export function GalleryGrid({
       (era === "all" || m.era === era) &&
       (!character || m.characters?.includes(character)) &&
       (!game || m.gameIds.includes(game)) &&
-      (kind === "all" || m.kind === kind),
+      (kind === "all" || m.kind === kind || (kind === "render" && m.kind === "concept")),
   );
   const current = open !== null ? shown[open] : null;
 
@@ -131,10 +132,8 @@ export function GalleryGrid({
           </select>
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="label text-[0.6rem] text-ash" title={labels.gameHint}>
-            {labels.game}
-          </span>
-          <select className={selectCls} value={game} onChange={(e) => setGame(e.target.value)} aria-describedby="game-hint">
+          <span className="label text-[0.6rem] text-ash">{labels.game}</span>
+          <select className={selectCls} value={game} onChange={(e) => setGame(e.target.value)}>
             <option value="">{labels.all}</option>
             {games.map((g) => (
               <option key={g.id} value={g.id}>
@@ -147,8 +146,9 @@ export function GalleryGrid({
           <span className="label text-[0.6rem] text-ash">{labels.kind}</span>
           <select className={selectCls} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
             <option value="all">{labels.all}</option>
-            <option value="artwork">{labels.artwork}</option>
-            <option value="photo">{labels.photo}</option>
+            <option value="screenshot">{labels.screenshot}</option>
+            <option value="art">{labels.art}</option>
+            <option value="render">{labels.render}</option>
           </select>
         </label>
         <button
@@ -164,9 +164,6 @@ export function GalleryGrid({
         >
           {labels.reset}
         </button>
-        <p id="game-hint" className="font-sans text-[0.7rem] text-ash sm:col-span-2 lg:col-span-5">
-          {labels.gameHint}
-        </p>
       </div>
 
       <p className="mb-5 font-sans text-xs text-marble-dim" aria-live="polite">

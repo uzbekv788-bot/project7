@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 import { characterById, characters } from "@/data/characters";
 import { compareRows } from "@/data/compare";
 import { gameById, games } from "@/data/games";
-import { greekPlaces } from "@/data/greek-places";
+import { greekPlaces, placeById } from "@/data/greek-places";
 import { chapters, eventById, events } from "@/data/history";
-import { media, mediaById } from "@/data/media";
+import { media } from "@/data/media";
 import { collectibleKeys, collectibles, locationById, locations, realmById, realmCount, realms } from "@/data/norse-map";
 import { familyTree, relationshipGraphs } from "@/data/relationships";
 import { secrets } from "@/data/secrets";
-import { relics, weapons } from "@/data/weapons";
+import { relics, weaponById, weapons } from "@/data/weapons";
 
 const unique = (ids: string[]) => new Set(ids).size === ids.length;
 
@@ -47,11 +47,10 @@ describe("characters", () => {
       for (const field of ["powers", "events", "facts"] as const) expect(c[field]?.length, `${c.id}.${field}`).toBeGreaterThan(0);
     }
   });
-  it("reference existing games and artwork", () => {
+  it("reference existing games", () => {
     for (const c of characters) {
       for (const g of c.games) expect(gameById[g], `${c.id} game ${g}`).toBeDefined();
       if (c.encounter) expect(gameById[c.encounter.game], `${c.id} encounter`).toBeDefined();
-      if (c.artwork) expect(mediaById[c.artwork], `${c.id} artwork`).toBeDefined();
     }
   });
 });
@@ -132,22 +131,26 @@ describe("Nine Realms map", () => {
 
 describe("media", () => {
   const pub = join(process.cwd(), "public");
-  it("every item has a licence, a Commons source and both image files", () => {
+  it("every item is an official image with a credit, a source and both image files", () => {
     expect(unique(media.map((m) => m.id))).toBe(true);
     for (const m of media) {
-      expect(m.license, m.id).toBeTruthy();
-      expect(m.credit, m.id).toBeTruthy();
-      expect(m.sourceUrl, m.id).toMatch(/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+      expect(m.credit, m.id).toMatch(/Sony Interactive Entertainment/);
+      if (m.supplied) expect(m.sourceUrl, m.id).toBeUndefined();
+      else expect(m.sourceUrl, m.id).toMatch(/^https:\/\/(store\.steampowered\.com|www\.playstation\.com|store\.playstation\.com|blog\.playstation\.com|sms\.playstation\.com)\//);
       expect(m.width, m.id).toBeGreaterThan(0);
       expect(m.height, m.id).toBeGreaterThan(0);
-      expect(existsSync(join(pub, m.src!)), m.src).toBe(true);
-      expect(existsSync(join(pub, m.src!.replace(/\.webp$/, "-sm.webp"))), m.id).toBe(true);
-      for (const c of m.characters ?? []) expect(characterById[c] || c === "valkyries", `${m.id} → ${c}`).toBeTruthy();
+      expect(existsSync(join(pub, m.src)), m.src).toBe(true);
+      expect(existsSync(join(pub, m.src.replace(/\.webp$/, "-sm.webp"))), m.id).toBe(true);
+      for (const g of m.games ?? []) expect(gameById[g], `${m.id} → ${g}`).toBeDefined();
+      for (const c of m.characters ?? []) expect(characterById[c], `${m.id} → ${c}`).toBeDefined();
+      for (const w of m.weapons ?? []) expect(weaponById[w], `${m.id} → ${w}`).toBeDefined();
+      for (const l of m.locations ?? []) expect(placeById[l] || realmById[l] || locationById[l] || l === "valhalla", `${m.id} → ${l}`).toBeTruthy();
     }
   });
-  it("images referenced by places and realms exist", () => {
-    for (const p of greekPlaces) if (p.image) expect(mediaById[p.image], p.id).toBeDefined();
-    for (const r of realms) for (const a of r.artwork ?? []) expect(mediaById[a], `${r.id} → ${a}`).toBeDefined();
+  it("each character has at most one portrait, and every portrait belongs to a character", () => {
+    const portraits = media.filter((m) => m.portrait);
+    expect(unique(portraits.map((m) => m.portrait!))).toBe(true);
+    for (const m of portraits) expect(characterById[m.portrait!], m.id).toBeDefined();
   });
 });
 

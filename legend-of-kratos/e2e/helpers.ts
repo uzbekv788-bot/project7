@@ -16,11 +16,10 @@ export function watchErrors(page: Page) {
   };
 }
 
-/** Skip the one-time intro loader and spoiler gate unless a test wants them. */
+/** Accept the spoiler gate up front unless a test wants it. */
 export async function returningVisitor(page: Page, { spoilers = true } = {}) {
   await page.addInitScript((ok) => {
     try {
-      sessionStorage.setItem("lok-intro-seen", "1");
       if (ok) localStorage.setItem("lok-spoilers-ok", "1");
     } catch {}
   }, spoilers);

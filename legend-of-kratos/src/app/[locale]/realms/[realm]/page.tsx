@@ -3,9 +3,8 @@ import { notFound } from "next/navigation";
 import { RealmMap, type CollectibleInfo, type MapLoc, type RealmInfo } from "@/components/realms/RealmMap";
 import { Breadcrumbs } from "@/components/ui";
 import { characterById } from "@/data/characters";
-import { gameById } from "@/data/games";
 import { eventById } from "@/data/history";
-import { mediaById } from "@/data/media";
+import { mediaFor } from "@/data/media";
 import { collectibles, locations, realmById, realms } from "@/data/norse-map";
 import { getDictionary } from "@/lib/dictionary";
 import { href, locales, tr } from "@/lib/i18n";
@@ -38,6 +37,7 @@ export default async function RealmPage({ params }: { params: Params }) {
   const prev = realms[(i - 1 + realms.length) % realms.length];
   const next = realms[(i + 1) % realms.length];
 
+  const hero = mediaFor({ location: r.id }).find((m) => m.id === `realm-${r.id}`) ?? mediaFor({ location: r.id })[0];
   const realm: RealmInfo = {
     id: r.id,
     name: tr(r.name, locale),
@@ -50,7 +50,7 @@ export default async function RealmPage({ params }: { params: Params }) {
     tone: r.tone,
     realmCounts: (r.realmCounts ?? {}) as RealmInfo["realmCounts"],
     events: r.events.filter((e) => eventById[e]).map((e) => ({ id: e, title: tr(eventById[e].title, locale) })),
-    artwork: (r.artwork ?? []).map((m) => mediaById[m]).filter(Boolean),
+    images: mediaFor({ location: r.id }),
   };
   const locs: MapLoc[] = locations
     .filter((l) => l.realm === id)
@@ -71,6 +71,7 @@ export default async function RealmPage({ params }: { params: Params }) {
       connections: l.connections,
       counts: (l.counts ?? {}) as MapLoc["counts"],
       valkyrie: l.valkyrie,
+      images: mediaFor({ location: l.id }),
     }));
   const cols: CollectibleInfo[] = collectibles.map((c) => ({
     key: c.key,
@@ -82,8 +83,16 @@ export default async function RealmPage({ params }: { params: Params }) {
 
   return (
     <>
-      <header className="relative overflow-hidden border-b border-frost/15 pb-10 pt-[calc(var(--header-h)+2.5rem)]">
-        <div aria-hidden className="absolute inset-0" style={{ background: `radial-gradient(60% 90% at 80% 0%, ${r.tone.glow}22, transparent 60%), linear-gradient(180deg, ${r.tone.base}, #0a0908)` }} />
+      <header className={`relative overflow-hidden border-b border-frost/15 pb-10 pt-[calc(var(--header-h)+2.5rem)] ${hero ? "min-h-[min(62vh,640px)] flex flex-col justify-end" : ""}`}>
+        {hero ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={hero.src} alt="" aria-hidden className="kenburns absolute inset-0 h-full w-full object-cover opacity-60" style={{ objectPosition: hero.focus }} />
+            <div aria-hidden className="absolute inset-0" style={{ background: `linear-gradient(180deg, rgba(10,9,8,.55) 0%, rgba(10,9,8,.25) 45%, #0a0908 100%), linear-gradient(90deg, rgba(10,9,8,.7), transparent 60%)` }} />
+          </>
+        ) : (
+          <div aria-hidden className="absolute inset-0" style={{ background: `radial-gradient(60% 90% at 80% 0%, ${r.tone.glow}22, transparent 60%), linear-gradient(180deg, ${r.tone.base}, #0a0908)` }} />
+        )}
         <div className="container-wide relative">
           <Breadcrumbs
             items={[
@@ -112,7 +121,6 @@ export default async function RealmPage({ params }: { params: Params }) {
           collectibles={cols}
           labels={realmMapLabels(locale)}
           locale={locale}
-          officialUrl={{ gow2018: gameById.gow2018.official ?? "https://www.playstation.com/", ragnarok: gameById.ragnarok.official ?? "https://www.playstation.com/" }}
           basePath={{ history: href(locale, "/history"), characters: href(locale, "/characters/") }}
         />
         <nav aria-label={ru ? "Другие миры" : "Other realms"} className="mt-16 grid gap-4 border-t border-frost/15 pt-10 sm:grid-cols-3">

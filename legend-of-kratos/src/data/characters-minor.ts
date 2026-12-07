@@ -152,7 +152,7 @@ export const minorCharacters: Character[] = [
       ru: "Защищая Аттику по воле богов, Кратос убивает огромного василиска персов, а затем и самого царя.",
       en: "Defending Attica on the gods' orders, Kratos kills the Persians' giant basilisk and then the king himself.",
     },
-    myth: { ru: "Персонаж создан для серии; персидские нашествия на Грецию — реальная история V века до н. э.", en: "Created for the series; the Persian invasions of Greece are real history of the 5th century BC." },
+    myth: { ru: "Персонаж создан для серии.", en: "Created for the series." },
     encounter: {
       group: "warriors",
       outcome: "killed",

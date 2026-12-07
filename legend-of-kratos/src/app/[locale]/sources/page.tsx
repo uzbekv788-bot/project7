@@ -6,17 +6,8 @@ import { pageMeta, resolveLocale } from "@/lib/meta";
 
 const title = { ru: "Источники и лицензии", en: "Sources and licences" };
 const lede = {
-  ru: "Откуда взяты факты, изображения, шрифты и звук, и как мы отделяем канон от мифа и догадок.",
-  en: "Where the facts, images, fonts and sound come from, and how we keep canon apart from myth and guesswork.",
-};
-
-const licenceUrl: Record<string, string> = {
-  "CC0": "https://creativecommons.org/publicdomain/zero/1.0/",
-  "CC BY 2.0": "https://creativecommons.org/licenses/by/2.0/",
-  "CC BY 2.5": "https://creativecommons.org/licenses/by/2.5/",
-  "CC BY-SA 2.0": "https://creativecommons.org/licenses/by-sa/2.0/",
-  "CC BY-SA 3.0": "https://creativecommons.org/licenses/by-sa/3.0/",
-  "CC BY-SA 4.0": "https://creativecommons.org/licenses/by-sa/4.0/",
+  ru: "Откуда взяты факты, изображения, 3D-модель, шрифты и музыка.",
+  en: "Where the facts, images, 3D model, fonts and music come from.",
 };
 
 const factSources = [
@@ -61,7 +52,7 @@ export default async function SourcesPage({ params }: { params: Promise<{ locale
   const d = getDictionary(locale);
   const ru = locale === "ru";
   const rows = [...media].sort((a, b) => (a.era ?? "").localeCompare(b.era ?? "") || tr(a.title, locale).localeCompare(tr(b.title, locale), locale));
-  const pd = media.filter((m) => m.license === "Public domain" || m.license === "CC0").length;
+  const sourceCount = new Set(media.map((m) => m.sourceUrl).filter(Boolean)).size;
 
   return (
     <>
@@ -90,10 +81,10 @@ export default async function SourcesPage({ params }: { params: Promise<{ locale
                   : "Secrets are labelled: confirmed by the game, confirmed by the developers, a reference to myth, or a fan theory.",
               },
               {
-                h: ru ? "Карты — схемы, а не копии" : "Maps are schematics, not copies",
+                h: ru ? "Карты — по игровой географии" : "Maps follow the in-game geography",
                 p: ru
-                  ? "Карты Девяти миров нарисованы нами для навигации. Это не игровые карты; предметы перечислены списком, без вымышленных координат. Полнота не гарантируется."
-                  : "The Nine Realms maps are drawn by us for navigation. They are not the in-game maps; items are listed, never placed at invented positions. Completeness is not guaranteed.",
+                  ? "Sony и Santa Monica Studio не публикуют изображения внутриигровых карт, поэтому карты Девяти миров воссозданы по проверенной географии игр: регионы и связи между ними. Предметы перечислены списком, без выдуманных координат."
+                  : "Sony and Santa Monica Studio do not publish images of the in-game maps, so the Nine Realms maps are reconstructed from the games' verified geography: regions and how they connect. Items are listed, never placed at invented positions.",
               },
             ].map((b) => (
               <div key={b.h} className="panel p-6">
@@ -131,8 +122,8 @@ export default async function SourcesPage({ params }: { params: Promise<{ locale
             title={ru ? "Изображения" : "Images"}
             lede={
               ru
-                ? `${media.length} изображений с Викисклада: ${pd} в общественном достоянии, остальные под лицензиями Creative Commons. Файлы уменьшены и переведены в формат WebP; иных изменений нет. Скриншоты игр и изображения, созданные ИИ, не используются.`
-                : `${media.length} images from Wikimedia Commons: ${pd} in the public domain, the rest under Creative Commons licences. Files were resized and converted to WebP; no other changes were made. No game screenshots and no AI-generated images are used.`
+                ? `${media.length} официальных изображений God of War © Sony Interactive Entertainment · Santa Monica Studio: скриншоты, ключевые арты и рендеры с ${sourceCount} страниц Steam, PlayStation.com, PlayStation Store, PlayStation Blog и официальных фан-китов Santa Monica Studio. Файлы обрезаны и переведены в WebP. Изображений, созданных ИИ, нет.`
+                : `${media.length} official God of War images © Sony Interactive Entertainment · Santa Monica Studio: screenshots, key art and renders from ${sourceCount} pages on Steam, PlayStation.com, the PlayStation Store, the PlayStation Blog and the official Santa Monica Studio fan kits. Files were cropped and converted to WebP. No AI-generated images are used.`
             }
           />
           <div className="mt-8 overflow-x-auto border border-gold/15">
@@ -141,8 +132,7 @@ export default async function SourcesPage({ params }: { params: Promise<{ locale
                 <tr className="bg-basalt text-left">
                   <th scope="col" className="label px-4 py-3 text-[0.62rem] text-gold">{ru ? "Изображение" : "Image"}</th>
                   <th scope="col" className="label px-4 py-3 text-[0.62rem] text-gold">{d.ui.credit}</th>
-                  <th scope="col" className="label px-4 py-3 text-[0.62rem] text-gold">{d.ui.license}</th>
-                  <th scope="col" className="label px-4 py-3 text-[0.62rem] text-gold">{ru ? "Оригинал" : "Original"}</th>
+                  <th scope="col" className="label px-4 py-3 text-[0.62rem] text-gold">{ru ? "Источник" : "Source"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -151,7 +141,7 @@ export default async function SourcesPage({ params }: { params: Promise<{ locale
                     <td className="px-4 py-3">
                       <span className="flex items-start gap-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={m.src?.replace(/\.webp$/, "-sm.webp")} alt="" width={48} height={48} loading="lazy" className="h-12 w-12 shrink-0 border border-gold/15 object-cover" />
+                        <img src={m.src.replace(/\.webp$/, "-sm.webp")} alt="" width={48} height={48} loading="lazy" className="h-12 w-12 shrink-0 border border-gold/15 object-cover" />
                         <span>
                           <span className="block text-marble">{tr(m.title, locale)}</span>
                           <span className="block text-xs text-ash">{tr(m.caption, locale)}</span>
@@ -159,20 +149,13 @@ export default async function SourcesPage({ params }: { params: Promise<{ locale
                       </span>
                     </td>
                     <td className="px-4 py-3 text-marble-dim">{m.credit}</td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      {m.license && licenceUrl[m.license] ? (
-                        <a href={licenceUrl[m.license]} target="_blank" rel="noopener noreferrer license" className="text-gold underline decoration-gold/40 underline-offset-2 hover:text-gold-bright">
-                          {m.license}
+                    <td className="px-4 py-3">
+                      {m.sourceUrl ? (
+                        <a href={m.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-gold underline decoration-gold/40 underline-offset-2 hover:text-gold-bright">
+                          {m.sourceName ?? m.sourceUrl} ↗
                         </a>
                       ) : (
-                        <span className="text-marble-dim">{m.license === "Public domain" ? d.ui.publicDomain : m.license}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {m.sourceUrl && (
-                        <a href={m.sourceUrl} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-gold underline decoration-gold/40 underline-offset-2 hover:text-gold-bright">
-                          Wikimedia Commons ↗
-                        </a>
+                        <span className="text-marble-dim">{ru ? "Предоставлено владельцем сайта" : "Supplied by the site owner"}</span>
                       )}
                     </td>
                   </tr>
@@ -183,7 +166,7 @@ export default async function SourcesPage({ params }: { params: Promise<{ locale
         </section>
 
         <section aria-labelledby="other" className="grid gap-10 lg:grid-cols-[18rem_1fr]">
-          <SectionTitle id="other" eyebrow={ru ? "Прочее" : "Other"} title={ru ? "Шрифты, 3D и звук" : "Fonts, 3D and sound"} />
+          <SectionTitle id="other" eyebrow={ru ? "Прочее" : "Other"} title={ru ? "Шрифты, 3D и музыка" : "Fonts, 3D and music"} />
           <dl className="grid gap-5 md:grid-cols-3">
             {[
               {
@@ -193,21 +176,32 @@ export default async function SourcesPage({ params }: { params: Promise<{ locale
                   : "Forum, Cormorant Garamond, Spectral, Manrope and Noto Sans Runic, all under the SIL Open Font License 1.1, self-hosted via Fontsource.",
               },
               {
-                t: ru ? "3D-сцены" : "3D scenes",
+                t: ru ? "3D-модель" : "3D model",
                 b: ru
-                  ? "Храм на главной и модели оружия построены нами из простых форм в Three.js. Это стилизованные интерпретации, а не игровые модели."
-                  : "The temple on the home page and the weapon models are built by us from simple shapes in Three.js. They are stylised interpretations, not in-game models.",
+                  ? "«Blades Of Chaos» — модель автора Cynerix (Sketchfab), лицензия CC BY 4.0. Геометрия и материалы не изменены; текстуры сжаты для загрузки в браузере."
+                  : "“Blades Of Chaos” by Cynerix (Sketchfab), licensed CC BY 4.0. Geometry and materials are unchanged; textures were compressed for the browser.",
+                link: { url: "https://sketchfab.com/3d-models/blades-of-chaos-6ab83ef3679f4aa0a80e9898a2fd2a7e", label: "Sketchfab ↗" },
               },
               {
-                t: ru ? "Звук" : "Sound",
+                t: ru ? "Музыка" : "Music",
                 b: ru
-                  ? "Низкий гул, ветер и треск огня синтезируются в браузере (Web Audio). Записей из игр нет. Звук выключен по умолчанию."
-                  : "A low drone, wind and fire crackle are synthesised in the browser (Web Audio). There are no recordings from the games. Sound is off by default.",
+                  ? "Bear McCreary — God of War Ragnarök (Original Soundtrack), © Sony Interactive Entertainment. Файл предоставлен владельцем сайта. Музыка включается только по нажатию."
+                  : "Bear McCreary, God of War Ragnarök (Original Soundtrack), © Sony Interactive Entertainment. The file was supplied by the site owner. Music plays only when you press play.",
               },
-            ].map((x) => (
+            ].map((x: { t: string; b: string; link?: { url: string; label: string } }) => (
               <div key={x.t} className="panel p-6">
                 <dt className="font-display text-xl text-gold-bright">{x.t}</dt>
-                <dd className="mt-2 text-[0.95rem] leading-relaxed text-marble-dim">{x.b}</dd>
+                <dd className="mt-2 text-[0.95rem] leading-relaxed text-marble-dim">
+                  {x.b}
+                  {x.link && (
+                    <>
+                      {" "}
+                      <a href={x.link.url} target="_blank" rel="noopener noreferrer" className="text-gold underline decoration-gold/40 underline-offset-2 hover:text-gold-bright">
+                        {x.link.label}
+                      </a>
+                    </>
+                  )}
+                </dd>
               </div>
             ))}
           </dl>

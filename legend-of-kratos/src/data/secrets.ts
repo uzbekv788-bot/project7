@@ -230,27 +230,6 @@ export const secrets: Secret[] = [
     characters: ["freyr", "atreus"],
   },
   {
-    id: "colossus-real",
-    label: "myth",
-    title: { ru: "Настоящий Колосс", en: "The real Colossus" },
-    body: {
-      ru: "Колосс Родосский существовал на самом деле: бронзовая статуя Гелиоса, около 33 метров, работа Хареса Линдского (около 280 г. до н. э.). Землетрясение обрушило её примерно через 50 лет. Ожил он только в God of War II.",
-      en: "The Colossus of Rhodes really existed: a bronze statue of Helios about 33 metres tall, by Chares of Lindos (around 280 BC). An earthquake toppled it some 50 years later. It only came to life in God of War II.",
-    },
-    games: ["gow2"],
-    characters: ["colossus", "helios"],
-  },
-  {
-    id: "olympia-merge",
-    label: "myth",
-    title: { ru: "Олимп и Олимпия", en: "Olympus and Olympia" },
-    body: {
-      ru: "В God of War III город Олимпия стоит на склонах Олимпа. В реальности это разные места: гора Олимп — на севере Греции, а святилище Олимпия, родина Олимпийских игр, — на Пелопоннесе.",
-      en: "In God of War III the city of Olympia sits on the slopes of Olympus. In reality they are different places: Mount Olympus is in northern Greece, while the sanctuary of Olympia, birthplace of the Olympic Games, is in the Peloponnese.",
-    },
-    games: ["gow3"],
-  },
-  {
     id: "freya-frigg",
     label: "myth",
     title: { ru: "Фрейя или Фригг?", en: "Freyja or Frigg?" },

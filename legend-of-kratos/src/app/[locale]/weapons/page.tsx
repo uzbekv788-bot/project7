@@ -2,6 +2,7 @@ import { PageHero, SectionTitle } from "@/components/ui";
 import { WeaponMuseum, type WeaponView } from "@/components/weapons/WeaponMuseum";
 import { characterById } from "@/data/characters";
 import { gameById } from "@/data/games";
+import { mediaFor } from "@/data/media";
 import { relics, weapons } from "@/data/weapons";
 import { getDictionary } from "@/lib/dictionary";
 import { href, tr } from "@/lib/i18n";
@@ -9,8 +10,8 @@ import { pageMeta, resolveLocale } from "@/lib/meta";
 
 const title = { ru: "Оружие", en: "Weapons" };
 const lede = {
-  ru: "Клинки, топор, копьё, меч, щит и ярость — история, происхождение, владельцы и роль каждого оружия в жизни Кратоса. Вращайте стилизованные 3D-модели.",
-  en: "Blades, axe, spear, sword, shield and rage: the history, origin, owners and role of each weapon in Kratos's life. Rotate the stylised 3D models.",
+  ru: "Клинки, топор, копьё, меч, щит и ярость — история, происхождение, владельцы и роль каждого оружия в жизни Кратоса. Клинки Хаоса можно осмотреть в 3D.",
+  en: "Blades, axe, spear, sword, shield and rage: the history, origin, owners and role of each weapon in Kratos's life. The Blades of Chaos can be inspected in 3D.",
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
@@ -29,8 +30,7 @@ export default async function WeaponsPage({ params }: { params: Promise<{ locale
     official: w.official,
     era: w.era,
     eraLabel: eraLabel(w.era),
-    model: w.model,
-    palette: w.palette,
+    images: mediaFor({ weapon: w.id }),
     tagline: tr(w.tagline, locale),
     history: tr(w.history, locale),
     origin: tr(w.origin, locale),
@@ -51,6 +51,7 @@ export default async function WeaponsPage({ params }: { params: Promise<{ locale
           weapons={data}
           profileBase={href(locale, "/characters/")}
           timelineBase={href(locale, "/timeline")}
+          locale={locale}
           labels={{
             history: d.ui.history,
             origin: d.ui.origin,
@@ -67,6 +68,10 @@ export default async function WeaponsPage({ params }: { params: Promise<{ locale
               ? "Ваш браузер не поддерживает WebGL, поэтому 3D-модель не показана. Описание оружия доступно полностью."
               : "Your browser does not support WebGL, so the 3D model is not shown. The full description is still available.",
             select: ru ? "Выбор оружия" : "Choose a weapon",
+            loading: ru ? "Загрузка 3D-модели" : "Loading the 3D model",
+            modelFailed: ru ? "3D-модель не удалось загрузить. Обновите страницу." : "The 3D model could not be loaded. Please reload the page.",
+            modelCredit: ru ? "3D-модель:" : "3D model:",
+            images: ru ? "Кадры из игр" : "From the games",
           }}
         />
 

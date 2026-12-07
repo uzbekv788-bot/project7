@@ -97,7 +97,6 @@ export interface Character {
   events?: L[];
   facts?: L[];
   encounter?: Encounter;
-  artwork?: string; // id in media manifest (public-domain art for the myth section)
 }
 
 export type SigilKey =
@@ -175,22 +174,31 @@ export interface HistoryChapter {
   events: string[]; // event ids
 }
 
-export type MediaKind = "artwork" | "photo" | "official";
+/** screenshot: in-game capture; art: official key art or wallpaper; render: official character/model render; concept: labelled concept art. */
+export type MediaKind = "screenshot" | "art" | "render" | "concept";
 
 export interface MediaItem {
   id: string;
   kind: MediaKind;
   title: L;
   caption: L;
-  /** Local path under /public when bundled. */
-  src?: string;
-  width?: number;
-  height?: number;
-  credit?: string;
-  license?: string;
+  /** Local path under /public. */
+  src: string;
+  width: number;
+  height: number;
+  credit: string;
+  /** Where the image was published (store page, fan kit, blog post). */
+  sourceName?: string;
   sourceUrl?: string;
+  /** Supplied by the site owner (no public source page). */
+  supplied?: boolean;
   characters?: string[];
   games?: GameId[];
   era?: "greek" | "norse";
   locations?: string[];
+  weapons?: string[];
+  /** CSS object-position for cropped displays. */
+  focus?: string;
+  /** Set on the portrait crop of a character. */
+  portrait?: string;
 }

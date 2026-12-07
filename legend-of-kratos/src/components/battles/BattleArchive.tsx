@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Medallion } from "@/components/Sigil";
+import { ImageUnavailable } from "@/components/MediaFigure";
 import type { BattleGroup, Outcome, SigilKey } from "@/data/types";
+import type { Locale } from "@/lib/i18n";
 
 export type BattleCard = {
   id: string;
@@ -11,6 +12,7 @@ export type BattleCard = {
   name: string;
   title: string;
   sigil: SigilKey;
+  image?: { src: string; focus?: string };
   era: "greek" | "norse";
   outcome: Outcome;
   outcomeLabel: string;
@@ -34,7 +36,9 @@ export function BattleArchive({
   items,
   groups,
   labels,
+  locale,
 }: {
+  locale: Locale;
   items: BattleCard[];
   groups: { id: BattleGroup; name: string; blurb: string }[];
   labels: {
@@ -103,7 +107,14 @@ export function BattleArchive({
                   <li key={b.id}>
                     <article className={`h-full p-6 ${b.era === "norse" ? "panel-frost" : "panel"}`} aria-labelledby={`b-${b.id}`}>
                       <div className="flex items-start gap-5">
-                        <Medallion name={b.sigil} size={68} tone={b.outcome === "killed" ? "ember" : b.era === "norse" ? "frost" : "gold"} />
+                        <div className={`relative h-28 w-24 shrink-0 overflow-hidden border bg-obsidian/60 ${b.era === "norse" ? "border-frost/25" : "border-gold/25"}`}>
+                          {b.image ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={b.image.src} alt={b.name} loading="lazy" decoding="async" className="h-full w-full object-cover" style={{ objectPosition: b.image.focus }} />
+                          ) : (
+                            <ImageUnavailable locale={locale} compact className="!p-1 [&_p]:!text-[0.5rem]" />
+                          )}
+                        </div>
                         <div className="min-w-0 flex-1">
                           <p className="label text-[0.62rem] text-ash">{labels.opponent}</p>
                           <h3 id={`b-${b.id}`} className="font-display text-2xl leading-tight text-marble">

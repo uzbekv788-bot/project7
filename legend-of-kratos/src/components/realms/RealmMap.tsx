@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { setSearchParams, useSearchParam } from "@/lib/client-hooks";
-import { MediaFigure, OfficialImageFallback } from "@/components/MediaFigure";
+import { ImageUnavailable, MediaFigure } from "@/components/MediaFigure";
 import type { MediaItem } from "@/data/types";
 import type { Locale } from "@/lib/i18n";
 
@@ -28,6 +28,7 @@ export type MapLoc = {
   connections: string[];
   counts: Partial<Record<MapGame, Counts>>;
   valkyrie?: { game: MapGame; name: string };
+  images: MediaItem[];
 };
 
 export type RealmInfo = {
@@ -42,7 +43,7 @@ export type RealmInfo = {
   tone: { base: string; accent: string; glow: string };
   realmCounts: Partial<Record<MapGame, Counts>>;
   events: { id: string; title: string }[];
-  artwork: MediaItem[];
+  images: MediaItem[];
 };
 
 export type CollectibleInfo = {
@@ -120,7 +121,6 @@ export function RealmMap({
   collectibles,
   labels,
   locale,
-  officialUrl,
   basePath,
 }: {
   realm: RealmInfo;
@@ -128,7 +128,6 @@ export function RealmMap({
   collectibles: CollectibleInfo[];
   labels: MapLabels;
   locale: Locale;
-  officialUrl: Record<MapGame, string>;
   basePath: { history: string; characters: string };
 }) {
   const defaultGame: MapGame = realm.access.gow2018 === "unreachable" ? "ragnarok" : "gow2018";
@@ -265,11 +264,10 @@ export function RealmMap({
   };
 
   /* ---------- background terrain (deterministic per realm) ---------- */
-  const terrain = useMemo(() => {
-    const rnd = hash(realm.id);
-    const rings = Array.from({ length: 7 }, () => ({ cx: rnd() * W, cy: rnd() * H, r: 120 + rnd() * 260 }));
-    return rings;
-  }, [realm.id]);
+  // Land masses follow the verified layout of the places themselves: each place and each route between
+  // two places is drawn as land, then merged and roughened into coastlines.
+  const seed = useMemo(() => Math.floor(hash(realm.id)() * 1000), [realm.id]);
+  const land = useMemo(() => shown.map((l) => ({ id: l.id, x: l.x, y: l.y, r: l.kind === "hub" ? 92 : l.kind === "region" ? 72 : 46 })), [shown]);
 
   const edges = useMemo(() => {
     const out: [MapLoc, MapLoc][] = [];
@@ -328,7 +326,7 @@ export function RealmMap({
         {/* MAP */}
         <div className="min-w-0">
           <div className="relative overflow-hidden border border-frost/20" style={{ background: tone.base }}>
-            <p className="pointer-events-none absolute bottom-3 left-3 z-10 border border-ember/40 bg-obsidian/80 px-2 py-1 font-sans text-[0.66rem] font-bold uppercase tracking-[0.14em] text-ember">
+            <p className="pointer-events-none absolute bottom-3 left-4 z-10 font-display text-[0.7rem] uppercase tracking-[0.22em] text-parchment/70">
               {labels.schematic}
             </p>
             <div className="absolute right-3 top-3 z-10 flex flex-col gap-1">
@@ -378,17 +376,42 @@ export function RealmMap({
                     <stop offset="0" stopColor={tone.glow} stopOpacity=".22" />
                     <stop offset="1" stopColor={tone.glow} stopOpacity="0" />
                   </radialGradient>
-                  <pattern id="rm-grid" width="40" height="40" patternUnits="userSpaceOnUse">
-                    <path d="M40 0H0V40" fill="none" stroke={tone.accent} strokeOpacity=".06" />
+                  <pattern id="rm-waves" width="46" height="18" patternUnits="userSpaceOnUse">
+                    <path d="M2 12q9-7 18 0t18 0" fill="none" stroke={tone.accent} strokeOpacity=".07" strokeWidth="1.1" />
                   </pattern>
+                  <filter id="rm-land" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur in="SourceGraphic" stdDeviation="20" result="soft" />
+                    <feColorMatrix in="soft" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -12" result="solid" />
+                    <feTurbulence type="fractalNoise" baseFrequency="0.016" numOctaves="3" seed={seed} result="noise" />
+                    <feDisplacementMap in="solid" in2="noise" scale="34" xChannelSelector="R" yChannelSelector="G" />
+                  </filter>
+                  <filter id="rm-coast" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur in="SourceGraphic" stdDeviation="20" result="soft" />
+                    <feColorMatrix in="soft" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 30 -12" result="solid" />
+                    <feTurbulence type="fractalNoise" baseFrequency="0.016" numOctaves="3" seed={seed} result="noise" />
+                    <feDisplacementMap in="solid" in2="noise" scale="34" xChannelSelector="R" yChannelSelector="G" result="shape" />
+                    <feMorphology in="shape" operator="erode" radius="1.6" result="inner" />
+                    <feComposite in="shape" in2="inner" operator="out" />
+                  </filter>
+                  <filter id="rm-paper">
+                    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed={seed} />
+                    <feColorMatrix type="matrix" values="0 0 0 0 0.93  0 0 0 0 0.88  0 0 0 0 0.78  0 0 0 0.09 0" />
+                  </filter>
+                  <radialGradient id="rm-vignette" cx="50%" cy="50%" r="70%">
+                    <stop offset=".55" stopColor="#000" stopOpacity="0" />
+                    <stop offset="1" stopColor="#000" stopOpacity=".55" />
+                  </radialGradient>
                 </defs>
                 <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
                   <rect width={W} height={H} fill={tone.base} />
-                  <rect width={W} height={H} fill="url(#rm-grid)" />
-                  {terrain.map((t, i) => (
-                    <g key={i} fill="none" stroke={tone.accent} strokeOpacity=".08">
-                      {[1, 0.78, 0.56, 0.34].map((f) => (
-                        <ellipse key={f} cx={t.cx} cy={t.cy} rx={t.r * f} ry={t.r * f * 0.72} />
+                  <rect width={W} height={H} fill="url(#rm-waves)" />
+                  {[0, 1].map((layer) => (
+                    <g key={layer} filter={layer ? "url(#rm-coast)" : "url(#rm-land)"} opacity={layer ? 0.55 : 0.2}>
+                      {edges.map(([a, b]) => (
+                        <line key={`${a.id}-${b.id}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={layer ? tone.glow : "#d9c9a3"} strokeWidth="54" strokeLinecap="round" />
+                      ))}
+                      {land.map((c) => (
+                        <circle key={c.id} cx={c.x} cy={c.y} r={c.r} fill={layer ? tone.glow : "#d9c9a3"} />
                       ))}
                     </g>
                   ))}
@@ -454,9 +477,9 @@ export function RealmMap({
                           <text
                             y={-r - 10}
                             textAnchor="middle"
-                            className="font-sans"
-                            fontSize={l.kind === "hub" ? 15 : 13}
-                            fontWeight={l.kind === "hub" ? 700 : 600}
+                            className="font-display"
+                            fontSize={l.kind === "hub" ? 17 : l.kind === "region" ? 14.5 : 13}
+                            letterSpacing={l.kind === "landmark" ? 0.3 : 1.2}
                             fill={on ? "#fff" : "#ede6d8"}
                             stroke="#0a0908"
                             strokeWidth="4"
@@ -480,6 +503,21 @@ export function RealmMap({
                       </g>
                     );
                   })}
+                </g>
+                <rect width={W} height={H} filter="url(#rm-paper)" pointerEvents="none" />
+                <rect width={W} height={H} fill="url(#rm-vignette)" pointerEvents="none" />
+                <g pointerEvents="none" fill="none" stroke={tone.accent}>
+                  <rect x="10" y="10" width={W - 20} height={H - 20} strokeOpacity=".35" />
+                  <rect x="16" y="16" width={W - 32} height={H - 32} strokeOpacity=".14" />
+                </g>
+                <g pointerEvents="none" transform={`translate(${W - 64} ${H - 70})`} stroke={tone.glow} fill="none" opacity=".6">
+                  <circle r="26" strokeOpacity=".5" />
+                  <path d="M0-34 5-5 0 0-5-5Z" fill={tone.glow} />
+                  <path d="M0 34 5 5 0 0-5 5Z" />
+                  <path d="M-34 0-5-5 0 0-5 5ZM34 0 5-5 0 0 5 5Z" strokeOpacity=".7" />
+                  <text y="-40" textAnchor="middle" fontSize="12" fill={tone.glow} stroke="none" className="font-display">
+                    {locale === "ru" ? "С" : "N"}
+                  </text>
                 </g>
               </svg>
             )}
@@ -650,13 +688,17 @@ export function RealmMap({
               )}
               <div className="mt-6">
                 <p className="label mb-2 text-[0.64rem] text-gold">{labels.images}</p>
-                <OfficialImageFallback
-                  title={labels.imageUnavailable}
-                  body={labels.imageUnavailableBody}
-                  link={officialUrl[game]}
-                  linkLabel={labels.official}
-                  className="aspect-[16/10]"
-                />
+                {selected.images.length > 0 ? (
+                  <div className="space-y-5">
+                    {selected.images.slice(0, 3).map((m) => (
+                      <MediaFigure key={m.id} item={m} locale={locale} small aspect="aspect-[16/10]" />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="aspect-[16/10] border border-gold/15 bg-basalt">
+                    <ImageUnavailable locale={locale} />
+                  </div>
+                )}
               </div>
             </article>
           ) : (
@@ -703,13 +745,20 @@ export function RealmMap({
                   </ul>
                 </div>
               )}
-              {realm.artwork.length > 0 && (
-                <div className="mt-8 space-y-6">
-                  {realm.artwork.map((m) => (
-                    <MediaFigure key={m.id} item={m} locale={locale} small aspect="aspect-[4/3]" />
-                  ))}
-                </div>
-              )}
+              <div className="mt-8">
+                <p className="label mb-2 text-[0.64rem] text-gold">{labels.images}</p>
+                {realm.images.length > 0 ? (
+                  <div className="space-y-6">
+                    {realm.images.slice(0, 3).map((m) => (
+                      <MediaFigure key={m.id} item={m} locale={locale} small aspect="aspect-[16/10]" />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="aspect-[16/10] border border-gold/15 bg-basalt">
+                    <ImageUnavailable locale={locale} />
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

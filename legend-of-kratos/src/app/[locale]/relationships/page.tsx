@@ -38,8 +38,8 @@ export default async function RelationshipsPage({ params }: { params: Promise<{ 
       <PageHero eyebrow={d.navGroups.archive} title={tr(title, locale)} lede={tr(lede, locale)} sigil="thread" tone="both">
         <Note>
           {ru
-            ? "Связи показаны по играм. Где игра расходится с мифом (например, Кратос — сын Зевса), схема следует игре; мифологические версии — в профилях персонажей."
-            : "Relationships follow the games. Where a game departs from myth (Kratos as a son of Zeus, for example), the map follows the game; the myth versions are in the character profiles."}
+            ? "Связи показаны так, как они представлены в играх серии God of War."
+            : "Relationships are shown as the God of War games present them."}
         </Note>
       </PageHero>
       <div className="container-wide py-12">

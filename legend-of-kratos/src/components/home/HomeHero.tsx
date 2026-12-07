@@ -1,18 +1,11 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Sigil } from "@/components/Sigil";
-import { HeroFallback } from "@/components/three/HeroFallback";
-import { useMediaQuery, useStoredFlag, useWebGL } from "@/lib/client-hooks";
 
-const HeroScene = dynamic(() => import("@/components/three/HeroScene"), {
-  ssr: false,
-  loading: () => <HeroFallback embersOn={false} />,
-});
-
+export type HeroSlide = { src: string; focus?: string; alt: string };
+export type HeroMontage = { src: string; focus?: string; label: string };
 
 type Copy = {
   eyebrow: string;
@@ -22,124 +15,180 @@ type Copy = {
   enter: string;
   secondary: string;
   secondaryHref: string;
-  loading: string;
-  loaded: string;
-  skip: string;
   scroll: string;
   enterHref: string;
 };
 
-const INTRO_KEY = "lok-intro-seen";
+const SLIDE_MS = 9000;
+const MONTAGE_STEP = 0.62;
+
+const embers = Array.from({ length: 26 }, (_, i) => ({
+  left: (i * 37 + 11) % 100,
+  delay: (i * 0.73) % 9,
+  dur: 9 + ((i * 1.3) % 7),
+  drift: ((i % 5) - 2) * 18,
+  size: 2 + (i % 3),
+}));
 
 /**
- * Cinematic home hero: loader → animated title → intro lines → "Enter the world"
- * with an entrance transition into the Saga. All motion respects reduced-motion.
+ * Home hero: official game environments crossfade behind the title with a slow
+ * camera drift and pointer parallax. "Enter the world" plays a short flight
+ * through the saga's lands before opening the Saga. Reduced motion: no drift,
+ * no parallax, no montage.
  */
-export function HomeHero({ copy }: { copy: Copy }) {
+export function HomeHero({ copy, slides, montage }: { copy: Copy; slides: HeroSlide[]; montage: HeroMontage[] }) {
   const router = useRouter();
   const reduce = useReducedMotion();
-  const webgl = useWebGL();
-  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const seen = useStoredFlag(INTRO_KEY, "session");
-  const mode: "pending" | "3d" | "static" = webgl === null ? "pending" : reducedMotion || !webgl ? "static" : "3d";
-  const [sceneReady, setSceneReady] = useState(false);
-  // Static mode has nothing to wait for.
-  const ready = mode === "static" || sceneReady;
-  const [loaderDone, setLoaderDone] = useState(false);
-  const loader = !loaderDone && !seen && !reducedMotion;
-  const [entering, setEntering] = useState<{ x: number; y: number } | null>(null);
-  const started = useRef(0);
+  const [index, setIndex] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const [entering, setEntering] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    started.current = Date.now();
     router.prefetch(copy.enterHref);
   }, [router, copy.enterHref]);
 
-  // Dismiss the loader when the scene is ready (min 1.4s so it reads), or after 5s regardless.
+  // Cycle the backgrounds; the first one fades in when it has loaded (or after 2.5 s regardless).
   useEffect(() => {
-    if (!loader) return;
-    const finish = () => {
-      setLoaderDone(true);
-      window.setTimeout(() => (document.documentElement.dataset.introSeen = "1"), 1000);
-      try {
-        sessionStorage.setItem(INTRO_KEY, "1");
-      } catch {}
-    };
-    if (ready) {
-      const wait = Math.max(0, 1400 - (Date.now() - started.current));
-      const t = window.setTimeout(finish, wait);
-      return () => window.clearTimeout(t);
-    }
-    const t = window.setTimeout(finish, 5000);
+    const t = window.setTimeout(() => setLoaded(true), 2500);
     return () => window.clearTimeout(t);
-  }, [ready, loader]);
+  }, []);
+  useEffect(() => {
+    if (reduce || entering || slides.length < 2) return;
+    const t = window.setInterval(() => setIndex((i) => (i + 1) % slides.length), SLIDE_MS);
+    return () => window.clearInterval(t);
+  }, [reduce, entering, slides.length]);
 
-  const enter = useCallback(
-    (e: React.MouseEvent<HTMLButtonElement>) => {
-      if (reduce) {
-        router.push(copy.enterHref);
-        return;
-      }
-      const r = e.currentTarget.getBoundingClientRect();
-      setEntering({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-      window.setTimeout(() => router.push(copy.enterHref), 1100);
-    },
-    [reduce, router, copy.enterHref],
-  );
+  // Warm the cache for the next slide and the montage once the first image is in.
+  useEffect(() => {
+    if (!loaded) return;
+    for (const s of [...slides.slice(1), ...montage]) {
+      const img = new Image();
+      img.decoding = "async";
+      img.src = s.src;
+    }
+  }, [loaded, slides, montage]);
 
-  const words = copy.title.split(" ");
-  const offsets = words.map((_, i) => words.slice(0, i).join("").length + i);
-  const showContent = !loader;
+  // Pointer parallax through CSS variables (no re-render per frame).
+  useEffect(() => {
+    if (reduce) return;
+    const el = stage.current;
+    if (!el || !window.matchMedia("(pointer: fine)").matches) return;
+    let raf = 0;
+    const onMove = (e: PointerEvent) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const x = e.clientX / window.innerWidth - 0.5;
+        const y = e.clientY / window.innerHeight - 0.5;
+        el.style.setProperty("--px", x.toFixed(4));
+        el.style.setProperty("--py", y.toFixed(4));
+      });
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", onMove);
+    };
+  }, [reduce]);
+
+  const enter = useCallback(() => {
+    if (reduce || montage.length === 0) {
+      router.push(copy.enterHref);
+      return;
+    }
+    setEntering(true);
+    window.setTimeout(() => router.push(copy.enterHref), (montage.length * MONTAGE_STEP + 0.9) * 1000);
+  }, [reduce, router, copy.enterHref, montage.length]);
+
+  // Short words ("О", "OF") stay on the line of the word that follows them.
+  const groups: string[][] = [];
+  for (const w of copy.title.split(" ")) {
+    const last = groups[groups.length - 1];
+    if (last && last[last.length - 1].length <= 2) last.push(w);
+    else groups.push([w]);
+  }
+  let letter = 0;
 
   return (
-    <section className="lok-hero vignette grain relative h-[100svh] min-h-[640px] overflow-hidden" aria-labelledby="hero-title">
-      <script
-        // Hide the loader before first paint for visitors who already saw it this session.
-        dangerouslySetInnerHTML={{
-          __html: `try{if(sessionStorage.getItem("${INTRO_KEY}")==="1")document.documentElement.dataset.introSeen="1"}catch(e){}`,
-        }}
-      />
-      <noscript>
-        <style>{`.lok-loader{display:none!important}.lok-hero [style*="opacity"]{opacity:1!important;transform:none!important;filter:none!important}`}</style>
-      </noscript>
-      {mode === "3d" ? <HeroScene onReady={() => setSceneReady(true)} paused={!!entering} /> : <HeroFallback />}
+    <section ref={stage} className="lok-hero vignette grain relative h-[100svh] min-h-[640px] overflow-hidden bg-obsidian" aria-labelledby="hero-title">
+      {/* Backgrounds */}
+      <div aria-hidden className="lok-parallax-bg absolute inset-[-3%]">
+        {slides.map((s, i) => (
+          <div
+            key={s.src}
+            className="absolute inset-0 transition-opacity duration-[2400ms] ease-in-out"
+            style={{ opacity: loaded && i === index ? 1 : 0 }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={s.src}
+              alt=""
+              loading={i === 0 ? "eager" : "lazy"}
+              fetchPriority={i === 0 ? "high" : "auto"}
+              decoding="async"
+              onLoad={i === 0 ? () => setLoaded(true) : undefined}
+              className={`h-full w-full object-cover ${reduce ? "" : "kenburns"}`}
+              style={{ objectPosition: s.focus ?? "50% 50%", animationDelay: `${-i * 7}s` }}
+            />
+          </div>
+        ))}
+      </div>
 
-      {/* Readability gradient */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 z-[2] bg-[linear-gradient(180deg,rgba(10,9,8,.55)_0%,transparent_30%,transparent_55%,rgba(10,9,8,.92)_100%)]" />
+      {/* Light, embers and readability */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(60%_55%_at_50%_45%,rgba(10,9,8,.15),rgba(10,9,8,.55)_70%,rgba(10,9,8,.85))]" />
+      <div aria-hidden className="pointer-events-none absolute inset-0 z-[1] bg-[linear-gradient(180deg,rgba(10,9,8,.7)_0%,rgba(10,9,8,.1)_28%,rgba(10,9,8,.15)_60%,rgba(10,9,8,.95)_100%)]" />
+      <div aria-hidden className="pointer-events-none absolute inset-0 z-[1] mix-blend-screen bg-[radial-gradient(40%_30%_at_50%_100%,rgba(224,112,42,.22),transparent_70%)]" />
+      {!reduce && (
+        <div aria-hidden className="pointer-events-none absolute inset-0 z-[1] overflow-hidden">
+          {embers.map((e, i) => (
+            <span
+              key={i}
+              className="ember"
+              style={
+                {
+                  left: `${e.left}%`,
+                  width: e.size,
+                  height: e.size,
+                  animationDelay: `${e.delay}s`,
+                  animationDuration: `${e.dur}s`,
+                  "--drift": `${e.drift}px`,
+                } as React.CSSProperties
+              }
+            />
+          ))}
+        </div>
+      )}
 
-      <div className="container-wide relative z-[3] flex h-full flex-col items-center justify-center pt-[var(--header-h)] text-center">
-        <motion.p
-          className="eyebrow"
-          initial={{ opacity: 0, y: 10 }}
-          animate={showContent ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 1, delay: 0.1 }}
-        >
+      <div className="lok-parallax-fg container-wide relative z-[3] flex h-full flex-col items-center justify-center pt-[var(--header-h)] text-center">
+        <motion.p className="eyebrow" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, delay: 0.2 }}>
           {copy.eyebrow}
         </motion.p>
 
         <h1
           id="hero-title"
           aria-label={copy.title}
-          className="mt-6 font-display text-[clamp(2.6rem,8vw,7.5rem)] leading-[0.95] tracking-[0.05em] text-marble [text-shadow:0_4px_60px_rgba(224,112,42,.35)]"
+          className="lok-title mt-6 flex max-w-[16ch] flex-wrap justify-center gap-x-[0.3em] gap-y-[0.05em] font-display text-[clamp(2.7rem,8.4vw,8rem)] leading-[0.98] text-marble sm:max-w-none"
         >
-          {words.map((word, wi) => (
-            <span key={wi} className="inline-block whitespace-nowrap">
-              {Array.from(word).map((ch, ci) => {
-                const i = offsets[wi] + ci;
-                return (
-                  <motion.span
-                    key={ci}
-                    aria-hidden
-                    className="inline-block"
-                    initial={{ opacity: 0, y: 30, filter: "blur(8px)" }}
-                    animate={showContent ? { opacity: 1, y: 0, filter: "blur(0px)" } : {}}
-                    transition={{ duration: 1.1, delay: 0.25 + i * 0.045, ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    {ch}
-                  </motion.span>
-                );
-              })}
-              {wi < words.length - 1 && " "}
+          {groups.map((group, gi) => (
+            <span key={gi} aria-hidden className="inline-flex gap-x-[0.3em] whitespace-nowrap">
+              {group.map((word, wi) => (
+                <span key={wi} className="inline-flex">
+                  {Array.from(word).map((ch, ci) => {
+                    const i = letter++;
+                    return (
+                      <motion.span
+                        key={ci}
+                        className="inline-block"
+                        initial={{ opacity: 0, y: 28, filter: "blur(10px)" }}
+                        animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                        transition={{ duration: 1.1, delay: 0.35 + i * 0.045, ease: [0.22, 1, 0.36, 1] }}
+                      >
+                        {ch}
+                      </motion.span>
+                    );
+                  })}
+                </span>
+              ))}
             </span>
           ))}
         </h1>
@@ -148,27 +197,22 @@ export function HomeHero({ copy }: { copy: Copy }) {
           aria-hidden
           className="gold-rule mt-8 w-[min(28rem,70vw)]"
           initial={{ scaleX: 0 }}
-          animate={showContent ? { scaleX: 1 } : {}}
+          animate={{ scaleX: 1 }}
           transition={{ duration: 1.4, delay: 1.1, ease: [0.22, 1, 0.36, 1] }}
         />
 
         <motion.p
-          className="mt-6 font-italic text-[clamp(1.25rem,2.4vw,1.75rem)] italic text-parchment"
+          className="mt-6 font-italic text-[clamp(1.25rem,2.4vw,1.8rem)] italic text-parchment [text-shadow:0_2px_20px_rgba(0,0,0,.8)]"
           initial={{ opacity: 0 }}
-          animate={showContent ? { opacity: 1 } : {}}
+          animate={{ opacity: 1 }}
           transition={{ duration: 1.2, delay: 1.3 }}
         >
           {copy.tagline}
         </motion.p>
 
-        <ul className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-1 font-sans text-[0.72rem] font-semibold uppercase tracking-[0.3em] text-marble-dim">
+        <ul className="mt-6 flex flex-wrap justify-center gap-x-7 gap-y-1 font-sans text-[0.72rem] font-semibold uppercase tracking-[0.3em] text-marble/80">
           {copy.intro.map((line, i) => (
-            <motion.li
-              key={line}
-              initial={{ opacity: 0, y: 8 }}
-              animate={showContent ? { opacity: 1, y: 0 } : {}}
-              transition={{ duration: 0.9, delay: 1.6 + i * 0.25 }}
-            >
+            <motion.li key={line} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, delay: 1.6 + i * 0.25 }}>
               {line}
             </motion.li>
           ))}
@@ -177,22 +221,22 @@ export function HomeHero({ copy }: { copy: Copy }) {
         <motion.div
           className="mt-10 flex flex-col items-center gap-4 sm:flex-row"
           initial={{ opacity: 0, y: 12 }}
-          animate={showContent ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 1, delay: 2.3 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 1, delay: 2.2 }}
         >
           <button type="button" onClick={enter} className="btn btn-primary min-w-[16rem] px-8 py-4 text-[0.82rem]">
             {copy.enter}
           </button>
-          <a href={copy.secondaryHref} className="btn btn-ghost">
+          <a href={copy.secondaryHref} className="btn btn-ghost bg-obsidian/40 backdrop-blur-sm">
             {copy.secondary}
           </a>
         </motion.div>
 
         <motion.a
           href="#home-intro"
-          className="absolute bottom-8 left-1/2 flex -translate-x-1/2 flex-col items-center gap-3 font-sans text-[0.65rem] font-semibold uppercase tracking-[0.35em] text-marble-dim hover:text-gold-bright"
+          className="absolute bottom-8 left-1/2 flex -translate-x-1/2 flex-col items-center gap-3 font-sans text-[0.65rem] font-semibold uppercase tracking-[0.35em] text-marble/70 hover:text-gold-bright"
           initial={{ opacity: 0 }}
-          animate={showContent ? { opacity: 1 } : {}}
+          animate={{ opacity: 1 }}
           transition={{ duration: 1, delay: 3 }}
         >
           {copy.scroll}
@@ -200,80 +244,50 @@ export function HomeHero({ copy }: { copy: Copy }) {
         </motion.a>
       </div>
 
-      {/* Loader */}
-      <AnimatePresence>
-        {loader && (
-          <motion.div
-            key="loader"
-            className="lok-loader fixed inset-0 z-[80] flex flex-col items-center justify-center bg-obsidian"
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0, transition: { duration: 0.9, ease: [0.7, 0, 0.2, 1] } }}
-            role="status"
-            aria-live="polite"
-          >
-            <svg viewBox="0 0 64 64" width="96" height="96" className="text-gold" aria-hidden>
-              <motion.g
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                initial={{ pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: 1.6, ease: "easeInOut" }}
-              >
-                <motion.path d="M14 50h12M38 50h12" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.8 }} />
-                <motion.path
-                  d="M24 50c-8-4-12-11-12-19 0-11 9-19 20-19s20 8 20 19c0 8-4 15-12 19"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 1.6, ease: "easeInOut" }}
-                />
-              </motion.g>
-            </svg>
-            <p className="mt-8 font-display text-2xl tracking-[0.2em] text-marble">{copy.title}</p>
-            <p className="mt-3 font-sans text-xs uppercase tracking-[0.3em] text-marble-dim">{ready ? copy.loaded : copy.loading}</p>
-            <div className="mt-6 h-px w-48 overflow-hidden bg-gold/15">
-              <motion.div
-                className="h-full bg-gradient-to-r from-crimson via-ember to-gold-bright"
-                initial={{ width: "0%" }}
-                animate={{ width: ready ? "100%" : "70%" }}
-                transition={{ duration: ready ? 0.5 : 3.5, ease: "easeOut" }}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setLoaderDone(true);
-                window.setTimeout(() => (document.documentElement.dataset.introSeen = "1"), 1000);
-              }}
-              className="label mt-10 min-h-11 px-4 text-ash hover:text-gold-bright">
-              {copy.skip}
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* Curtain: the page opens from black once the first image is ready. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 z-[4] bg-obsidian transition-opacity duration-[1600ms] ease-out"
+        style={{ opacity: loaded ? 0 : 1 }}
+      />
 
-      {/* Entrance transition */}
+      {/* "Enter the world": a short flight through the saga's lands. */}
       <AnimatePresence>
         {entering && (
-          <motion.div key="enter" className="pointer-events-none fixed inset-0 z-[85]" aria-hidden>
+          <motion.div key="enter" className="fixed inset-0 z-[85] overflow-hidden bg-obsidian" aria-hidden initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
+            {montage.map((m, i) => (
+              <motion.div
+                key={m.src}
+                className="absolute inset-0"
+                initial={{ opacity: 0, scale: 1.32 }}
+                animate={{ opacity: [0, 1, 1, 0], scale: [1.32, 1.12, 1.04, 0.98] }}
+                transition={{ duration: MONTAGE_STEP * 1.6, delay: 0.15 + i * MONTAGE_STEP, ease: "easeInOut", times: [0, 0.3, 0.7, 1] }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={m.src} alt="" className="h-full w-full object-cover" style={{ objectPosition: m.focus ?? "50% 50%" }} />
+                <div className="absolute inset-0 bg-[radial-gradient(70%_60%_at_50%_50%,transparent,rgba(10,9,8,.75))]" />
+                <motion.p
+                  className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center font-display text-[clamp(2rem,6vw,5rem)] tracking-[0.18em] text-marble [text-shadow:0_4px_40px_rgba(0,0,0,.9)]"
+                  initial={{ opacity: 0, letterSpacing: "0.4em" }}
+                  animate={{ opacity: [0, 1, 0], letterSpacing: ["0.4em", "0.18em", "0.12em"] }}
+                  transition={{ duration: MONTAGE_STEP * 1.6, delay: 0.15 + i * MONTAGE_STEP, ease: "easeOut" }}
+                >
+                  {m.label}
+                </motion.p>
+              </motion.div>
+            ))}
             <motion.div
-              className="absolute rounded-full"
-              style={{
-                left: entering.x,
-                top: entering.y,
-                width: 40,
-                height: 40,
-                marginLeft: -20,
-                marginTop: -20,
-                background: "radial-gradient(circle, #fff4dc 0%, #e6c67e 25%, #e0702a 50%, #0a0908 72%)",
-              }}
-              initial={{ scale: 0, opacity: 1 }}
-              animate={{ scale: 120 }}
-              transition={{ duration: 1.1, ease: [0.7, 0, 0.2, 1] }}
+              className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,#fff4dc,#e6c67e_18%,#e0702a_40%,#0a0908_75%)]"
+              initial={{ opacity: 0, scale: 0.2 }}
+              animate={{ opacity: [0, 0.9, 0], scale: [0.2, 1.6, 3] }}
+              transition={{ duration: 0.9, delay: montage.length * MONTAGE_STEP - 0.1, ease: "easeIn" }}
             />
-            <motion.div className="absolute inset-0 bg-obsidian" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.45, delay: 0.7 }} />
-            <Sigil name="omega" size={64} className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-gold opacity-80" />
+            <motion.div
+              className="absolute inset-0 bg-obsidian"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.35, delay: montage.length * MONTAGE_STEP + 0.45 }}
+            />
           </motion.div>
         )}
       </AnimatePresence>

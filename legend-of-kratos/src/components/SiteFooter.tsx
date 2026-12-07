@@ -19,8 +19,8 @@ export function SiteFooter({ locale }: { locale: Locale }) {
           <p className="mt-4 max-w-sm font-italic text-lg italic text-marble-dim">{d.tagline}</p>
           <p className="mt-6 max-w-md font-sans text-[0.82rem] leading-relaxed text-ash">
             {ru
-              ? "Неофициальный некоммерческий фан-проект. God of War и все связанные имена и знаки принадлежат Sony Interactive Entertainment. Сайт не связан с Sony или Santa Monica Studio. Тексты написаны для этого сайта; иллюстрации мифов — произведения в общественном достоянии или под свободными лицензиями (см. «Источники»)."
-              : "An unofficial, non-commercial fan project. God of War and all related names and marks belong to Sony Interactive Entertainment. This site is not affiliated with Sony or Santa Monica Studio. Texts are written for this site; mythological illustrations are public-domain or freely licensed works (see Sources)."}
+              ? "Неофициальный некоммерческий фан-проект. God of War и все связанные имена и знаки принадлежат Sony Interactive Entertainment. Сайт не связан с Sony или Santa Monica Studio. Тексты написаны для этого сайта; изображения — официальные материалы Sony Interactive Entertainment и Santa Monica Studio с указанием источников (см. «Источники»)."
+              : "An unofficial, non-commercial fan project. God of War and all related names and marks belong to Sony Interactive Entertainment. This site is not affiliated with Sony or Santa Monica Studio. Texts are written for this site; images are official Sony Interactive Entertainment and Santa Monica Studio material, credited to their sources (see Sources)."}
           </p>
         </div>
         <nav aria-label={ru ? "Карта сайта" : "Site map"} className="grid grid-cols-2 gap-8 sm:grid-cols-4">

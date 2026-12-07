@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ReadingProgress } from "@/components/client";
 import { SagaRail, SagaScene, type SagaSceneData } from "@/components/saga/SagaScene";
-import type { ArtId } from "@/components/saga/SagaArt";
+import { mediaById } from "@/data/media";
 import { getDictionary } from "@/lib/dictionary";
 import { href, type L, tr } from "@/lib/i18n";
 import { pageMeta, resolveLocale } from "@/lib/meta";
@@ -17,12 +17,13 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return pageMeta(l, "/saga", title, lede);
 }
 
-type Scene = { id: string; art: ArtId; eyebrow: L; title: L; body: L[]; games: string[]; link?: { path: string; label: L }; norse?: boolean };
+type Scene = { id: string; image: string; focus?: string; eyebrow: L; title: L; body: L[]; games: string[]; link?: { path: string; label: L }; norse?: boolean };
 
 const scenes: Scene[] = [
   {
     id: "olympus",
-    art: "olympus",
+    image: "gow3-poseidon",
+    focus: "60% 40%",
     eyebrow: { ru: "Восхождение", en: "The ascent" },
     title: { ru: "Вход на Олимп", en: "Entering Olympus" },
     body: [
@@ -40,7 +41,8 @@ const scenes: Scene[] = [
   },
   {
     id: "blades",
-    art: "blades",
+    image: "gr-kratos-blades",
+    focus: "70% 35%",
     eyebrow: { ru: "Сделка", en: "The bargain" },
     title: { ru: "Клинки Хаоса", en: "The Blades of Chaos" },
     body: [
@@ -58,7 +60,8 @@ const scenes: Scene[] = [
   },
   {
     id: "tragedy",
-    art: "tragedy",
+    image: "val-young-kratos",
+    focus: "65% 35%",
     eyebrow: { ru: "Пепел", en: "Ashes" },
     title: { ru: "Трагедия семьи", en: "The Family Tragedy" },
     body: [
@@ -76,7 +79,8 @@ const scenes: Scene[] = [
   },
   {
     id: "fall",
-    art: "fall",
+    image: "gow3-storm",
+    focus: "62% 45%",
     eyebrow: { ru: "Месть", en: "Revenge" },
     title: { ru: "Падение Олимпа", en: "The Fall of Olympus" },
     body: [
@@ -94,7 +98,8 @@ const scenes: Scene[] = [
   },
   {
     id: "voyage",
-    art: "voyage",
+    image: "gow18-climb",
+    focus: "60% 45%",
     eyebrow: { ru: "Молчание", en: "Silence" },
     title: { ru: "Путь на Север", en: "The Road North" },
     body: [
@@ -113,7 +118,8 @@ const scenes: Scene[] = [
   },
   {
     id: "father",
-    art: "father",
+    image: "gow18-home",
+    focus: "62% 40%",
     eyebrow: { ru: "Отец", en: "Father" },
     title: { ru: "Встреча с Атреем", en: "Meeting Atreus" },
     body: [
@@ -132,7 +138,8 @@ const scenes: Scene[] = [
   },
   {
     id: "realms",
-    art: "realms",
+    image: "r-sky",
+    focus: "62% 40%",
     eyebrow: { ru: "Иггдрасиль", en: "Yggdrasil" },
     title: { ru: "Девять миров", en: "The Nine Realms" },
     body: [
@@ -141,8 +148,8 @@ const scenes: Scene[] = [
         en: "The World Tree binds the nine realms, from Asgard to Helheim. Midgard lies at the centre, around the Lake of Nine.",
       },
       {
-        ru: "Некоторые миры открыты для странствий, другие доступны лишь по сюжету или закрыты. Наши схемы показывают, что где находится — и честно отмечают, чего мы не знаем.",
-        en: "Some realms are open to explore, others are reachable only through the story or are closed. Our schematics show what lies where, and say honestly what we do not know.",
+        ru: "Некоторые миры открыты для странствий, другие доступны лишь по сюжету или закрыты. Карты миров показывают, что где находится.",
+        en: "Some realms are open to explore, others are reachable only through the story or are closed. The realm maps show what lies where.",
       },
     ],
     games: ["God of War (2018)", "Ragnarök"],
@@ -151,7 +158,8 @@ const scenes: Scene[] = [
   },
   {
     id: "transformation",
-    art: "transformation",
+    image: "r-wall",
+    focus: "60% 40%",
     eyebrow: { ru: "Надежда", en: "Hope" },
     title: { ru: "Преображение", en: "Transformation" },
     body: [
@@ -176,7 +184,9 @@ export default async function SagaPage({ params }: { params: Promise<{ locale: s
   const ru = locale === "ru";
   const data: SagaSceneData[] = scenes.map((s, i) => ({
     id: s.id,
-    art: s.art,
+    image: mediaById[s.image]
+      ? { src: mediaById[s.image].src, focus: s.focus ?? mediaById[s.image].focus, title: tr(mediaById[s.image].title, locale), credit: mediaById[s.image].credit }
+      : undefined,
     index: i,
     eyebrow: tr(s.eyebrow, locale),
     title: tr(s.title, locale),
@@ -191,7 +201,11 @@ export default async function SagaPage({ params }: { params: Promise<{ locale: s
       <ReadingProgress label={d.ui.readingProgress} />
       <SagaRail items={data.map((s) => ({ id: s.id, title: s.title }))} label={d.ui.chapters} />
       <header className="grain vignette relative grid h-[100svh] min-h-[560px] place-items-center overflow-hidden text-center">
-        <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(40% 50% at 50% 50%, rgba(224,112,42,.18), transparent 70%), #0a0908" }} />
+        {mediaById["gow3-keyart"] && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img aria-hidden src={mediaById["gow3-keyart"].src} alt="" className="kenburns absolute inset-0 h-full w-full object-cover opacity-30" style={{ objectPosition: "50% 45%" }} />
+        )}
+        <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(45% 55% at 50% 50%, rgba(10,9,8,.35), rgba(10,9,8,.92) 75%), linear-gradient(180deg, transparent 60%, #0a0908)" }} />
         <div className="container-wide relative z-[2]">
           <p className="eyebrow">{d.navGroups.story}</p>
           <h1 className="mt-6 font-display text-[clamp(3.5rem,11vw,9rem)] leading-none text-marble">{tr(title, locale)}</h1>

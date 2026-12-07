@@ -1,192 +1,435 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { usePathname } from "next/navigation";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { asset } from "@/lib/asset";
+import type { Locale } from "@/lib/i18n";
 
 /**
- * Original procedural ambience generated in the browser with the Web Audio API
- * (no recorded or licensed audio files). Always starts OFF; it only plays after
- * the visitor presses the sound toggle, and fades in quietly.
- *
- * Greek pages: low drone + fire crackle. Norse pages: wind.
+ * The site's soundtrack: one audio element for the whole visit, kept outside
+ * React so page changes never restart it. It never starts on its own; after the
+ * visitor presses play, the position, volume and play state are remembered for
+ * the session, so a full page load (e.g. switching language) carries on from
+ * the same moment.
  */
-type Ctx = { enabled: boolean; toggle: () => void; supported: boolean };
-const SoundContext = createContext<Ctx>({ enabled: false, toggle: () => {}, supported: false });
-export const useSound = () => useContext(SoundContext);
 
-type Graph = {
-  ctx: AudioContext;
-  master: GainNode;
-  wind: GainNode;
-  fire: GainNode;
-  drone: GainNode;
-  crackleTimer: number;
+export const TRACK = {
+  src: "audio/soundtrack.mp3",
+  title: "God of War Ragnarök",
+  artist: "Bear McCreary ft. Eivør",
+  album: { ru: "Оригинальный саундтрек God of War Ragnarök", en: "God of War Ragnarök Original Soundtrack" },
 };
 
-const MASTER = 0.16;
+type State = {
+  playing: boolean;
+  volume: number;
+  muted: boolean;
+  time: number;
+  duration: number;
+  loading: boolean;
+  /** iOS ignores element volume; the slider is hidden there. */
+  volumeControl: boolean;
+  supported: boolean;
+};
 
-function noiseBuffer(ctx: AudioContext, brown: boolean) {
-  const len = ctx.sampleRate * 4;
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  let last = 0;
-  for (let i = 0; i < len; i++) {
-    const white = Math.random() * 2 - 1;
-    if (brown) {
-      last = (last + 0.02 * white) / 1.02;
-      data[i] = last * 3.5;
-    } else data[i] = white;
-  }
-  return buf;
+const SESSION_KEY = "lok-music";
+const VOLUME_KEY = "lok-music-volume";
+const DEFAULT_VOLUME = 0.55;
+
+let state: State = {
+  playing: false,
+  volume: DEFAULT_VOLUME,
+  muted: false,
+  time: 0,
+  duration: 0,
+  loading: false,
+  volumeControl: true,
+  supported: false,
+};
+const SERVER_STATE = state;
+const listeners = new Set<() => void>();
+let audio: HTMLAudioElement | null = null;
+let fade = 0;
+let restored = false;
+
+function set(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  for (const l of listeners) l();
 }
 
-function build(): Graph {
-  const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const ctx = new AC();
-  const master = ctx.createGain();
-  master.gain.value = 0;
-  master.connect(ctx.destination);
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
 
-  // Wind: brown noise through a slowly sweeping low-pass filter.
-  const windSrc = ctx.createBufferSource();
-  windSrc.buffer = noiseBuffer(ctx, true);
-  windSrc.loop = true;
-  const windFilter = ctx.createBiquadFilter();
-  windFilter.type = "lowpass";
-  windFilter.frequency.value = 420;
-  windFilter.Q.value = 0.8;
-  const lfo = ctx.createOscillator();
-  lfo.frequency.value = 0.07;
-  const lfoGain = ctx.createGain();
-  lfoGain.gain.value = 260;
-  lfo.connect(lfoGain).connect(windFilter.frequency);
-  const wind = ctx.createGain();
-  wind.gain.value = 0;
-  windSrc.connect(windFilter).connect(wind).connect(master);
+const getState = () => state;
+const getServerState = () => SERVER_STATE;
 
-  // Fire: band-passed white noise with random short "pops".
-  const fireSrc = ctx.createBufferSource();
-  fireSrc.buffer = noiseBuffer(ctx, false);
-  fireSrc.loop = true;
-  const fireFilter = ctx.createBiquadFilter();
-  fireFilter.type = "bandpass";
-  fireFilter.frequency.value = 900;
-  fireFilter.Q.value = 0.6;
-  const crackle = ctx.createGain();
-  crackle.gain.value = 0.15;
-  const fire = ctx.createGain();
-  fire.gain.value = 0;
-  fireSrc.connect(fireFilter).connect(crackle).connect(fire).connect(master);
+function save() {
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify({ playing: state.playing, t: audio?.currentTime ?? state.time }));
+  } catch {}
+}
 
-  // Drone: two low sine voices a fifth apart.
-  const drone = ctx.createGain();
-  drone.gain.value = 0;
-  [55, 82.4].forEach((f, i) => {
-    const o = ctx.createOscillator();
-    o.type = "sine";
-    o.frequency.value = f;
-    const g = ctx.createGain();
-    g.gain.value = i === 0 ? 0.5 : 0.25;
-    o.connect(g).connect(drone);
-    o.start();
+function target() {
+  return state.muted ? 0 : state.volume;
+}
+
+function rampTo(to: number, ms: number, done?: () => void) {
+  if (!audio) return;
+  cancelAnimationFrame(fade);
+  const a = audio;
+  const from = a.volume;
+  const start = performance.now();
+  const step = (now: number) => {
+    const k = Math.min(1, (now - start) / ms);
+    a.volume = Math.max(0, Math.min(1, from + (to - from) * k * (2 - k)));
+    if (k < 1) fade = requestAnimationFrame(step);
+    else done?.();
+  };
+  fade = requestAnimationFrame(step);
+}
+
+function element(): HTMLAudioElement {
+  if (audio) return audio;
+  const a = new Audio();
+  a.preload = "auto";
+  a.loop = true;
+  a.src = asset(TRACK.src);
+  a.volume = 0;
+  let lastSave = 0;
+  a.addEventListener("loadedmetadata", () => set({ duration: a.duration || 0 }));
+  a.addEventListener("waiting", () => set({ loading: true }));
+  a.addEventListener("playing", () => set({ loading: false }));
+  a.addEventListener("canplay", () => set({ loading: false }));
+  a.addEventListener("timeupdate", () => {
+    set({ time: a.currentTime });
+    const now = Date.now();
+    if (now - lastSave > 2000) {
+      lastSave = now;
+      save();
+    }
   });
-  drone.connect(master);
-
-  windSrc.start();
-  fireSrc.start();
-  lfo.start();
-
-  const crackleTimer = window.setInterval(() => {
-    const t = ctx.currentTime;
-    const peak = 0.4 + Math.random() * 0.9;
-    crackle.gain.cancelScheduledValues(t);
-    crackle.gain.setValueAtTime(0.12, t);
-    crackle.gain.linearRampToValueAtTime(peak, t + 0.008);
-    crackle.gain.exponentialRampToValueAtTime(0.12, t + 0.06 + Math.random() * 0.08);
-  }, 140);
-
-  return { ctx, master, wind, fire, drone, crackleTimer };
+  a.addEventListener("pause", () => {
+    if (state.playing && !a.ended) set({ playing: false });
+  });
+  a.addEventListener("error", () => set({ playing: false, loading: false }));
+  audio = a;
+  return a;
 }
 
+export async function play() {
+  const a = element();
+  set({ playing: true, loading: a.readyState < 3 });
+  a.volume = 0;
+  try {
+    await a.play();
+    rampTo(target(), 1400);
+    save();
+  } catch {
+    set({ playing: false, loading: false });
+    save();
+  }
+}
+
+export function pause() {
+  if (!audio) return;
+  set({ playing: false });
+  save();
+  const a = audio;
+  rampTo(0, 380, () => a.pause());
+}
+
+export function toggle() {
+  if (state.playing) pause();
+  else void play();
+}
+
+export function setVolume(v: number) {
+  const volume = Math.max(0, Math.min(1, v));
+  set({ volume, muted: volume === 0 ? state.muted : false });
+  try {
+    localStorage.setItem(VOLUME_KEY, String(volume));
+  } catch {}
+  if (audio && state.playing) {
+    cancelAnimationFrame(fade);
+    audio.volume = target();
+  }
+}
+
+export function toggleMute() {
+  set({ muted: !state.muted });
+  if (audio && state.playing) rampTo(target(), 200);
+}
+
+export function seek(t: number) {
+  const a = element();
+  a.currentTime = t;
+  set({ time: t });
+  save();
+}
+
+/** Runs once per page load: feature checks, saved volume, and resuming a session that was playing. */
+function restore() {
+  if (restored) return;
+  restored = true;
+  const probe = document.createElement("audio");
+  const supported = !!probe.canPlayType && probe.canPlayType("audio/mpeg") !== "";
+  probe.volume = 0.5;
+  const volumeControl = probe.volume === 0.5;
+  let volume = DEFAULT_VOLUME;
+  try {
+    const v = parseFloat(localStorage.getItem(VOLUME_KEY) ?? "");
+    if (Number.isFinite(v)) volume = Math.max(0, Math.min(1, v));
+  } catch {}
+  set({ supported, volumeControl, volume });
+  if (!supported) return;
+  let saved: { playing?: boolean; t?: number } | null = null;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null");
+  } catch {}
+  if (saved && typeof saved.t === "number" && saved.t > 0) {
+    const a = element();
+    const t = saved.t;
+    const apply = () => {
+      try {
+        a.currentTime = t;
+      } catch {}
+      set({ time: t });
+    };
+    if (a.readyState >= 1) apply();
+    else a.addEventListener("loadedmetadata", apply, { once: true });
+  }
+  // Continue only what the visitor started earlier in this session.
+  if (saved?.playing) void play();
+  window.addEventListener("pagehide", save);
+}
+
+export function useSoundtrack() {
+  return useSyncExternalStore(subscribe, getState, getServerState);
+}
+
+/** Mount once near the root; it holds no audio itself, so remounting never interrupts playback. */
 export function SoundProvider({ children }: { children: React.ReactNode }) {
-  const [enabled, setEnabled] = useState(false);
-  const supported = useSyncExternalStore(
-    () => () => {},
-    () => "AudioContext" in window || "webkitAudioContext" in window,
-    () => false,
-  );
-  const graph = useRef<Graph | null>(null);
-  const pathname = usePathname() ?? "";
-  const norse = /\/(realms)(\/|$)/.test(pathname);
-
-
-  const applyMix = useCallback((g: Graph, isNorse: boolean) => {
-    const t = g.ctx.currentTime;
-    g.wind.gain.setTargetAtTime(isNorse ? 0.9 : 0.25, t, 1.2);
-    g.fire.gain.setTargetAtTime(isNorse ? 0.05 : 0.5, t, 1.2);
-    g.drone.gain.setTargetAtTime(isNorse ? 0.08 : 0.18, t, 1.2);
+  useEffect(() => {
+    restore();
   }, []);
+  return <>{children}</>;
+}
+
+const T: Record<Locale, { play: string; pause: string; volume: string; mute: string; unmute: string; soundtrack: string; position: string; panel: string }> = {
+  ru: {
+    play: "Включить музыку",
+    pause: "Пауза",
+    volume: "Громкость",
+    mute: "Выключить звук",
+    unmute: "Включить звук",
+    soundtrack: "Саундтрек",
+    position: "Позиция трека",
+    panel: "Музыка: громкость и трек",
+  },
+  en: {
+    play: "Play music",
+    pause: "Pause",
+    volume: "Volume",
+    mute: "Mute",
+    unmute: "Unmute",
+    soundtrack: "Soundtrack",
+    position: "Track position",
+    panel: "Music: volume and track",
+  },
+};
+
+function fmt(s: number) {
+  if (!Number.isFinite(s) || s < 0) s = 0;
+  const m = Math.floor(s / 60);
+  const r = Math.floor(s % 60);
+  return `${m}:${r.toString().padStart(2, "0")}`;
+}
+
+function Bars({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden className={`lok-eq ${on ? "is-on" : ""}`}>
+      <i />
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
+function PlayIcon({ playing, size = 18 }: { playing: boolean; size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden>
+      {playing ? (
+        <g fill="currentColor">
+          <rect x="6.5" y="5" width="3.6" height="14" rx="1" />
+          <rect x="13.9" y="5" width="3.6" height="14" rx="1" />
+        </g>
+      ) : (
+        <path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2z" fill="currentColor" />
+      )}
+    </svg>
+  );
+}
+
+function SpeakerIcon({ level }: { level: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor" fillOpacity=".15" />
+      {level === 0 ? (
+        <path d="m16 9.5 5 5M21 9.5l-5 5" />
+      ) : (
+        <>
+          <path d="M15.5 9.5c.8.8 1.2 1.6 1.2 2.5s-.4 1.7-1.2 2.5" />
+          {level > 0.5 && <path d="M18 7c1.4 1.4 2.2 3.1 2.2 5s-.8 3.6-2.2 5" />}
+        </>
+      )}
+    </svg>
+  );
+}
+
+/** Track details, position and volume: used in the header popover and in the mobile menu. */
+export function SoundtrackPanel({ locale, compact = false }: { locale: Locale; compact?: boolean }) {
+  const s = useSoundtrack();
+  const t = T[locale];
+  const level = s.muted ? 0 : s.volume;
+  const duration = s.duration || 276;
+  return (
+    <div className="font-sans">
+      <div className="flex items-center gap-4">
+        <button
+          type="button"
+          onClick={toggle}
+          aria-pressed={s.playing}
+          aria-label={s.playing ? t.pause : t.play}
+          className="lok-play grid h-12 w-12 shrink-0 place-items-center rounded-full text-obsidian"
+        >
+          <PlayIcon playing={s.playing} size={20} />
+        </button>
+        <div className="min-w-0">
+          <p className="text-[0.62rem] font-semibold uppercase tracking-[0.28em] text-gold">{t.soundtrack}</p>
+          <p className="mt-1 truncate font-display text-lg leading-tight text-marble">{TRACK.title}</p>
+          <p className="truncate text-[0.75rem] text-marble-dim">{TRACK.artist}</p>
+        </div>
+        <Bars on={s.playing} />
+      </div>
+      <div className="mt-4">
+        <input
+          type="range"
+          min={0}
+          max={Math.round(duration)}
+          step={1}
+          value={Math.min(Math.round(s.time), Math.round(duration))}
+          onChange={(e) => seek(Number(e.target.value))}
+          aria-label={t.position}
+          aria-valuetext={`${fmt(s.time)} / ${fmt(duration)}`}
+          className="lok-range w-full"
+          style={{ ["--p" as string]: `${(Math.min(s.time, duration) / duration) * 100}%` }}
+        />
+        <div className="mt-1 flex justify-between text-[0.68rem] tabular-nums text-ash">
+          <span>{fmt(s.time)}</span>
+          <span>{fmt(duration)}</span>
+        </div>
+      </div>
+      {s.volumeControl && (
+        <div className={`flex items-center gap-3 ${compact ? "mt-2" : "mt-3"}`}>
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={s.muted ? t.unmute : t.mute}
+            aria-pressed={s.muted}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-marble-dim transition-colors hover:text-gold-bright"
+          >
+            <SpeakerIcon level={level} />
+          </button>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            value={Math.round(level * 100)}
+            onChange={(e) => setVolume(Number(e.target.value) / 100)}
+            aria-label={t.volume}
+            aria-valuetext={`${Math.round(level * 100)}%`}
+            className="lok-range w-full"
+            style={{ ["--p" as string]: `${level * 100}%` }}
+          />
+          <span className="w-9 text-right text-[0.68rem] tabular-nums text-ash">{Math.round(level * 100)}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Header control: play/pause, plus a popover with the track, position and volume. */
+export function SoundtrackControl({ locale }: { locale: Locale }) {
+  const s = useSoundtrack();
+  const t = T[locale];
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const id = useId();
 
   useEffect(() => {
-    if (enabled && graph.current) applyMix(graph.current, norse);
-  }, [norse, enabled, applyMix]);
-
-  const toggle = useCallback(() => {
-    if (!supported) return;
-    if (!enabled) {
-      if (!graph.current) graph.current = build();
-      const g = graph.current;
-      void g.ctx.resume();
-      applyMix(g, norse);
-      g.master.gain.cancelScheduledValues(g.ctx.currentTime);
-      g.master.gain.setTargetAtTime(MASTER, g.ctx.currentTime, 1.5);
-      setEnabled(true);
-    } else if (graph.current) {
-      const g = graph.current;
-      g.master.gain.cancelScheduledValues(g.ctx.currentTime);
-      g.master.gain.setTargetAtTime(0, g.ctx.currentTime, 0.25);
-      window.setTimeout(() => void g.ctx.suspend(), 900);
-      setEnabled(false);
-    }
-  }, [enabled, supported, applyMix, norse]);
-
-  useEffect(
-    () => () => {
-      if (graph.current) {
-        window.clearInterval(graph.current.crackleTimer);
-        void graph.current.ctx.close();
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        document.getElementById(`${id}-btn`)?.focus();
       }
-    },
-    [],
-  );
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, id]);
 
-  return <SoundContext.Provider value={{ enabled, toggle, supported }}>{children}</SoundContext.Provider>;
-}
+  if (!s.supported) return null;
 
-export function SoundToggle({ labelOn, labelOff, toggleLabel }: { labelOn: string; labelOff: string; toggleLabel: string }) {
-  const { enabled, toggle, supported } = useSound();
-  if (!supported) return null;
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-pressed={enabled}
-      aria-label={toggleLabel}
-      title={enabled ? labelOn : labelOff}
-      className="grid h-11 w-11 place-items-center rounded-full text-marble-dim transition hover:text-gold-bright"
-    >
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
-        <path d="M4 9v6h4l5 4V5L8 9z" />
-        {enabled ? (
-          <>
-            <path d="M16 9c1 1 1.5 2 1.5 3s-.5 2-1.5 3" />
-            <path d="M18.5 6.5C20 8 21 10 21 12s-1 4-2.5 5.5" />
-          </>
-        ) : (
-          <path d="m16 9 5 6M21 9l-5 6" />
-        )}
-      </svg>
-      <span className="sr-only">{enabled ? labelOn : labelOff}</span>
-    </button>
+    <div ref={wrap} className="relative flex items-center" data-testid="soundtrack">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-pressed={s.playing}
+        aria-label={s.playing ? t.pause : t.play}
+        title={s.playing ? t.pause : t.play}
+        className={`group flex h-11 items-center gap-2 rounded-full pl-2.5 pr-3 transition-colors ${
+          s.playing ? "text-gold-bright" : "text-marble-dim hover:text-gold-bright"
+        }`}
+      >
+        <span className="grid h-7 w-7 place-items-center rounded-full border border-current/40">
+          <PlayIcon playing={s.playing} size={13} />
+        </span>
+        <Bars on={s.playing} />
+      </button>
+      <button
+        id={`${id}-btn`}
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls={`${id}-panel`}
+        aria-label={t.panel}
+        title={t.volume}
+        className="hidden h-11 w-9 place-items-center rounded-full text-marble-dim transition-colors hover:text-gold-bright sm:grid"
+      >
+        <SpeakerIcon level={s.muted ? 0 : s.volume} />
+      </button>
+      <div
+        id={`${id}-panel`}
+        hidden={!open}
+        role="group"
+        aria-label={t.panel}
+        className="panel absolute right-0 top-full z-50 mt-2 w-[20rem] p-5 shadow-[0_24px_60px_rgba(0,0,0,.55)]"
+      >
+        <SoundtrackPanel locale={locale} />
+      </div>
+    </div>
   );
 }

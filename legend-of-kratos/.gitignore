@@ -6,3 +6,4 @@ playwright-report/
 *.tsbuildinfo
 next-env.d.ts
 standalone/dist/
+standalone/dist-multi/

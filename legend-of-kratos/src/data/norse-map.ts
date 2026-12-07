@@ -138,8 +138,6 @@ export interface Realm {
   realmCounts?: Partial<Record<MapGame, Counts>>;
   /** History event ids that take place in this realm. */
   events: string[];
-  /** Media ids (public-domain artwork) related to the myth of this realm. */
-  artwork?: string[];
 }
 
 export interface MapLocation {
@@ -208,7 +206,6 @@ export const realms: Realm[] = [
     },
     tone: { base: "#1d2328", accent: "#9cc3d5", glow: "#dcecf2" },
     events: ["faye", "faye-death", "stranger", "witch-and-serpent", "mimir", "magni-modi", "baldur-ambush", "fimbulwinter", "draupnir"],
-    artwork: ["fuseli-thor-serpent"],
   },
   {
     id: "alfheim",
@@ -344,7 +341,6 @@ export const realms: Realm[] = [
       gow2018: { valkyries: 1 },
     },
     events: ["surtr"],
-    artwork: ["dollman-surtr"],
   },
   {
     id: "niflheim",
@@ -459,7 +455,6 @@ export const realms: Realm[] = [
     },
     tone: { base: "#211b12", accent: "#e6c67e", glow: "#fff0c4" },
     events: ["atreus-asgard", "brok-death", "ragnarok"],
-    artwork: ["rosen-odin"],
   },
 ];
 

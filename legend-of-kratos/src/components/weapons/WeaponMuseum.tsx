@@ -2,13 +2,17 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { setSearchParams, useSearchParam, useWebGL } from "@/lib/client-hooks";
-import type { WeaponModel } from "@/components/three/WeaponViewer";
+import { useState } from "react";
+import { ImageUnavailable, MediaFigure } from "@/components/MediaFigure";
+import type { MediaItem } from "@/data/types";
+import type { Locale } from "@/lib/i18n";
+import { setSearchParams, useMediaQuery, useSearchParam, useWebGL } from "@/lib/client-hooks";
 
-const Viewer = dynamic(() => import("@/components/three/WeaponViewer"), {
-  ssr: false,
-  loading: () => <div className="absolute inset-0 grid place-items-center font-sans text-xs uppercase tracking-[0.3em] text-ash">…</div>,
-});
+const Viewer = dynamic(() => import("@/components/three/BladesViewer"), { ssr: false, loading: () => null });
+const Loading = dynamic(() => import("@/components/three/BladesViewer").then((m) => m.BladesLoading), { ssr: false, loading: () => null });
+
+/** Which weapon is shown with the supplied 3D model. */
+const MODEL_WEAPON = "blades-of-chaos";
 
 export type WeaponView = {
   id: string;
@@ -16,8 +20,7 @@ export type WeaponView = {
   official: string;
   era: string;
   eraLabel: string;
-  model: WeaponModel;
-  palette: { metal: string; glow: string; accent: string };
+  images: MediaItem[];
   tagline: string;
   history: string;
   origin: string;
@@ -44,15 +47,35 @@ type Labels = {
   drag: string;
   noWebgl: string;
   select: string;
+  loading: string;
+  modelFailed: string;
+  modelCredit: string;
+  images: string;
 };
 
-export function WeaponMuseum({ weapons, labels, profileBase, timelineBase }: { weapons: WeaponView[]; labels: Labels; profileBase: string; timelineBase: string }) {
+export function WeaponMuseum({
+  weapons,
+  labels,
+  profileBase,
+  timelineBase,
+  locale,
+}: {
+  weapons: WeaponView[];
+  labels: Labels;
+  profileBase: string;
+  timelineBase: string;
+  locale: Locale;
+}) {
   const param = useSearchParam("w");
   const id = param && weapons.some((x) => x.id === param) ? param : weapons[0].id;
   const gl = useWebGL();
+  const still = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const [ready, setReady] = useState(false);
   const pick = (w: string) => setSearchParams({ w });
   const w = weapons.find((x) => x.id === id)!;
   const norse = w.era === "norse";
+  const hasModel = w.id === MODEL_WEAPON;
+  const lead = w.images[0];
 
   return (
     <div>
@@ -91,16 +114,57 @@ export function WeaponMuseum({ weapons, labels, profileBase, timelineBase }: { w
 
       <div id="weapon-panel" role="tabpanel" aria-labelledby={`wt-${w.id}`} className="grid gap-10 lg:grid-cols-[1.1fr_1fr]">
         <div>
-          <div className="relative aspect-square overflow-hidden border border-gold/15 bg-[#0d0b0a] sm:aspect-[4/3] lg:aspect-square">
-            <div aria-hidden className="pointer-events-none absolute inset-0 z-[1]" style={{ background: `radial-gradient(50% 50% at 50% 55%, ${w.palette.glow}22, transparent 70%)` }} />
-            {gl === false ? (
-              <div className="absolute inset-0 grid place-items-center p-8 text-center font-sans text-sm text-marble-dim">{labels.noWebgl}</div>
-            ) : gl ? (
-              <Viewer key={w.id} model={w.model} palette={w.palette} label={`${w.name}: ${labels.viewerNote}`} />
-            ) : null}
-            <p className="pointer-events-none absolute bottom-3 left-3 z-[2] font-sans text-[0.68rem] text-ash">{labels.drag}</p>
-          </div>
-          <p className="mt-3 border-l-2 border-ember/60 pl-3 font-sans text-xs leading-relaxed text-marble-dim">{labels.viewerNote}</p>
+          {hasModel ? (
+            <>
+              <div data-testid="blades-viewer" className="relative aspect-square overflow-hidden border border-gold/15 bg-[#0d0b0a] sm:aspect-[4/3] lg:aspect-square">
+                {gl === false ? (
+                  <div className="absolute inset-0 grid place-items-center p-8 text-center font-sans text-sm text-marble-dim">{labels.noWebgl}</div>
+                ) : gl ? (
+                  <>
+                    <Viewer
+                      label={`${w.name}: ${labels.viewerNote}`}
+                      still={still}
+                      onReady={() => setReady(true)}
+                      failed={<div className="absolute inset-0 grid place-items-center p-8 text-center font-sans text-sm text-marble-dim">{labels.modelFailed}</div>}
+                    />
+                    {!ready && <Loading label={labels.loading} />}
+                  </>
+                ) : null}
+                <div aria-hidden className="pointer-events-none absolute inset-0 z-[1] shadow-[inset_0_0_120px_40px_rgba(10,9,8,.85)]" />
+                <p className="pointer-events-none absolute bottom-3 left-3 z-[2] font-sans text-[0.68rem] text-ash">{labels.drag}</p>
+              </div>
+              <p className="mt-3 border-l-2 border-ember/60 pl-3 font-sans text-xs leading-relaxed text-marble-dim">
+                {labels.viewerNote}{" "}
+                <span className="text-ash">
+                  {labels.modelCredit}{" "}
+                  <a href="https://sketchfab.com/3d-models/blades-of-chaos-6ab83ef3679f4aa0a80e9898a2fd2a7e" target="_blank" rel="noopener noreferrer" className="underline decoration-gold/40 underline-offset-2 hover:text-gold-bright">
+                    «Blades Of Chaos» — Cynerix, Sketchfab ↗
+                  </a>{" "}
+                  ·{" "}
+                  <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer" className="underline decoration-gold/40 underline-offset-2 hover:text-gold-bright">
+                    CC BY 4.0
+                  </a>
+                </span>
+              </p>
+            </>
+          ) : lead ? (
+            <MediaFigure key={lead.id} item={lead} locale={locale} aspect="aspect-square sm:aspect-[4/3] lg:aspect-square" priority />
+          ) : (
+            <div className="aspect-square border border-gold/15 bg-[#0d0b0a] sm:aspect-[4/3] lg:aspect-square">
+              <ImageUnavailable locale={locale} />
+            </div>
+          )}
+
+          {w.images.length > (hasModel ? 0 : 1) && (
+            <div className="mt-8">
+              <p className="label mb-3 text-[0.64rem] text-ash">{labels.images}</p>
+              <div className="grid grid-cols-2 gap-4">
+                {w.images.slice(hasModel ? 0 : 1, hasModel ? 4 : 5).map((m) => (
+                  <MediaFigure key={m.id} item={m} locale={locale} small aspect="aspect-[4/3]" />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <article aria-labelledby="w-name">

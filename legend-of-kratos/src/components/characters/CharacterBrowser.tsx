@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { ImageUnavailable } from "@/components/MediaFigure";
 import { Medallion } from "@/components/Sigil";
 import type { SigilKey } from "@/data/types";
 import { normalize } from "@/lib/search";
@@ -19,9 +20,12 @@ export type CharacterCard = {
   outcome?: string;
   games: number;
   href: string;
+  /** Small portrait image, if an official one exists. */
+  portrait?: { src: string; focus?: string };
 };
 
 type Labels = {
+  locale: "ru" | "en";
   all: string;
   greek: string;
   norse: string;
@@ -125,13 +129,31 @@ export function CharacterBrowser({ items, labels }: { items: CharacterCard[]; la
             <li key={c.id}>
               <Link
                 href={c.href}
-                className={`lift group flex h-full flex-col items-center p-6 text-center ${c.era === "norse" ? "panel-frost" : "panel"}`}
+                className={`lift group flex h-full flex-col items-center overflow-hidden pb-6 text-center ${c.era === "norse" ? "panel-frost" : "panel"}`}
                 aria-label={`${c.name} — ${labels.profile}`}
               >
-                <Medallion name={c.sigil} size={c.major ? 92 : 72} tone={c.era === "norse" ? "frost" : "gold"} />
-                <span className="mt-5 font-display text-2xl leading-tight text-marble group-hover:text-gold-bright">{c.name}</span>
-                <span className="mt-1 font-sans text-[0.8rem] text-marble-dim">{c.title}</span>
-                <span className="mt-auto flex flex-wrap justify-center gap-2 pt-5">
+                <span className="relative block aspect-[4/5] w-full overflow-hidden border-b border-gold/10 bg-basalt">
+                  {c.portrait ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={c.portrait.src}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      style={{ objectPosition: c.portrait.focus }}
+                      className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]"
+                    />
+                  ) : (
+                    <ImageUnavailable locale={labels.locale} compact />
+                  )}
+                  <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-obsidian/90 to-transparent" />
+                  <span className="absolute bottom-3 left-1/2 -translate-x-1/2">
+                    <Medallion name={c.sigil} size={c.major ? 52 : 44} tone={c.era === "norse" ? "frost" : "gold"} />
+                  </span>
+                </span>
+                <span className="mt-4 px-5 font-display text-2xl leading-tight text-marble group-hover:text-gold-bright">{c.name}</span>
+                <span className="mt-1 px-5 font-sans text-[0.8rem] text-marble-dim">{c.title}</span>
+                <span className="mt-auto flex flex-wrap justify-center gap-2 px-5 pt-5">
                   <span className={`label text-[0.62rem] ${c.era === "norse" ? "text-frost" : "text-gold"}`}>{c.categoryLabel}</span>
                   {c.outcome && <span className="label text-[0.62rem] text-ash">· {c.outcome}</span>}
                 </span>

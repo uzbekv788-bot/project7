@@ -2,6 +2,7 @@ import { BattleArchive, type BattleCard } from "@/components/battles/BattleArchi
 import { Note, PageHero } from "@/components/ui";
 import { battleGroups, battles } from "@/data/characters";
 import { gameById } from "@/data/games";
+import { mediaFor, portraitOf, smallSrc } from "@/data/media";
 import { battleGroupLabel } from "@/data/labels";
 import { getDictionary } from "@/lib/dictionary";
 import { href, tr } from "@/lib/i18n";
@@ -16,6 +17,14 @@ const lede = {
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const l = await resolveLocale(params);
   return pageMeta(l, "/battles", title, lede);
+}
+
+/** The opponent's official portrait, else an official frame from the games that shows them. */
+function battleImage(id: string): { src: string; focus?: string } | undefined {
+  const p = portraitOf(id);
+  if (p) return { src: smallSrc(p.src), focus: p.focus };
+  const scene = mediaFor({ character: id })[0];
+  return scene ? { src: smallSrc(scene.src), focus: scene.focus } : undefined;
 }
 
 /** First sentence of a text, for compact cards. */
@@ -37,6 +46,7 @@ export default async function BattlesPage({ params }: { params: Promise<{ locale
         name: tr(c.name, locale),
         title: tr(c.title, locale),
         sigil: c.sigil,
+        image: battleImage(c.id),
         era: c.era,
         outcome: e.outcome,
         outcomeLabel: d.outcomes[e.outcome],
@@ -62,6 +72,7 @@ export default async function BattlesPage({ params }: { params: Promise<{ locale
       </PageHero>
       <div className="container-wide py-12">
         <BattleArchive
+          locale={locale}
           items={items}
           groups={battleGroups.map((g) => ({ id: g, name: tr(battleGroupLabel[g].name, locale), blurb: tr(battleGroupLabel[g].blurb, locale) }))}
           labels={{

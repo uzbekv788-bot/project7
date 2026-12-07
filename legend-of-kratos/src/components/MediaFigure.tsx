@@ -4,57 +4,71 @@ import { useState } from "react";
 import type { MediaItem } from "@/data/types";
 import type { Locale } from "@/lib/i18n";
 
-type Labels = { credit: string; license: string; source: string; unavailable: string; unavailableBody: string };
+type Labels = { source: string; supplied: string; unavailable: string; unavailableBody: string };
 
 const L: Record<Locale, Labels> = {
   ru: {
-    credit: "Автор",
-    license: "Лицензия",
     source: "Источник",
+    supplied: "Предоставлено владельцем сайта",
     unavailable: "Изображение недоступно",
-    unavailableBody: "Файл не удалось загрузить. Оригинал доступен по ссылке на источник.",
+    unavailableBody: "Официальное изображение будет добавлено.",
   },
   en: {
-    credit: "Credit",
-    license: "Licence",
     source: "Source",
+    supplied: "Supplied by the site owner",
     unavailable: "Image unavailable",
-    unavailableBody: "The file could not be loaded. The original is available from the source link.",
+    unavailableBody: "An official image will be added.",
   },
 };
 
-/** Licence line shared by figures, the lightbox and the sources page. */
+/** Credit line shared by figures, the lightbox and the sources page. */
 export function Attribution({ item, locale, className = "" }: { item: MediaItem; locale: Locale; className?: string }) {
   const t = L[locale];
   return (
     <p className={`font-sans text-[0.72rem] leading-relaxed text-ash ${className}`}>
-      {item.credit && (
-        <>
-          {t.credit}: {item.credit}
-        </>
-      )}
-      {item.license && <> · {item.license === "Public domain" ? (locale === "ru" ? "Общественное достояние" : "Public domain") : item.license}</>}
-      {item.sourceUrl && (
+      {item.credit}
+      {item.sourceUrl ? (
         <>
           {" · "}
           <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline decoration-gold/40 underline-offset-2 hover:text-gold-bright">
-            {t.source}: Wikimedia Commons ↗
+            {t.source}: {item.sourceName ?? item.sourceUrl} ↗
           </a>
         </>
-      )}
+      ) : item.supplied ? (
+        <> · {t.supplied}</>
+      ) : null}
     </p>
   );
 }
 
-/** A captioned image with attribution and a visible fallback when the file fails. */
+/** The clean empty state used wherever no genuine game image exists yet. */
+export function ImageUnavailable({ locale, className = "", compact = false }: { locale: Locale; className?: string; compact?: boolean }) {
+  const t = L[locale];
+  return (
+    <div role="img" aria-label={t.unavailable} className={`grid h-full w-full place-items-center bg-[radial-gradient(70%_60%_at_50%_40%,rgba(201,162,74,.07),transparent_70%)] p-4 text-center ${className}`}>
+      <div>
+        <svg viewBox="0 0 48 48" width={compact ? 26 : 34} height={compact ? 26 : 34} className="mx-auto text-gold/45" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden>
+          <rect x="7" y="11" width="34" height="26" rx="1.5" />
+          <path d="m11 31 8-8 6 6 5-5 7 7" />
+          <circle cx="31" cy="19" r="2.4" />
+        </svg>
+        <p className={`label mt-3 text-gold/80 ${compact ? "text-[0.58rem]" : ""}`}>{t.unavailable}</p>
+        {!compact && <p className="mt-1.5 font-sans text-[0.7rem] text-marble-dim">{t.unavailableBody}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** A captioned image with attribution and a clean fallback when there is no file. */
 export function MediaFigure({
   item,
   locale,
-  aspect = "aspect-[4/5]",
+  aspect = "aspect-[16/9]",
   small = false,
   showCaption = true,
   className = "",
   fit = "cover",
+  priority = false,
 }: {
   item: MediaItem;
   locale: Locale;
@@ -63,33 +77,29 @@ export function MediaFigure({
   showCaption?: boolean;
   className?: string;
   fit?: "cover" | "contain";
+  priority?: boolean;
 }) {
   const [failed, setFailed] = useState(false);
-  const t = L[locale];
   const title = item.title[locale];
-  const src = item.src && small ? item.src.replace(/\.webp$/, "-sm.webp") : item.src;
+  const src = small ? item.src.replace(/\.webp$/, "-sm.webp") : item.src;
   return (
     <figure className={className}>
       <div className={`relative overflow-hidden border border-gold/15 bg-basalt ${aspect}`}>
-        {src && !failed ? (
+        {!failed ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={src}
             alt={title}
-            width={item.width || undefined}
-            height={item.height || undefined}
-            loading="lazy"
+            width={item.width}
+            height={item.height}
+            loading={priority ? "eager" : "lazy"}
             decoding="async"
             onError={() => setFailed(true)}
+            style={{ objectPosition: item.focus }}
             className={`h-full w-full ${fit === "cover" ? "object-cover" : "object-contain"}`}
           />
         ) : (
-          <div role="img" aria-label={t.unavailable} className="grid h-full w-full place-items-center p-6 text-center">
-            <div>
-              <p className="label text-gold">{t.unavailable}</p>
-              <p className="mt-2 font-sans text-xs text-marble-dim">{t.unavailableBody}</p>
-            </div>
-          </div>
+          <ImageUnavailable locale={locale} />
         )}
       </div>
       {showCaption && (
@@ -103,33 +113,38 @@ export function MediaFigure({
   );
 }
 
-/** Shown in place of copyrighted game screenshots, which the site does not bundle. */
-export function OfficialImageFallback({
-  title,
-  body,
-  link,
-  linkLabel,
+/** A character portrait: the official image when one exists, the clean empty state otherwise. */
+export function Portrait({
+  item,
+  locale,
+  name,
   className = "",
+  small = true,
+  compact = false,
+  priority = false,
 }: {
-  title: string;
-  body: string;
-  link?: string;
-  linkLabel?: string;
+  item?: MediaItem;
+  locale: Locale;
+  name: string;
   className?: string;
+  small?: boolean;
+  compact?: boolean;
+  priority?: boolean;
 }) {
+  const [failed, setFailed] = useState(false);
+  if (!item || failed) return <ImageUnavailable locale={locale} compact={compact} className={className} />;
   return (
-    <div className={`relative grid place-items-center overflow-hidden border border-dashed border-gold/30 bg-basalt/80 p-8 text-center ${className}`}>
-      <svg viewBox="0 0 48 48" width="40" height="40" className="text-gold/70" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
-        <rect x="6" y="10" width="36" height="28" rx="2" />
-        <path d="m10 32 9-9 7 7 5-5 7 7M6 6l36 36" />
-      </svg>
-      <p className="label mt-4 text-gold">{title}</p>
-      <p className="mx-auto mt-2 max-w-sm font-sans text-xs leading-relaxed text-marble-dim">{body}</p>
-      {link && (
-        <a href={link} target="_blank" rel="noopener noreferrer" className="btn btn-ghost mt-5 !min-h-10 !px-4 !py-2 !text-[0.68rem]">
-          {linkLabel} ↗
-        </a>
-      )}
-    </div>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={small ? item.src.replace(/\.webp$/, "-sm.webp") : item.src}
+      alt={name}
+      width={item.width}
+      height={item.height}
+      loading={priority ? "eager" : "lazy"}
+      decoding="async"
+      onError={() => setFailed(true)}
+      style={{ objectPosition: item.focus }}
+      className={`h-full w-full object-cover ${className}`}
+    />
   );
 }

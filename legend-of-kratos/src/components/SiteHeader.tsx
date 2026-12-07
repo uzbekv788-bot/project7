@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { href, type L, type Locale, tr } from "@/lib/i18n";
 import { getDictionary } from "@/lib/dictionary";
 import { navGroups, type NavKey } from "@/lib/site";
 import { Sigil } from "./Sigil";
-import { SoundToggle } from "./sound/SoundProvider";
+import { SoundtrackControl, SoundtrackPanel } from "./sound/SoundProvider";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { openSearch } from "./SearchPalette";
 
@@ -18,13 +18,13 @@ const blurbs: Record<NavKey, L> = {
   timeline: { ru: "Все события в порядке сюжета", en: "Every event in story order" },
   compare: { ru: "Греческая и скандинавская эпохи бок о бок", en: "The Greek and Norse eras side by side" },
   characters: { ru: "Профили богов, титанов, героев и чудовищ", en: "Profiles of gods, titans, heroes and monsters" },
-  relationships: { ru: "Интерактивная схема связей", en: "An interactive web of relationships" },
+  relationships: { ru: "Интерактивная карта связей", en: "An interactive web of relationships" },
   family: { ru: "Родословная: кровь и брак", en: "The family tree: blood and marriage" },
   battles: { ru: "Архив противников Кратоса", en: "An archive of Kratos's opponents" },
-  realms: { ru: "Схемы Девяти миров и их регионы", en: "Schematics of the Nine Realms and their regions" },
+  realms: { ru: "Карты Девяти миров и их регионы", en: "Maps of the Nine Realms and their regions" },
   greece: { ru: "Места Греции: игра и миф", en: "Places of Greece: game and myth" },
-  weapons: { ru: "Клинки, топор, копьё и щит в 3D", en: "Blades, axe, spear and shield in 3D" },
-  gallery: { ru: "Искусство мифов и официальные материалы", en: "Mythological art and official material" },
+  weapons: { ru: "Клинки, топор, копьё и щит — Клинки Хаоса в 3D", en: "Blades, axe, spear and shield, with the Blades of Chaos in 3D" },
+  gallery: { ru: "Официальные кадры и арты из игр", en: "Official screenshots and artwork from the games" },
   secrets: { ru: "Пасхалки, факты и теории — с пометками", en: "Easter eggs, facts and theories, labelled" },
   search: { ru: "Поиск по архиву", en: "Search the archive" },
   sources: { ru: "Источники, авторы и лицензии", en: "Sources, credits and licences" },
@@ -117,14 +117,14 @@ export function SiteHeader({ locale }: { locale: Locale }) {
     };
   }, [drawer]);
 
-  const hoverOpen = useCallback((key: string) => {
+  const hoverOpen = (key: string) => {
     if (closeTimer.current) window.clearTimeout(closeTimer.current);
     setOpen(key);
-  }, []);
-  const hoverClose = useCallback(() => {
+  };
+  const hoverClose = () => {
     if (closeTimer.current) window.clearTimeout(closeTimer.current);
     closeTimer.current = window.setTimeout(() => setOpen(null), 180);
-  }, []);
+  };
 
   const solid = scrolled || !isHome || drawer;
 
@@ -144,7 +144,7 @@ export function SiteHeader({ locale }: { locale: Locale }) {
           >
             <Sigil name="omega" size={30} className="text-gold transition-colors group-hover:text-gold-bright" />
             <span className="font-display text-[1.05rem] leading-none tracking-[0.14em] sm:text-lg">
-              {d.siteNameUpper}
+              {d.siteNameUpper.replace(/ (\S{1,2}) /g, " $1\u00a0")}
             </span>
           </Link>
 
@@ -166,9 +166,6 @@ export function SiteHeader({ locale }: { locale: Locale }) {
                       }`}
                     >
                       {d.navGroups[g.key]}
-                      <svg viewBox="0 0 10 6" width="9" height="6" aria-hidden className={`transition-transform ${isOpen ? "rotate-180" : ""}`}>
-                        <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                      </svg>
                     </button>
                     <div
                       id={`${baseId}-${g.key}`}
@@ -213,11 +210,8 @@ export function SiteHeader({ locale }: { locale: Locale }) {
                 <circle cx="11" cy="11" r="6.5" />
                 <path d="m16 16 4.5 4.5" strokeLinecap="round" />
               </svg>
-              <kbd className="hidden rounded-sm border border-gold/25 px-1.5 py-0.5 font-sans text-[0.65rem] tracking-wider text-ash xl:inline">
-                Ctrl K
-              </kbd>
             </button>
-            <SoundToggle labelOn={d.ui.soundOn} labelOff={d.ui.soundOff} toggleLabel={d.ui.soundToggle} />
+            <SoundtrackControl locale={locale} />
             <div className="hidden sm:block">
               <LanguageSwitcher locale={locale} label={d.ui.language} />
             </div>
@@ -255,6 +249,9 @@ export function SiteHeader({ locale }: { locale: Locale }) {
             <Link href={href(locale, "/search")} className="label text-marble-dim hover:text-gold-bright">
               {d.nav.search}
             </Link>
+          </div>
+          <div className="panel mb-10 p-5">
+            <SoundtrackPanel locale={locale} compact />
           </div>
           <div className="grid gap-10 sm:grid-cols-2">
             {navGroups.map((g) => (

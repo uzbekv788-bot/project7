@@ -1,11 +1,15 @@
-// Builds the whole site as ONE self-contained HTML file (standalone/dist/index.html):
-// scripts, styles, fonts and images are all inlined, so it opens from disk with a
-// double-click and can be published as a Claude chat artifact.
+// Builds the site without a server, as a Claude chat artifact or a page that opens from disk.
+//
+//   node standalone/build.mjs          ONE self-contained HTML file (standalone/dist/index.html):
+//                                      scripts, styles, fonts and ≤1000 px images inlined.
+//   node standalone/build.mjs --multi  standalone/dist-multi/: index.html with scripts, styles and
+//                                      fonts inlined, plus the full-size images, the 3D model and the
+//                                      soundtrack as files beside it, loaded by relative path.
 import { build } from "esbuild";
 import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
 import sharp from "sharp";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +17,9 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const src = path.join(root, "src");
-const out = path.join(here, "dist", "index.html");
+const MULTI = process.argv.includes("--multi");
+const outDir = path.join(here, MULTI ? "dist-multi" : "dist");
+const out = path.join(outDir, "index.html");
 const require = createRequire(import.meta.url);
 const LIMIT = 16 * 1024 * 1024; // chat artifact limit for a single HTML document
 
@@ -96,14 +102,17 @@ async function script(media) {
     "next/navigation": path.join(here, "shims/next-navigation.ts"),
     "next/dynamic": path.join(here, "shims/next-dynamic.tsx"),
     "@/lib/url": path.join(here, "shims/url.ts"),
+    "@/lib/asset": path.join(here, "shims/asset.ts"),
   };
   const plugin = {
     name: "single-file",
     setup(b) {
-      b.onResolve({ filter: /^(next\/(link|navigation|dynamic)|@\/lib\/url)$/ }, (a) => ({ path: shims[a.path] }));
+      b.onResolve({ filter: /^(next\/(link|navigation|dynamic)|@\/lib\/(url|asset))$/ }, (a) => ({ path: shims[a.path] }));
       b.onLoad({ filter: /[\\/]src[\\/]data[\\/]media\.ts$/ }, async (a) => {
         const text = await readFile(a.path, "utf8");
-        const contents = text.replace(/"\/media\/([\w-]+)\.webp"/g, (whole, id) => (media.map.has(id) ? JSON.stringify(media.map.get(id)) : whole));
+        const contents = MULTI
+          ? text.replace(/"\/media\/([\w-]+)\.webp"/g, '"media/$1.webp"')
+          : text.replace(/"\/media\/([\w-]+)\.webp"/g, (whole, id) => (media.map.has(id) ? JSON.stringify(media.map.get(id)) : whole));
         return { contents, loader: "ts" };
       });
       b.onLoad({ filter: /\.css$/ }, () => ({ contents: "", loader: "js" }));
@@ -132,7 +141,7 @@ async function script(media) {
   return js;
 }
 
-const media = await mediaDataUris();
+const media = MULTI ? { map: new Map() } : await mediaDataUris();
 const [fontFaces, css, js] = await Promise.all([fonts(), styles(), script(media)]);
 const favicon = `data:image/svg+xml;base64,${(await readFile(path.join(root, "public/favicon.svg"))).toString("base64")}`;
 
@@ -157,8 +166,29 @@ const html = `<!DOCTYPE html>
 </html>
 `;
 
-await mkdir(path.dirname(out), { recursive: true });
+await rm(outDir, { recursive: true, force: true });
+await mkdir(outDir, { recursive: true });
 await writeFile(out, html);
+if (MULTI) {
+  // Every image the page names, both sizes; the model; the soundtrack.
+  const text = await readFile(path.join(src, "data/media.ts"), "utf8");
+  const ids = [...new Set([...text.matchAll(/"\/media\/([\w-]+)\.webp"/g)].map((m) => m[1]))];
+  await mkdir(path.join(outDir, "media"), { recursive: true });
+  const have = new Set(await readdir(path.join(root, "public/media")));
+  let n = 0;
+  for (const id of ids) {
+    for (const f of [`${id}.webp`, `${id}-sm.webp`]) {
+      if (!have.has(f)) continue;
+      await copyFile(path.join(root, "public/media", f), path.join(outDir, "media", f));
+      n++;
+    }
+  }
+  for (const f of ["models/blades-of-chaos.glb", "audio/soundtrack.mp3"]) {
+    await mkdir(path.dirname(path.join(outDir, f)), { recursive: true });
+    await copyFile(path.join(root, "public", f), path.join(outDir, f));
+  }
+  console.log(`files    ${n} images, the 3D model and the soundtrack beside index.html`);
+}
 const size = Buffer.byteLength(html);
 console.log(`\n${path.relative(root, out)}  ${(size / 1024 / 1024).toFixed(2)} MB`);
 if (size > LIMIT) {
