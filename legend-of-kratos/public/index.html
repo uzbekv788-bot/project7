@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Легенда о Кратосе · The Legend of Kratos</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="alternate" hreflang="ru" href="/ru/" />
+    <link rel="alternate" hreflang="en" href="/en/" />
+    <link rel="canonical" href="/ru/" />
+    <script>
+      // Russian is the default language. A language chosen earlier on this device is respected.
+      (function () {
+        var l = "ru";
+        try {
+          var s = localStorage.getItem("lok-locale");
+          if (s === "en" || s === "ru") l = s;
+        } catch (e) {}
+        location.replace("/" + l + "/" + location.hash);
+      })();
+    </script>
+    <noscript><meta http-equiv="refresh" content="0; url=/ru/" /></noscript>
+    <style>
+      html,body{margin:0;height:100%;background:#0a0908;color:#ede6d8;font-family:Georgia,serif}
+      body{display:grid;place-items:center}
+      a{color:#e6c67e}
+    </style>
+  </head>
+  <body>
+    <p><a href="/ru/">Легенда о Кратосе</a> · <a href="/en/">The Legend of Kratos</a></p>
+  </body>
+</html>
