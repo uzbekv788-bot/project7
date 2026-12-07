@@ -7,6 +7,9 @@
 //                                      files beside it, loaded by relative path; opens from disk too.
 //                                      The soundtrack is left out and its player hidden, unless
 //                                      --audio is given (for a private copy, not for publishing).
+//   node standalone/build.mjs --laptop ONE file for a private copy on your own computer
+//                                      (standalone/dist-laptop/index.html): images up to 1920 px,
+//                                      the 3D model and the soundtrack all inside; no size limit.
 import { build } from "esbuild";
 import postcss from "postcss";
 import tailwind from "@tailwindcss/postcss";
@@ -20,9 +23,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const src = path.join(root, "src");
 const MULTI = process.argv.includes("--multi");
+const LAPTOP = !MULTI && process.argv.includes("--laptop");
 // --audio: include the soundtrack (for a private copy; the chat artifact is published without it).
-const WITH_AUDIO = MULTI && process.argv.includes("--audio");
-const outDir = path.join(here, MULTI ? "dist-multi" : "dist");
+const WITH_AUDIO = LAPTOP || (MULTI && process.argv.includes("--audio"));
+const outDir = path.join(here, MULTI ? "dist-multi" : LAPTOP ? "dist-laptop" : "dist");
 const out = path.join(outDir, "index.html");
 const require = createRequire(import.meta.url);
 const LIMIT = 16 * 1024 * 1024; // chat artifact limit for a single HTML document
@@ -39,8 +43,8 @@ async function mediaDataUris() {
   await Promise.all(
     ids.map(async (id) => {
       const buf = await sharp(path.join(root, "public/media", `${id}.webp`))
-        .resize({ width: 1000, height: 1000, fit: "inside", withoutEnlargement: true })
-        .webp({ quality: 68, effort: 5 })
+        .resize(LAPTOP ? { width: 1920, height: 1920, fit: "inside", withoutEnlargement: true } : { width: 1000, height: 1000, fit: "inside", withoutEnlargement: true })
+        .webp({ quality: LAPTOP ? 74 : 68, effort: 5 })
         .toBuffer();
       bytes += buf.length;
       map.set(id, `data:image/webp;base64,${buf.toString("base64")}`);
@@ -151,6 +155,17 @@ const media = MULTI ? { map: new Map() } : await mediaDataUris();
 const [fontFaces, css, js] = await Promise.all([fonts(), styles(), script(media)]);
 const favicon = `data:image/svg+xml;base64,${(await readFile(path.join(root, "public/favicon.svg"))).toString("base64")}`;
 
+// Binary files the page reads (see standalone/shims/asset.ts), inlined for the one-file private copy.
+const binKey = (f) => `__lok_bin_${f.replace(/\W/g, "_")}`;
+let inlineBins = "";
+if (LAPTOP) {
+  for (const f of ["models/blades-of-chaos.glb", "audio/soundtrack.mp3"]) {
+    const b64 = (await readFile(path.join(root, "public", f))).toString("base64");
+    inlineBins += `window[${JSON.stringify(binKey(f))}]=${JSON.stringify(b64)};\n`;
+  }
+  console.log(`binaries ${kb(inlineBins.length)} (3D model and soundtrack, base64)`);
+}
+
 const html = `<!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -167,7 +182,7 @@ const html = `<!DOCTYPE html>
 <body class="min-h-dvh bg-obsidian font-serif text-marble antialiased">
 <div id="root"></div>
 <noscript><p style="padding:2rem;font-family:sans-serif">Для работы сайта нужен JavaScript. · This site needs JavaScript.</p></noscript>
-<script>${js.replace(/<\/script/gi, "<\\/script")}</script>
+${inlineBins ? `<script>${inlineBins}</script>\n` : ""}<script>${js.replace(/<\/script/gi, "<\\/script")}</script>
 </body>
 </html>
 `;
@@ -205,7 +220,7 @@ if (MULTI) {
 }
 const size = Buffer.byteLength(html);
 console.log(`\n${path.relative(root, out)}  ${(size / 1024 / 1024).toFixed(2)} MB`);
-if (size > LIMIT) {
+if (size > LIMIT && !LAPTOP) {
   console.error(`Too large for a chat artifact (limit ${LIMIT / 1024 / 1024} MB).`);
   process.exit(1);
 }

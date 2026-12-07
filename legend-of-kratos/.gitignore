@@ -7,3 +7,4 @@ playwright-report/
 next-env.d.ts
 standalone/dist/
 standalone/dist-multi/
+standalone/dist-laptop/
