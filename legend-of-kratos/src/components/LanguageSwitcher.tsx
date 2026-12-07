@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useUrlSuffix } from "@/lib/client-hooks";
 import { locales, type Locale, switchLocalePath } from "@/lib/i18n";
 
 export const LOCALE_KEY = "lok-locale";
@@ -13,21 +14,13 @@ export const LOCALE_KEY = "lok-locale";
  */
 export function LanguageSwitcher({ locale, label }: { locale: Locale; label: string }) {
   const pathname = usePathname() ?? `/${locale}/`;
-  const [suffix, setSuffix] = useState("");
+  const suffix = useUrlSuffix();
 
   useEffect(() => {
     try {
       localStorage.setItem(LOCALE_KEY, locale);
     } catch {}
-    const update = () => setSuffix(window.location.search + window.location.hash);
-    update();
-    window.addEventListener("hashchange", update);
-    window.addEventListener("lok:urlchange", update);
-    return () => {
-      window.removeEventListener("hashchange", update);
-      window.removeEventListener("lok:urlchange", update);
-    };
-  }, [locale, pathname]);
+  }, [locale]);
 
   return (
     <div role="group" aria-label={label} className="flex items-center rounded-full border border-gold/25 p-0.5">

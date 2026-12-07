@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { setSearchParams, useSearchParam } from "@/lib/client-hooks";
+import { readSearch } from "@/lib/url";
 
 export type TLEvent = {
   id: string;
@@ -63,7 +64,7 @@ export function TimelineView({
 
   // Arriving from a game link (?game=) scrolls straight to the filtered events.
   useEffect(() => {
-    const g = new URLSearchParams(window.location.search).get("game");
+    const g = new URLSearchParams(readSearch()).get("game");
     if (g && games.some((x) => x.id === g)) requestAnimationFrame(() => document.getElementById("tl-events")?.scrollIntoView({ block: "start" }));
   }, [games]);
 

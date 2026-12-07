@@ -72,6 +72,19 @@ npm run test:e2e     # serves ./out and runs Playwright (build first)
 npm start            # serve the static build from ./out on port 3100
 ```
 
+## One-file version
+
+```bash
+npm run build:single
+```
+
+This writes `standalone/dist/index.html`: the whole site in one file of about 10 MB, with scripts, styles, fonts and images inside it. Open it with a double-click; no server or internet connection is needed. Pages, both languages, search, maps, the gallery and the 3D models all work. Routes live after `#` (for example `index.html#/en/history/`), so reload and back/forward work.
+
+How it is built (`standalone/`):
+
+- The same pages and components are rendered in the browser. A small in-page router (`router.ts`) and stand-ins for `next/link`, `next/navigation` and `next/dynamic` (`shims/`) take Next.js's place.
+- Images are inlined at most 1000 px wide. The download is smaller than the site's, so the gallery shows these copies.
+
 ## Deploying
 
 `npm run build` writes a fully static site to `out/`, which can be hosted on any static host. Set `NEXT_PUBLIC_SITE_URL` (for example `https://example.org`) at build time so canonical links, hreflang alternates and `sitemap.xml` use the real domain. The site root (`/`) sends visitors to `/ru/`, or to the language they chose last time.

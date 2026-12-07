@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { readHash, readSearch, subscribeUrl, writeSearch } from "@/lib/url";
 
 /**
  * Browser-only state read through useSyncExternalStore: the server and the
@@ -8,37 +9,47 @@ import { useSyncExternalStore } from "react";
  * value. No effects that copy browser state into React state.
  */
 
-const URL_EVENT = "lok:urlchange";
 const STORAGE_EVENT = "lok:storage";
 const noop = () => () => {};
-
-function subscribeUrl(cb: () => void) {
-  window.addEventListener("popstate", cb);
-  window.addEventListener(URL_EVENT, cb);
-  return () => {
-    window.removeEventListener("popstate", cb);
-    window.removeEventListener(URL_EVENT, cb);
-  };
-}
 
 /** A query parameter of the current URL (null on the server). */
 export function useSearchParam(name: string): string | null {
   return useSyncExternalStore(
     subscribeUrl,
-    () => new URLSearchParams(window.location.search).get(name),
+    () => new URLSearchParams(readSearch()).get(name),
     () => null,
   );
 }
 
 /** Update query parameters in place (no navigation) and notify listeners. `null` removes a key. */
 export function setSearchParams(updates: Record<string, string | null>) {
-  const url = new URL(window.location.href);
+  const sp = new URLSearchParams(readSearch());
   for (const [k, v] of Object.entries(updates)) {
-    if (v === null || v === "") url.searchParams.delete(k);
-    else url.searchParams.set(k, v);
+    if (v === null || v === "") sp.delete(k);
+    else sp.set(k, v);
   }
-  window.history.replaceState(window.history.state, "", url);
-  window.dispatchEvent(new Event(URL_EVENT));
+  const s = sp.toString();
+  writeSearch(s ? `?${s}` : "");
+}
+
+/** The current query string plus hash, e.g. to carry them across a language switch. */
+export function useUrlSuffix(): string {
+  return useSyncExternalStore(subscribeUrl, () => readSearch() + readHash(), () => "");
+}
+
+/** The current hash without "#", decoded ("" on the server). */
+export function useHashTarget(): string {
+  return useSyncExternalStore(
+    subscribeUrl,
+    () => {
+      try {
+        return decodeURIComponent(readHash().slice(1));
+      } catch {
+        return readHash().slice(1);
+      }
+    },
+    () => "",
+  );
 }
 
 function subscribeStorage(cb: () => void) {
@@ -50,7 +61,10 @@ function subscribeStorage(cb: () => void) {
   };
 }
 
+const memoryFlags = new Set<string>();
+
 function readFlag(kind: "local" | "session", key: string) {
+  if (memoryFlags.has(`${kind}:${key}`)) return true;
   try {
     return (kind === "local" ? localStorage : sessionStorage).getItem(key) === "1";
   } catch {
@@ -64,6 +78,7 @@ export function useStoredFlag(key: string, kind: "local" | "session" = "local"):
 }
 
 export function setStoredFlag(key: string, kind: "local" | "session" = "local") {
+  memoryFlags.add(`${kind}:${key}`);
   try {
     (kind === "local" ? localStorage : sessionStorage).setItem(key, "1");
   } catch {}

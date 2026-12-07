@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useHashTarget } from "@/lib/client-hooks";
 import type { SecretLabel } from "@/data/secrets";
 
 export type SecretView = {
@@ -39,13 +40,7 @@ export function SecretsBoard({
   profileBase: string;
 }) {
   const [filter, setFilter] = useState<SecretLabel | "all">("all");
-  const [target, setTarget] = useState("");
-  useEffect(() => {
-    const sync = () => setTarget(decodeURIComponent(window.location.hash.slice(1)));
-    sync();
-    window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
-  }, []);
+  const target = useHashTarget();
   const shown = secrets.filter((s) => filter === "all" || s.label === filter);
 
   return (
