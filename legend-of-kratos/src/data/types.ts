@@ -201,4 +201,6 @@ export interface MediaItem {
   focus?: string;
   /** Set on the portrait crop of a character. */
   portrait?: string;
+  /** A 1920 px variant ("-md.webp") exists next to the file. */
+  md?: boolean;
 }

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { returningVisitor, watchErrors } from "./helpers";
 
-const routes = ["/", "/saga/", "/history/", "/timeline/", "/characters/", "/relationships/", "/family/", "/battles/", "/weapons/", "/realms/", "/greece/", "/gallery/", "/compare/", "/secrets/", "/search/", "/sources/"];
+const routes = ["/", "/saga/", "/history/", "/timeline/", "/characters/", "/relationships/", "/family/", "/battles/", "/weapons/", "/realms/", "/greece/", "/gallery/", "/compare/", "/secrets/", "/search/"];
 const deep = ["/characters/kratos/", "/characters/athena/", "/characters/odin/", "/characters/atreus/", "/realms/midgard/", "/realms/vanaheim/", "/realms/asgard/", "/realms/muspelheim/"];
 const titles: Record<string, RegExp> = { ru: /Легенда о Кратосе/, en: /The Legend of Kratos/ };
 

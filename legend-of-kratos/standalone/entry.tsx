@@ -31,7 +31,6 @@ import * as relationships from "@/app/[locale]/relationships/page";
 import * as saga from "@/app/[locale]/saga/page";
 import * as search from "@/app/[locale]/search/page";
 import * as secrets from "@/app/[locale]/secrets/page";
-import * as sources from "@/app/[locale]/sources/page";
 import * as timeline from "@/app/[locale]/timeline/page";
 import * as weapons from "@/app/[locale]/weapons/page";
 
@@ -57,7 +56,6 @@ const sections: Record<string, PageModule> = {
   saga,
   search,
   secrets,
-  sources,
   timeline,
   weapons,
 } as unknown as Record<string, PageModule>;

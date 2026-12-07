@@ -7,7 +7,7 @@ import { Breadcrumbs, GameTag, OutcomeBadge } from "@/components/ui";
 import { characterById, characters } from "@/data/characters";
 import { events } from "@/data/history";
 import { categoryLabel, battleGroupLabel } from "@/data/labels";
-import { mediaFor, portraitOf } from "@/data/media";
+import { mediaFor, portraitOf, srcSetOf } from "@/data/media";
 import { familyTree, relationshipGraphs, type RelType } from "@/data/relationships";
 import { getDictionary } from "@/lib/dictionary";
 import { href, locales, type L, type Locale, tr } from "@/lib/i18n";
@@ -101,6 +101,8 @@ export default async function CharacterPage({ params }: { params: Params }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={backdrop.src}
+            srcSet={srcSetOf(backdrop)}
+            sizes="100vw"
             alt=""
             aria-hidden
             className="absolute inset-0 h-full w-full scale-105 object-cover opacity-30 blur-[2px]"
@@ -129,7 +131,7 @@ export default async function CharacterPage({ params }: { params: Params }) {
           <div className="mt-8 flex flex-col gap-8 md:flex-row md:items-end">
             <div className="relative w-56 shrink-0 sm:w-64 lg:w-72">
               <div className={`relative aspect-[4/5] overflow-hidden border ${norse ? "border-frost/30" : "border-gold/30"} bg-basalt shadow-[0_30px_80px_-20px_rgba(0,0,0,.9)]`}>
-                <Portrait item={portrait} locale={locale} name={tr(c.name, locale)} small={false} priority />
+                <Portrait item={portrait} locale={locale} name={tr(c.name, locale)} small={false} priority emblem={{ sigil: c.sigil, era: c.era }} />
                 <div aria-hidden className="pointer-events-none absolute inset-0 shadow-[inset_0_0_60px_rgba(0,0,0,.55)]" />
               </div>
               <div className="absolute -bottom-6 -right-6 hidden sm:block">

@@ -1,15 +1,17 @@
-import { RealmSelect, type RealmCard } from "@/components/realms/RealmSelect";
-import { Note, PageHero, SectionTitle } from "@/components/ui";
+import { RealmAtlas } from "@/components/realms/RealmAtlas";
+import type { RealmCard } from "@/components/realms/RealmSelect";
+import { PageHero, SectionTitle } from "@/components/ui";
 import { collectibles, locationsFor, realms } from "@/data/norse-map";
 import { getDictionary } from "@/lib/dictionary";
 import { href, tr } from "@/lib/i18n";
 import { pageMeta, resolveLocale } from "@/lib/meta";
 import { realmMapLabels } from "@/lib/realm-labels";
+import { collectibleData, realmMapData } from "@/lib/realm-props";
 
 const title = { ru: "Девять миров", en: "The Nine Realms" };
 const lede = {
-  ru: "Схемы миров God of War (2018) и Ragnarök: регионы и места, их связи, события и персонажи, ограничения доступа и сверенные количества коллекционных предметов.",
-  en: "Schematics of the realms of God of War (2018) and Ragnarök: regions and places, how they connect, events and characters, access limits and verified collectible counts.",
+  ru: "Интерактивный атлас God of War (2018) и Ragnarök: выберите мир на Древе или во вкладках — карта откроется ниже. Масштаб, перемещение, регионы, пути между ними, события, персонажи и коллекционные предметы.",
+  en: "An interactive atlas of God of War (2018) and Ragnarök: pick a realm on the World Tree or in the tabs and its map opens below. Zoom, pan, regions, the routes between them, events, characters and collectibles.",
 };
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
@@ -36,17 +38,24 @@ export default async function RealmsPage({ params }: { params: Promise<{ locale:
 
   return (
     <>
-      <PageHero eyebrow={d.navGroups.worlds} title={tr(title, locale)} lede={tr(lede, locale)} sigil="tree" tone="norse">
-        <Note tone="frost">
-          {ru
-            ? "Изображения внутриигровых карт официально не публикуются, поэтому карты восстановлены по игровой географии: регионы, их расположение и связи. Коллекционные предметы даны сверенными количествами по регионам, без точек на карте."
-            : "Images of the in-game maps are not officially published, so these maps are reconstructed from in-game geography: the regions, where they lie and how they connect. Collectibles are given as verified counts per region, not as points on the map."}
-        </Note>
-      </PageHero>
+      <PageHero eyebrow={d.navGroups.worlds} title={tr(title, locale)} lede={tr(lede, locale)} sigil="tree" tone="norse" />
       <div className="container-wide py-12">
-        <RealmSelect
-          realms={cards}
+        <RealmAtlas
+          cards={cards}
+          entries={realms.map((r) => ({ ...realmMapData(r.id, locale), href: href(locale, `/realms/${r.id}`) }))}
+          collectibles={collectibleData(locale)}
+          mapLabels={ml}
+          locale={locale}
+          basePath={{ history: href(locale, "/history"), characters: href(locale, "/characters/") }}
           labels={{
+            atlas: ru ? "Атлас девяти миров" : "Atlas of the Nine Realms",
+            atlasLede: ru
+              ? "Колесо мыши или щипок — масштаб, перетаскивание — перемещение. Нажмите на регион, чтобы узнать о нём больше."
+              : "Use the wheel or pinch to zoom and drag to pan. Select a region to learn more about it.",
+            openPage: ru ? "Страница мира" : "Realm page",
+            realms: ru ? "Миры" : "Realms",
+          }}
+          selectLabels={{
             game2018: ml.game2018,
             ragnarok: ml.gameRagnarok,
             places: d.ui.locations,
@@ -55,8 +64,8 @@ export default async function RealmsPage({ params }: { params: Promise<{ locale:
             diagram: ru ? "Схема Иггдрасиля и девяти миров" : "Diagram of Yggdrasil and the nine realms",
             legend: d.ui.game,
             schematic: ru
-              ? "Схема по мотивам мифа: расположение миров условно и не повторяет игровой интерфейс."
-              : "A diagram inspired by the myth: the arrangement of the realms is symbolic and does not copy the game's interface.",
+              ? "Древо миров по мотивам мифа: нажмите на мир, чтобы открыть его карту в атласе."
+              : "The World Tree after the myth: select a realm to open its map in the atlas.",
           }}
         />
 

@@ -1,11 +1,10 @@
 import { GreekAtlas, type PlaceView } from "@/components/greece/GreekAtlas";
-import { MediaFigure } from "@/components/MediaFigure";
 import { PageHero } from "@/components/ui";
 import { characterById } from "@/data/characters";
 import { gameById } from "@/data/games";
 import { greekPlaces, placeGroups } from "@/data/greek-places";
 import { eventById } from "@/data/history";
-import { mediaById, mediaFor } from "@/data/media";
+import { mediaFor } from "@/data/media";
 import { getDictionary } from "@/lib/dictionary";
 import { href, tr } from "@/lib/i18n";
 import { pageMeta, resolveLocale } from "@/lib/meta";
@@ -25,7 +24,6 @@ export default async function GreecePage({ params }: { params: Promise<{ locale:
   const locale = await resolveLocale(params);
   const d = getDictionary(locale);
   const ru = locale === "ru";
-  const worldMap = mediaById["gow3-world-map-concept"];
   const places: PlaceView[] = greekPlaces.map((p) => ({
     id: p.id,
     name: tr(p.name, locale),
@@ -41,11 +39,6 @@ export default async function GreecePage({ params }: { params: Promise<{ locale:
   return (
     <>
       <PageHero eyebrow={d.navGroups.worlds} title={tr(title, locale)} lede={tr(lede, locale)} sigil="lightning" />
-      {worldMap && (
-        <div className="container-wide pt-12">
-          <MediaFigure item={worldMap} locale={locale} aspect="aspect-[16/9]" priority />
-        </div>
-      )}
       <div className="container-wide py-12">
         <GreekAtlas
           places={places}

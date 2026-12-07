@@ -8,7 +8,7 @@
 //                                      The soundtrack is left out and its player hidden, unless
 //                                      --audio is given (for a private copy, not for publishing).
 //   node standalone/build.mjs --laptop ONE file for a private copy on your own computer
-//                                      (standalone/dist-laptop/index.html): images up to 1920 px,
+//                                      (standalone/dist-laptop/index.html): images at native size (up to 4K),
 //                                      the 3D model and the soundtrack all inside; no size limit.
 import { build } from "esbuild";
 import postcss from "postcss";
@@ -42,10 +42,11 @@ async function mediaDataUris() {
   let bytes = 0;
   await Promise.all(
     ids.map(async (id) => {
-      const buf = await sharp(path.join(root, "public/media", `${id}.webp`))
-        .resize(LAPTOP ? { width: 1920, height: 1920, fit: "inside", withoutEnlargement: true } : { width: 1000, height: 1000, fit: "inside", withoutEnlargement: true })
-        .webp({ quality: LAPTOP ? 74 : 68, effort: 5 })
-        .toBuffer();
+      // Laptop copy: the bundled file as it is (native resolution, up to 4K), never re-encoded.
+      const file = path.join(root, "public/media", `${id}.webp`);
+      const buf = LAPTOP
+        ? await readFile(file)
+        : await sharp(file).resize({ width: 1000, height: 1000, fit: "inside", withoutEnlargement: true }).webp({ quality: 68, effort: 5 }).toBuffer();
       bytes += buf.length;
       map.set(id, `data:image/webp;base64,${buf.toString("base64")}`);
     }),
@@ -191,14 +192,14 @@ await rm(outDir, { recursive: true, force: true });
 await mkdir(outDir, { recursive: true });
 await writeFile(out, html);
 if (MULTI) {
-  // Every image the page names, both sizes; the model; the soundtrack.
+  // Every image the page names, in all its sizes; the model; the soundtrack.
   const text = await readFile(path.join(src, "data/media.ts"), "utf8");
   const ids = [...new Set([...text.matchAll(/"\/media\/([\w-]+)\.webp"/g)].map((m) => m[1]))];
   await mkdir(path.join(outDir, "media"), { recursive: true });
   const have = new Set(await readdir(path.join(root, "public/media")));
   let n = 0;
   for (const id of ids) {
-    for (const f of [`${id}.webp`, `${id}-sm.webp`]) {
+    for (const f of [`${id}.webp`, `${id}-sm.webp`, `${id}-md.webp`]) {
       if (!have.has(f)) continue;
       await copyFile(path.join(root, "public/media", f), path.join(outDir, "media", f));
       n++;

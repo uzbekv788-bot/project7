@@ -124,7 +124,8 @@ test.describe("interactive archive", () => {
     const box = page.locator("[aria-labelledby=lb-title]");
     await expect(box).toBeVisible();
     await expect(box.getByText(/Sony Interactive Entertainment/)).toBeVisible();
-    await expect(box.getByRole("link", { name: /Source:/ })).toHaveAttribute("href", /playstation\.com|steampowered\.com/);
+    // A discreet copyright line only: no promotional links out of the site.
+    await expect(box.locator("a[href^='http']")).toHaveCount(0);
     const first = await box.locator("h2").innerText();
     await page.keyboard.press("ArrowRight");
     await expect(box.locator("h2")).not.toHaveText(first);
@@ -157,26 +158,71 @@ test.describe("interactive archive", () => {
     expect(await page.locator("main li.relative").count()).toBeGreaterThan(before);
   });
 
-  test("soundtrack: off by default, plays on press and keeps playing across pages", async ({ page }) => {
+  test("atlas: the nine realms open in one interactive map with zoom", async ({ page }) => {
+    const watch = watchErrors(page);
+    await page.goto("/en/realms/");
+    const tabs = page.getByRole("tablist", { name: "Realms" }).getByRole("tab");
+    await expect(tabs).toHaveCount(9);
+    await expect(page.locator("#atlas-t")).toContainText("Midgard");
+    await page.getByRole("tab", { name: "Vanaheim" }).click();
+    await expect(page).toHaveURL(/realm=vanaheim/);
+    await expect(page.locator("#atlas-t")).toContainText("Vanaheim");
+    await expect(page.getByRole("tab", { name: "Vanaheim" })).toHaveAttribute("aria-selected", "true");
+    // Keyboard: arrow keys move between realms.
+    await page.getByRole("tab", { name: "Vanaheim" }).press("ArrowRight");
+    await expect(page.getByRole("tab", { selected: true })).not.toHaveText("Vanaheim");
+    const node = page.locator("#atlas-panel svg [role=button]").first();
+    await expect(node).toBeVisible();
+    watch.expectNone();
+  });
+
+  test("characters: every card shows an image or an emblem, and no portrait is shared", async ({ page }) => {
+    await page.goto("/en/characters/");
+    const cards = page.locator("main ul > li > a[aria-label]");
+    const n = await cards.count();
+    expect(n).toBeGreaterThan(60);
+    const info = await cards.evaluateAll((as) =>
+      as.map((a) => ({ img: a.querySelector("img")?.getAttribute("src") ?? null, emblem: !!a.querySelector("[data-emblem]") })),
+    );
+    for (const c of info) expect(c.img !== null || c.emblem).toBe(true);
+    const srcs = info.map((c) => c.img).filter(Boolean);
+    expect(new Set(srcs).size).toBe(srcs.length);
+    await expect(page.getByText("Image unavailable")).toHaveCount(0);
+  });
+});
+
+test.describe("soundtrack", () => {
+  test.beforeEach(async ({ page }) => returningVisitor(page, { music: true }));
+
+  test("soundtrack: starts by itself or on the first interaction, keeps playing across pages, pause is remembered", async ({ page }) => {
     const watch = watchErrors(page);
     await page.goto("/en/characters/");
-    const play = page.getByTestId("soundtrack").getByRole("button", { name: /Play music/ });
-    await expect(play).toHaveAttribute("aria-pressed", "false");
-    await play.click();
-    const pause = page.getByTestId("soundtrack").getByRole("button", { name: /Pause/ });
+    const panel = page.getByTestId("soundtrack");
+    const pause = panel.getByRole("button", { name: /Pause/ });
+    // Either the browser allowed autoplay, or the "Enable sound" prompt starts it.
+    const prompt = page.getByTestId("enable-sound");
+    await expect(pause.or(prompt)).toBeVisible({ timeout: 8000 });
+    if (await prompt.isVisible()) await prompt.click();
     await expect(pause).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("enable-sound")).toHaveCount(0);
+    expect(await page.evaluate(() => document.querySelectorAll("audio").length + ((window as unknown as { __lokAudio?: unknown }).__lokAudio ? 1 : 0))).toBe(1);
     await page.waitForTimeout(1500);
     const before = await page.evaluate(() => JSON.parse(sessionStorage.getItem("lok-music") ?? "{}").t ?? 0);
     expect(before).toBeGreaterThan(0);
     // Client-side navigation keeps the same track running.
     await page.getByRole("link", { name: /The Legend of Kratos/i }).first().click();
     await page.waitForURL(/\/en\/$/);
-    await expect(page.getByTestId("soundtrack").getByRole("button", { name: /Pause/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(panel.getByRole("button", { name: /Pause/ })).toHaveAttribute("aria-pressed", "true");
     await page.waitForTimeout(1500);
     const after = await page.evaluate(() => JSON.parse(sessionStorage.getItem("lok-music") ?? "{}").t ?? 0);
     expect(after).toBeGreaterThan(before);
-    await page.getByTestId("soundtrack").getByRole("button", { name: /Pause/ }).click();
+    await panel.getByRole("button", { name: /Pause/ }).click();
+    await expect(panel.getByRole("button", { name: /Play music/ })).toHaveAttribute("aria-pressed", "false");
+    // A pause is a choice: after a reload the music stays off and no prompt nags.
+    await page.reload();
+    await page.waitForTimeout(1200);
     await expect(page.getByTestId("soundtrack").getByRole("button", { name: /Play music/ })).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("enable-sound")).toHaveCount(0);
     watch.expectNone();
   });
 });

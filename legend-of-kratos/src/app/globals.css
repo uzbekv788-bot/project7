@@ -508,3 +508,24 @@ body {
   transform: translate3d(calc(var(--px, 0) * 8px), calc(var(--py, 0) * 5px), 0);
   transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+/* "Enable sound" prompt, shown only when the browser blocks the music */
+.lok-sound-prompt {
+  animation: lok-prompt-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both, lok-prompt-glow 2.8s ease-in-out 0.6s infinite;
+}
+@keyframes lok-prompt-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes lok-prompt-glow {
+  50% {
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6), 0 0 0 6px rgba(201, 162, 74, 0.12), 0 0 34px rgba(224, 112, 42, 0.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lok-sound-prompt {
+    animation: none;
+  }
+}

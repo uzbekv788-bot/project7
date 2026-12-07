@@ -8,6 +8,16 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { type GLTF, GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadBinary } from "@/lib/asset";
 
+// @react-three/fiber still creates a THREE.Clock for its frame loop, which three
+// r183+ reports as deprecated on every mount. Drop only that notice; every other
+// three.js message reaches the console unchanged.
+if (!THREE.getConsoleFunction()) {
+  THREE.setConsoleFunction((type: "log" | "warn" | "error", message: string, ...params: unknown[]) => {
+    if (type === "warn" && message.startsWith("THREE.Clock:")) return;
+    console[type](message, ...params);
+  });
+}
+
 /**
  * The supplied "Blades of Chaos" model (GLB), shown as two pairs: four copies of
  * the same mesh and material arranged as a symmetrical crossed X. Each diagonal
@@ -55,6 +65,11 @@ function loadModel(): Promise<GLTF> {
     });
   }
   return modelPromise;
+}
+
+/** Start reading the model in the background (e.g. from the home page) so the museum opens with it ready. */
+export function preloadBlades() {
+  loadModel().catch(() => {});
 }
 
 function useBladeMesh() {

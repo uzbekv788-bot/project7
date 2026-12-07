@@ -4,7 +4,7 @@ import { characterById } from "@/data/characters";
 import { games } from "@/data/games";
 import { media } from "@/data/media";
 import { getDictionary } from "@/lib/dictionary";
-import { href, tr } from "@/lib/i18n";
+import { tr } from "@/lib/i18n";
 import { pageMeta, resolveLocale } from "@/lib/meta";
 
 const title = { ru: "Галерея", en: "Gallery" };
@@ -57,13 +57,7 @@ export default async function GalleryPage({ params }: { params: Promise<{ locale
             next: d.ui.next,
           }}
         />
-        <p className="mt-10 font-sans text-sm text-marble-dim">
-          {ru ? "Все изображения © Sony Interactive Entertainment · Santa Monica Studio. Источник каждого кадра — на странице " : "All images © Sony Interactive Entertainment · Santa Monica Studio. The source of every image is listed on the "}
-          <a href={href(locale, "/sources")} className="text-gold-bright underline decoration-gold/40 underline-offset-2">
-            {ru ? "«Источники»" : "Sources page"}
-          </a>
-          .
-        </p>
+        <p className="mt-10 font-sans text-xs text-ash">© Sony Interactive Entertainment · Santa Monica Studio</p>
       </div>
     </>
   );

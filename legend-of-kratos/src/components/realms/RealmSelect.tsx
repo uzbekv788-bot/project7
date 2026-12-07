@@ -38,19 +38,36 @@ const accessTone: Record<Access, string> = {
   unreachable: "#8e1b1b",
 };
 
+export type RealmSelectLabels = {
+  game2018: string;
+  ragnarok: string;
+  places: string;
+  access: Record<Access, string>;
+  open: string;
+  diagram: string;
+  legend: string;
+  schematic: string;
+};
+
 export function RealmSelect({
   realms,
   labels,
+  selected,
+  onSelect,
 }: {
   realms: RealmCard[];
-  labels: { game2018: string; ragnarok: string; places: string; access: Record<Access, string>; open: string; diagram: string; legend: string; schematic: string };
+  labels: RealmSelectLabels;
+  /** The realm open in the atlas below, if any. */
+  selected?: string;
+  /** Open a realm in the atlas instead of navigating to its page. */
+  onSelect?: (id: string) => void;
 }) {
   const router = useRouter();
   const param = useSearchParam("game");
   const game: MapGame = param === "ragnarok" ? "ragnarok" : "gow2018";
   const [hover, setHover] = useState<string | null>(null);
   const pick = (g: MapGame) => setSearchParams({ game: g });
-  const go = (r: RealmCard) => router.push(`${r.href}?game=${game}`);
+  const go = (r: RealmCard) => (onSelect ? onSelect(r.id) : router.push(`${r.href}?game=${game}`));
   const hovered = realms.find((r) => r.id === hover);
 
   return (
@@ -94,12 +111,13 @@ export function RealmSelect({
             {realms.map((r) => {
               const [x, y] = POS[r.id] ?? [500, 370];
               const a = r.access[game];
-              const on = hover === r.id;
+              const on = hover === r.id || selected === r.id;
               return (
                 <g
                   key={r.id}
                   transform={`translate(${x} ${y})`}
-                  role="link"
+                  role={onSelect ? "button" : "link"}
+                  aria-pressed={onSelect ? selected === r.id : undefined}
                   tabIndex={0}
                   aria-label={`${r.name} — ${labels.access[a]}`}
                   className="cursor-pointer outline-none [&:focus-visible_.fr]:opacity-100"
@@ -116,7 +134,7 @@ export function RealmSelect({
                   }}
                 >
                   <circle r="60" fill={r.tone.base} stroke={r.tone.glow} strokeOpacity={on ? 0.9 : 0.4} strokeWidth="2" />
-                  <circle className="fr opacity-0" r="68" fill="none" stroke="#e6c67e" strokeWidth="2" />
+                  <circle className={selected === r.id ? "fr opacity-100" : "fr opacity-0"} r="68" fill="none" stroke="#e6c67e" strokeWidth="2" />
                   <circle r="48" fill="none" stroke={r.tone.accent} strokeOpacity=".25" />
                   <circle cx="40" cy="-40" r="8" fill={accessTone[a]} stroke="#0a0908" strokeWidth="3" />
                   <text y="-4" textAnchor="middle" fontSize="19" fill="#ede6d8" className="font-display">
@@ -151,16 +169,30 @@ export function RealmSelect({
             <ul className="space-y-2">
               {realms.map((r) => (
                 <li key={r.id}>
-                  <Link href={`${r.href}?game=${game}`} className="flex items-center justify-between gap-4 border-b border-frost/10 py-2 hover:text-gold-bright" onMouseEnter={() => setHover(r.id)}>
-                    <span>
-                      <span className="font-display text-xl text-marble">{r.name}</span>
-                      <span className="ml-2 font-sans text-xs text-ash">{r.kind}</span>
-                    </span>
-                    <span className="flex items-center gap-2 font-sans text-[0.7rem] text-marble-dim">
-                      {labels.access[r.access[game]]}
-                      <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: accessTone[r.access[game]] }} />
-                    </span>
-                  </Link>
+                  {(() => {
+                    const inner = (
+                      <>
+                        <span>
+                          <span className="font-display text-xl text-marble">{r.name}</span>
+                          <span className="ml-2 font-sans text-xs text-ash">{r.kind}</span>
+                        </span>
+                        <span className="flex items-center gap-2 font-sans text-[0.7rem] text-marble-dim">
+                          {labels.access[r.access[game]]}
+                          <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: accessTone[r.access[game]] }} />
+                        </span>
+                      </>
+                    );
+                    const cls = `flex w-full items-center justify-between gap-4 border-b border-frost/10 py-2 text-left hover:text-gold-bright ${selected === r.id ? "text-gold-bright" : ""}`;
+                    return onSelect ? (
+                      <button type="button" className={cls} aria-pressed={selected === r.id} onClick={() => onSelect(r.id)} onMouseEnter={() => setHover(r.id)}>
+                        {inner}
+                      </button>
+                    ) : (
+                      <Link href={`${r.href}?game=${game}`} className={cls} onMouseEnter={() => setHover(r.id)}>
+                        {inner}
+                      </Link>
+                    );
+                  })()}
                 </li>
               ))}
             </ul>

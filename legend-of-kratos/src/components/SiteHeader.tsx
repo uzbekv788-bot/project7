@@ -7,7 +7,7 @@ import { href, type L, type Locale, tr } from "@/lib/i18n";
 import { getDictionary } from "@/lib/dictionary";
 import { navGroups, type NavKey } from "@/lib/site";
 import { Sigil } from "./Sigil";
-import { SoundtrackControl, SoundtrackPanel } from "./sound/SoundProvider";
+import { SoundPrompt, SoundtrackControl, SoundtrackPanel } from "./sound/SoundProvider";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { openSearch } from "./SearchPalette";
 
@@ -27,7 +27,6 @@ const blurbs: Record<NavKey, L> = {
   gallery: { ru: "Официальные кадры и арты из игр", en: "Official screenshots and artwork from the games" },
   secrets: { ru: "Пасхалки, факты и теории — с пометками", en: "Easter eggs, facts and theories, labelled" },
   search: { ru: "Поиск по архиву", en: "Search the archive" },
-  sources: { ru: "Источники, авторы и лицензии", en: "Sources, credits and licences" },
 };
 
 function isActive(pathname: string, locale: Locale, path: string) {
@@ -231,6 +230,7 @@ export function SiteHeader({ locale }: { locale: Locale }) {
           </div>
         </div>
       </header>
+      <SoundPrompt locale={locale} />
 
       {/* Mobile drawer */}
       <div

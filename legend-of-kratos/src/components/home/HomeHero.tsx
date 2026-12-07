@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type HeroSlide = { src: string; focus?: string; alt: string };
-export type HeroMontage = { src: string; focus?: string; label: string };
+export type HeroSlide = { src: string; srcSet?: string; focus?: string; alt: string };
+export type HeroMontage = { src: string; srcSet?: string; focus?: string; label: string };
 
 type Copy = {
   eyebrow: string;
@@ -59,12 +59,32 @@ export function HomeHero({ copy, slides, montage }: { copy: Copy; slides: HeroSl
     return () => window.clearInterval(t);
   }, [reduce, entering, slides.length]);
 
+  // Read the Blades of Chaos 3D model in the background, so the museum opens with it ready.
+  // Starts after the hero has settled and only when the browser is idle; skipped on data saver.
+  useEffect(() => {
+    if (!loaded) return;
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
+    const start = () => void import("@/components/three/BladesViewer").then((m) => m.preloadBlades());
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) {
+      const id = ric(start, { timeout: 4000 });
+      return () => window.cancelIdleCallback?.(id);
+    }
+    const t = window.setTimeout(start, 1500);
+    return () => window.clearTimeout(t);
+  }, [loaded]);
+
   // Warm the cache for the next slide and the montage once the first image is in.
   useEffect(() => {
     if (!loaded) return;
     for (const s of [...slides.slice(1), ...montage]) {
       const img = new Image();
       img.decoding = "async";
+      if (s.srcSet) {
+        img.sizes = "100vw";
+        img.srcset = s.srcSet;
+      }
       img.src = s.src;
     }
   }, [loaded, slides, montage]);
@@ -122,6 +142,8 @@ export function HomeHero({ copy, slides, montage }: { copy: Copy; slides: HeroSl
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={s.src}
+              srcSet={s.srcSet}
+              sizes="100vw"
               alt=""
               loading={i === 0 ? "eager" : "lazy"}
               fetchPriority={i === 0 ? "high" : "auto"}
@@ -264,7 +286,7 @@ export function HomeHero({ copy, slides, montage }: { copy: Copy; slides: HeroSl
                 transition={{ duration: MONTAGE_STEP * 1.6, delay: 0.15 + i * MONTAGE_STEP, ease: "easeInOut", times: [0, 0.3, 0.7, 1] }}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={m.src} alt="" className="h-full w-full object-cover" style={{ objectPosition: m.focus ?? "50% 50%" }} />
+                <img src={m.src} srcSet={m.srcSet} sizes="100vw" alt="" className="h-full w-full object-cover" style={{ objectPosition: m.focus ?? "50% 50%" }} />
                 <div className="absolute inset-0 bg-[radial-gradient(70%_60%_at_50%_50%,transparent,rgba(10,9,8,.75))]" />
                 <motion.p
                   className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center font-display text-[clamp(2rem,6vw,5rem)] tracking-[0.18em] text-marble [text-shadow:0_4px_40px_rgba(0,0,0,.9)]"

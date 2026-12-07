@@ -1,44 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import type { MediaItem } from "@/data/types";
+import { CharacterEmblem } from "@/components/characters/CharacterEmblem";
+import type { MediaItem, SigilKey } from "@/data/types";
 import type { Locale } from "@/lib/i18n";
+import { srcSetOf } from "@/lib/srcset";
 
-type Labels = { source: string; supplied: string; unavailable: string; unavailableBody: string };
+type Labels = { unavailable: string; unavailableBody: string };
 
 const L: Record<Locale, Labels> = {
   ru: {
-    source: "Источник",
-    supplied: "Предоставлено владельцем сайта",
     unavailable: "Изображение недоступно",
     unavailableBody: "Официальное изображение будет добавлено.",
   },
   en: {
-    source: "Source",
-    supplied: "Supplied by the site owner",
     unavailable: "Image unavailable",
     unavailableBody: "An official image will be added.",
   },
 };
 
-/** Credit line shared by figures, the lightbox and the sources page. */
-export function Attribution({ item, locale, className = "" }: { item: MediaItem; locale: Locale; className?: string }) {
-  const t = L[locale];
-  return (
-    <p className={`font-sans text-[0.72rem] leading-relaxed text-ash ${className}`}>
-      {item.credit}
-      {item.sourceUrl ? (
-        <>
-          {" · "}
-          <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="underline decoration-gold/40 underline-offset-2 hover:text-gold-bright">
-            {t.source}: {item.sourceName ?? item.sourceUrl} ↗
-          </a>
-        </>
-      ) : item.supplied ? (
-        <> · {t.supplied}</>
-      ) : null}
-    </p>
-  );
+/** Discreet copyright line shared by figures and the lightbox. */
+export function Attribution({ item, className = "" }: { item: MediaItem; locale?: Locale; className?: string }) {
+  return <p className={`font-sans text-[0.66rem] leading-relaxed text-ash/80 ${className}`}>{item.credit}</p>;
 }
 
 /** The clean empty state used wherever no genuine game image exists yet. */
@@ -69,6 +52,7 @@ export function MediaFigure({
   className = "",
   fit = "cover",
   priority = false,
+  sizes = "(min-width: 1024px) 60vw, 100vw",
 }: {
   item: MediaItem;
   locale: Locale;
@@ -78,6 +62,8 @@ export function MediaFigure({
   className?: string;
   fit?: "cover" | "contain";
   priority?: boolean;
+  /** Rendered width hint for the responsive sources. */
+  sizes?: string;
 }) {
   const [failed, setFailed] = useState(false);
   const title = item.title[locale];
@@ -89,6 +75,8 @@ export function MediaFigure({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={src}
+            srcSet={small ? undefined : srcSetOf(item)}
+            sizes={small ? undefined : sizes}
             alt={title}
             width={item.width}
             height={item.height}
@@ -113,7 +101,7 @@ export function MediaFigure({
   );
 }
 
-/** A character portrait: the official image when one exists, the clean empty state otherwise. */
+/** A character portrait: the official image when one exists, else the character's emblem card. */
 export function Portrait({
   item,
   locale,
@@ -122,6 +110,7 @@ export function Portrait({
   small = true,
   compact = false,
   priority = false,
+  emblem,
 }: {
   item?: MediaItem;
   locale: Locale;
@@ -130,13 +119,21 @@ export function Portrait({
   small?: boolean;
   compact?: boolean;
   priority?: boolean;
+  emblem?: { sigil: SigilKey; era: "greek" | "norse" };
 }) {
   const [failed, setFailed] = useState(false);
-  if (!item || failed) return <ImageUnavailable locale={locale} compact={compact} className={className} />;
+  if (!item || failed)
+    return emblem ? (
+      <CharacterEmblem sigil={emblem.sigil} era={emblem.era} name={name} size={compact ? "sm" : "lg"} className={className} />
+    ) : (
+      <ImageUnavailable locale={locale} compact={compact} className={className} />
+    );
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={small ? item.src.replace(/\.webp$/, "-sm.webp") : item.src}
+      srcSet={small ? undefined : srcSetOf(item)}
+      sizes={small ? undefined : "(min-width: 640px) 288px, 224px"}
       alt={name}
       width={item.width}
       height={item.height}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Attribution } from "@/components/MediaFigure";
 import type { MediaItem } from "@/data/types";
+import { srcSetOf } from "@/lib/srcset";
 import type { Locale } from "@/lib/i18n";
 
 export type GalleryItem = MediaItem & { gameIds: string[] };
@@ -84,7 +85,8 @@ export function GalleryGrid({
   );
   const current = open !== null ? shown[open] : null;
 
-  const step = useCallback((d: number) => setOpen((i) => (i === null ? i : (i + d + shown.length) % shown.length)), [shown.length]);
+  const count = shown.length;
+  const step = useCallback((d: number) => setOpen((i) => (i === null ? i : (i + d + count) % count)), [count]);
   const close = useCallback(() => {
     setOpen(null);
     lastFocus.current?.focus();
@@ -200,7 +202,7 @@ export function GalleryGrid({
           </div>
           <div className="relative flex min-h-0 flex-1 items-center justify-center px-14 sm:px-20" onClick={(e) => e.target === e.currentTarget && close()}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img key={current.id} src={current.src} alt={current.title[locale]} width={current.width} height={current.height} className="max-h-full max-w-full object-contain shadow-[0_30px_80px_rgba(0,0,0,.6)]" />
+            <img key={current.id} src={current.src} srcSet={srcSetOf(current)} sizes="100vw" alt={current.title[locale]} width={current.width} height={current.height} className="max-h-full max-w-full object-contain shadow-[0_30px_80px_rgba(0,0,0,.6)]" />
             {shown.length > 1 && (
               <>
                 <button type="button" onClick={() => step(-1)} aria-label={labels.prev} className="absolute left-2 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center border border-gold/30 bg-obsidian/70 text-xl text-gold-bright hover:bg-gold/10 sm:left-5">

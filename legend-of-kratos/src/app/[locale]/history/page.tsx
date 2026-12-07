@@ -112,7 +112,7 @@ export default async function HistoryPage({ params }: { params: Promise<{ locale
                   <section id={ch.id} aria-labelledby={`${ch.id}-t`} className="mb-20 scroll-mt-28">
                     {chapterImage(ch.id) && (
                       <div className="mb-8">
-                        <MediaFigure item={chapterImage(ch.id)!} locale={locale} aspect="aspect-[21/9]" showCaption={false} />
+                        <MediaFigure item={chapterImage(ch.id)!} locale={locale} aspect="aspect-[21/9]" showCaption={false} sizes="100vw" />
                         <Attribution item={chapterImage(ch.id)!} locale={locale} className="mt-2" />
                       </div>
                     )}

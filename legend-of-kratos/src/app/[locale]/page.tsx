@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { HomeHero, type HeroMontage, type HeroSlide } from "@/components/home/HomeHero";
-import { mediaById } from "@/data/media";
+import { mediaById, srcSetOf } from "@/data/media";
 import { chapterImage } from "@/data/chapter-media";
 import { Reveal } from "@/components/client";
 import { Medallion, Sigil } from "@/components/Sigil";
@@ -97,23 +97,23 @@ const method: { icon: SigilKey; title: L; body: L }[] = [
 
 const HERO: { id: string; focus?: string }[] = [
   { id: "r-keyart-bg", focus: "50% 45%" },
-  { id: "gow18-lake", focus: "50% 40%" },
+  { id: "gow18-climb", focus: "50% 45%" },
   { id: "val-throne", focus: "55% 40%" },
   { id: "realm-muspelheim", focus: "50% 50%" },
   { id: "realm-vanaheim", focus: "50% 50%" },
 ];
 const MONTAGE: { id: string; label: L }[] = [
   { id: "val-throne", label: { ru: "Олимп", en: "Olympus" } },
-  { id: "gow18-lake", label: { ru: "Мидгард", en: "Midgard" } },
+  { id: "gow18-climb", label: { ru: "Мидгард", en: "Midgard" } },
   { id: "realm-jotunheim", label: { ru: "Йотунхейм", en: "Jotunheim" } },
   { id: "r-keyart-bg", label: { ru: "Рагнарёк", en: "Ragnarök" } },
 ];
 
 function heroSlides(locale: Locale): HeroSlide[] {
-  return HERO.filter((h) => mediaById[h.id]).map((h) => ({ src: mediaById[h.id].src, focus: h.focus ?? mediaById[h.id].focus, alt: tr(mediaById[h.id].title, locale) }));
+  return HERO.filter((h) => mediaById[h.id]).map((h) => ({ src: mediaById[h.id].src, srcSet: srcSetOf(mediaById[h.id]), focus: h.focus ?? mediaById[h.id].focus, alt: tr(mediaById[h.id].title, locale) }));
 }
 function heroMontage(locale: Locale): HeroMontage[] {
-  return MONTAGE.filter((m) => mediaById[m.id]).map((m) => ({ src: mediaById[m.id].src, focus: mediaById[m.id].focus, label: tr(m.label, locale) }));
+  return MONTAGE.filter((m) => mediaById[m.id]).map((m) => ({ src: mediaById[m.id].src, srcSet: srcSetOf(mediaById[m.id]), focus: mediaById[m.id].focus, label: tr(m.label, locale) }));
 }
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
@@ -297,11 +297,6 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               </Reveal>
             ))}
           </div>
-          <p className="mt-12">
-            <Link href={href(locale, "/sources")} className="btn btn-ghost">
-              {d.nav.sources}
-            </Link>
-          </p>
         </div>
       </section>
     </>

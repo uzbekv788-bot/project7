@@ -6,7 +6,7 @@ import { useRef } from "react";
 
 export type SagaSceneData = {
   id: string;
-  image?: { src: string; focus?: string; title: string; credit: string };
+  image?: { src: string; srcSet?: string; focus?: string; title: string; credit: string };
   index: number;
   eyebrow: string;
   title: string;
@@ -33,7 +33,7 @@ export function SagaScene({ s, total }: { s: SagaSceneData; total: number }) {
         {s.image && (
           <motion.div className="absolute inset-[-6%]" style={{ y: yBack, scale, opacity: imgOpacity }} aria-hidden>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={s.image.src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" style={{ objectPosition: s.image.focus ?? "50% 50%" }} />
+            <img src={s.image.src} srcSet={s.image.srcSet} sizes="100vw" alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" style={{ objectPosition: s.image.focus ?? "50% 50%" }} />
           </motion.div>
         )}
         <div

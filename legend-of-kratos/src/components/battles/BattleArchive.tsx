@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ImageUnavailable } from "@/components/MediaFigure";
+import { CharacterEmblem } from "@/components/characters/CharacterEmblem";
 import type { BattleGroup, Outcome, SigilKey } from "@/data/types";
 import type { Locale } from "@/lib/i18n";
 
@@ -36,7 +36,6 @@ export function BattleArchive({
   items,
   groups,
   labels,
-  locale,
 }: {
   locale: Locale;
   items: BattleCard[];
@@ -112,7 +111,7 @@ export function BattleArchive({
                             // eslint-disable-next-line @next/next/no-img-element
                             <img src={b.image.src} alt={b.name} loading="lazy" decoding="async" className="h-full w-full object-cover" style={{ objectPosition: b.image.focus }} />
                           ) : (
-                            <ImageUnavailable locale={locale} compact className="!p-1 [&_p]:!text-[0.5rem]" />
+                            <CharacterEmblem sigil={b.sigil} era={b.era} name={b.name} size="sm" />
                           )}
                         </div>
                         <div className="min-w-0 flex-1">

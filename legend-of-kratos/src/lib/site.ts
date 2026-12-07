@@ -37,7 +37,6 @@ export const navGroups: { key: keyof Dictionary["navGroups"]; items: { key: NavK
       { key: "weapons", path: "/weapons" },
       { key: "gallery", path: "/gallery" },
       { key: "secrets", path: "/secrets" },
-      { key: "sources", path: "/sources" },
     ],
   },
 ];
@@ -59,5 +58,4 @@ export const staticRoutes = [
   "/compare",
   "/secrets",
   "/search",
-  "/sources",
 ];

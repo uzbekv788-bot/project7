@@ -16,11 +16,22 @@ export function watchErrors(page: Page) {
   };
 }
 
-/** Accept the spoiler gate up front unless a test wants it. */
-export async function returningVisitor(page: Page, { spoilers = true } = {}) {
-  await page.addInitScript((ok) => {
-    try {
-      if (ok) localStorage.setItem("lok-spoilers-ok", "1");
-    } catch {}
-  }, spoilers);
+/**
+ * Accept the spoiler gate up front unless a test wants it. Unless `music` is set, the
+ * visitor has turned the soundtrack off before: a playing track keeps a media
+ * connection open, so pages would never reach "network idle".
+ */
+export async function returningVisitor(page: Page, { spoilers = true, music = false } = {}) {
+  await page.addInitScript(
+    ({ ok, music }) => {
+      try {
+        if (ok) localStorage.setItem("lok-spoilers-ok", "1");
+        if (!music && !sessionStorage.getItem("lok-test-init")) {
+          sessionStorage.setItem("lok-test-init", "1");
+          localStorage.setItem("lok-music-pref", "off");
+        }
+      } catch {}
+    },
+    { ok: spoilers, music },
+  );
 }

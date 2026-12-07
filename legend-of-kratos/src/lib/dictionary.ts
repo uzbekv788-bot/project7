@@ -21,7 +21,6 @@ const ru = {
     compare: "Греция и Север",
     secrets: "Тайны",
     search: "Поиск",
-    sources: "Источники",
   },
   navGroups: {
     story: "Сказание",
@@ -188,7 +187,6 @@ const en: typeof ru = {
     compare: "Greek vs Norse",
     secrets: "Secrets",
     search: "Search",
-    sources: "Sources",
   },
   navGroups: {
     story: "The Saga",

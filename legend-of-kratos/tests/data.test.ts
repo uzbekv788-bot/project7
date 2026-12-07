@@ -1,4 +1,5 @@
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { characterById, characters } from "@/data/characters";
@@ -151,6 +152,16 @@ describe("media", () => {
     const portraits = media.filter((m) => m.portrait);
     expect(unique(portraits.map((m) => m.portrait!))).toBe(true);
     for (const m of portraits) expect(characterById[m.portrait!], m.id).toBeDefined();
+  });
+  it("no two characters share the same portrait picture", () => {
+    const hashes = media.filter((m) => m.portrait).map((m) => createHash("sha1").update(readFileSync(join(pub, m.src))).digest("hex"));
+    expect(unique(hashes)).toBe(true);
+  });
+  it("large images ship a 1920 px variant for responsive loading", () => {
+    for (const m of media) {
+      if (m.md) expect(existsSync(join(pub, m.src.replace(/\.webp$/, "-md.webp"))), m.id).toBe(true);
+      if (!m.portrait && m.width > 2000) expect(m.md, m.id).toBe(true);
+    }
   });
 });
 

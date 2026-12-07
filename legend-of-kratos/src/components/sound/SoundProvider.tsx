@@ -6,10 +6,14 @@ import type { Locale } from "@/lib/i18n";
 
 /**
  * The site's soundtrack: one audio element for the whole visit, kept outside
- * React so page changes never restart it. It never starts on its own; after the
- * visitor presses play, the position, volume and play state are remembered for
- * the session, so a full page load (e.g. switching language) carries on from
- * the same moment.
+ * React so page changes never restart it, and it loops forever.
+ *
+ * It tries to start on its own as soon as the page opens. Browsers usually block
+ * sound until the visitor interacts with the page; then an "Enable sound" button
+ * appears and the first click, tap or key press anywhere starts the music.
+ * Pressing pause is remembered and the music then stays off until the visitor
+ * presses play again. The position and volume are remembered too, so a full
+ * page load (e.g. switching language) carries on from the same moment.
  */
 
 export const TRACK = {
@@ -29,10 +33,14 @@ type State = {
   /** iOS ignores element volume; the slider is hidden there. */
   volumeControl: boolean;
   supported: boolean;
+  /** The browser refused to start the music before an interaction. */
+  blocked: boolean;
 };
 
 const SESSION_KEY = "lok-music";
 const VOLUME_KEY = "lok-music-volume";
+/** "off" after the visitor pauses: the site then never starts the music by itself. */
+const PREF_KEY = "lok-music-pref";
 const DEFAULT_VOLUME = 0.55;
 
 let state: State = {
@@ -44,6 +52,7 @@ let state: State = {
   loading: false,
   volumeControl: true,
   supported: false,
+  blocked: false,
 };
 const SERVER_STATE = state;
 const listeners = new Set<() => void>();
@@ -91,9 +100,18 @@ function rampTo(to: number, ms: number, done?: () => void) {
   fade = requestAnimationFrame(step);
 }
 
+type AudioWindow = Window & { __lokAudio?: HTMLAudioElement };
+
 function element(): HTMLAudioElement {
   if (audio) return audio;
+  // One audio element per page, even if this module is evaluated twice (hot reload).
+  const w = window as AudioWindow;
+  if (w.__lokAudio) {
+    w.__lokAudio.pause();
+    w.__lokAudio.src = "";
+  }
   const a = new Audio();
+  w.__lokAudio = a;
   a.preload = "auto";
   a.loop = true;
   a.src = asset(TRACK.src);
@@ -114,26 +132,48 @@ function element(): HTMLAudioElement {
   a.addEventListener("pause", () => {
     if (state.playing && !a.ended) set({ playing: false });
   });
+  // `loop` restarts the track; this is a safety net for browsers that fire "ended" anyway.
+  a.addEventListener("ended", () => {
+    if (!state.playing) return;
+    a.currentTime = 0;
+    void a.play().catch(() => set({ playing: false }));
+  });
   a.addEventListener("error", () => set({ playing: false, loading: false }));
   audio = a;
   return a;
 }
 
-export async function play() {
+function setPref(v: "on" | "off") {
+  try {
+    localStorage.setItem(PREF_KEY, v);
+  } catch {}
+}
+
+/** Start the music. `auto` = the site's own attempt, which the browser may refuse. */
+export async function play(auto = false) {
   const a = element();
+  if (state.playing && !a.paused) return;
   set({ playing: true, loading: a.readyState < 3 });
+  if (!auto) setPref("on");
   a.volume = 0;
   try {
     await a.play();
-    rampTo(target(), 1400);
+    stopWaiting();
+    set({ blocked: false });
+    rampTo(target(), auto ? 2200 : 1400);
     save();
-  } catch {
+  } catch (e) {
     set({ playing: false, loading: false });
+    // NotAllowedError: no interaction yet. Wait for the first one.
+    if ((e as DOMException)?.name === "NotAllowedError") waitForInteraction();
     save();
   }
 }
 
 export function pause() {
+  stopWaiting();
+  set({ blocked: false });
+  setPref("off");
   if (!audio) return;
   set({ playing: false });
   save();
@@ -144,6 +184,31 @@ export function pause() {
 export function toggle() {
   if (state.playing) pause();
   else void play();
+}
+
+/* ---------- start on the first interaction when autoplay is blocked ---------- */
+const GESTURES = ["pointerdown", "keydown", "touchend"] as const;
+let waiting = false;
+
+function onGesture(e: Event) {
+  // The sound controls handle their own clicks (otherwise a click on "pause" would start and stop it at once).
+  if ((e.target as Element | null)?.closest?.("[data-sound-control]")) return;
+  if (e instanceof KeyboardEvent && (e.key === "Tab" || e.key === "Shift" || e.key === "Escape")) return;
+  stopWaiting();
+  void play(true);
+}
+
+function waitForInteraction() {
+  set({ blocked: true });
+  if (waiting) return;
+  waiting = true;
+  for (const g of GESTURES) window.addEventListener(g, onGesture, { capture: true });
+}
+
+function stopWaiting() {
+  if (!waiting) return;
+  waiting = false;
+  for (const g of GESTURES) window.removeEventListener(g, onGesture, { capture: true });
 }
 
 export function setVolume(v: number) {
@@ -202,8 +267,12 @@ function restore() {
     if (a.readyState >= 1) apply();
     else a.addEventListener("loadedmetadata", apply, { once: true });
   }
-  // Continue only what the visitor started earlier in this session.
-  if (saved?.playing) void play();
+  let pref: string | null = null;
+  try {
+    pref = localStorage.getItem(PREF_KEY);
+  } catch {}
+  // Start by itself unless the visitor switched the music off.
+  if (pref !== "off") void play(true);
   window.addEventListener("pagehide", save);
 }
 
@@ -219,8 +288,10 @@ export function SoundProvider({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-const T: Record<Locale, { play: string; pause: string; volume: string; mute: string; unmute: string; soundtrack: string; position: string; panel: string }> = {
+const T: Record<Locale, { play: string; pause: string; volume: string; mute: string; unmute: string; soundtrack: string; position: string; panel: string; enable: string; enableHint: string }> = {
   ru: {
+    enable: "Включить звук",
+    enableHint: "Браузер ждёт вашего действия, чтобы включить музыку",
     play: "Включить музыку",
     pause: "Пауза",
     volume: "Громкость",
@@ -231,6 +302,8 @@ const T: Record<Locale, { play: string; pause: string; volume: string; mute: str
     panel: "Музыка: громкость и трек",
   },
   en: {
+    enable: "Enable sound",
+    enableHint: "Your browser is waiting for you before it plays music",
     play: "Play music",
     pause: "Pause",
     volume: "Volume",
@@ -298,7 +371,7 @@ export function SoundtrackPanel({ locale, compact = false }: { locale: Locale; c
   const level = s.muted ? 0 : s.volume;
   const duration = s.duration || 276;
   return (
-    <div className="font-sans">
+    <div className="font-sans" data-sound-control>
       <div className="flex items-center gap-4">
         <button
           type="button"
@@ -394,7 +467,7 @@ export function SoundtrackControl({ locale }: { locale: Locale }) {
   if (!s.supported) return null;
 
   return (
-    <div ref={wrap} className="relative flex items-center" data-testid="soundtrack">
+    <div ref={wrap} className="relative flex items-center" data-testid="soundtrack" data-sound-control>
       <button
         type="button"
         onClick={toggle}
@@ -431,6 +504,32 @@ export function SoundtrackControl({ locale }: { locale: Locale }) {
       >
         <SoundtrackPanel locale={locale} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * Shown only when the browser refused to start the music by itself: a clear
+ * button to switch the sound on (any other click on the page starts it too).
+ */
+export function SoundPrompt({ locale }: { locale: Locale }) {
+  const s = useSoundtrack();
+  const t = T[locale];
+  if (!s.supported || !s.blocked || s.playing) return null;
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-[60] flex justify-center px-4" data-sound-control>
+      <button
+        type="button"
+        onClick={() => void play()}
+        title={t.enableHint}
+        data-testid="enable-sound"
+        className="lok-sound-prompt pointer-events-auto flex min-h-12 items-center gap-3 rounded-full border border-gold/50 bg-obsidian/90 py-2 pl-2.5 pr-6 font-sans text-[0.78rem] font-semibold uppercase tracking-[0.24em] text-gold-bright shadow-[0_18px_50px_rgba(0,0,0,.6)] backdrop-blur-md transition-colors hover:border-gold hover:text-marble"
+      >
+        <span className="lok-play grid h-9 w-9 place-items-center rounded-full text-obsidian">
+          <SpeakerIcon level={1} />
+        </span>
+        {t.enable}
+      </button>
     </div>
   );
 }

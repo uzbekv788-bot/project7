@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ReadingProgress } from "@/components/client";
 import { SagaRail, SagaScene, type SagaSceneData } from "@/components/saga/SagaScene";
-import { mediaById } from "@/data/media";
+import { mediaById, srcSetOf } from "@/data/media";
 import { getDictionary } from "@/lib/dictionary";
 import { href, type L, tr } from "@/lib/i18n";
 import { pageMeta, resolveLocale } from "@/lib/meta";
@@ -185,7 +185,7 @@ export default async function SagaPage({ params }: { params: Promise<{ locale: s
   const data: SagaSceneData[] = scenes.map((s, i) => ({
     id: s.id,
     image: mediaById[s.image]
-      ? { src: mediaById[s.image].src, focus: s.focus ?? mediaById[s.image].focus, title: tr(mediaById[s.image].title, locale), credit: mediaById[s.image].credit }
+      ? { src: mediaById[s.image].src, srcSet: srcSetOf(mediaById[s.image]), focus: s.focus ?? mediaById[s.image].focus, title: tr(mediaById[s.image].title, locale), credit: mediaById[s.image].credit }
       : undefined,
     index: i,
     eyebrow: tr(s.eyebrow, locale),
@@ -203,7 +203,7 @@ export default async function SagaPage({ params }: { params: Promise<{ locale: s
       <header className="grain vignette relative grid h-[100svh] min-h-[560px] place-items-center overflow-hidden text-center">
         {mediaById["gow3-keyart"] && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img aria-hidden src={mediaById["gow3-keyart"].src} alt="" className="kenburns absolute inset-0 h-full w-full object-cover opacity-30" style={{ objectPosition: "50% 45%" }} />
+          <img aria-hidden src={mediaById["gow3-keyart"].src} srcSet={srcSetOf(mediaById["gow3-keyart"])} sizes="100vw" alt="" className="kenburns absolute inset-0 h-full w-full object-cover opacity-30" style={{ objectPosition: "50% 45%" }} />
         )}
         <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(45% 55% at 50% 50%, rgba(10,9,8,.35), rgba(10,9,8,.92) 75%), linear-gradient(180deg, transparent 60%, #0a0908)" }} />
         <div className="container-wide relative z-[2]">

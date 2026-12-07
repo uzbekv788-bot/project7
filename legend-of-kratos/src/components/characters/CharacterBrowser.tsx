@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ImageUnavailable } from "@/components/MediaFigure";
 import { Medallion } from "@/components/Sigil";
+import { CharacterEmblem } from "./CharacterEmblem";
 import type { SigilKey } from "@/data/types";
 import { normalize } from "@/lib/search";
 
@@ -144,12 +144,14 @@ export function CharacterBrowser({ items, labels }: { items: CharacterCard[]; la
                       className="h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]"
                     />
                   ) : (
-                    <ImageUnavailable locale={labels.locale} compact />
+                    <CharacterEmblem sigil={c.sigil} era={c.era} name={c.name} className="transition duration-700 group-hover:scale-[1.04]" />
                   )}
                   <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-obsidian/90 to-transparent" />
-                  <span className="absolute bottom-3 left-1/2 -translate-x-1/2">
-                    <Medallion name={c.sigil} size={c.major ? 52 : 44} tone={c.era === "norse" ? "frost" : "gold"} />
-                  </span>
+                  {c.portrait && (
+                    <span className="absolute bottom-3 left-1/2 -translate-x-1/2">
+                      <Medallion name={c.sigil} size={c.major ? 52 : 44} tone={c.era === "norse" ? "frost" : "gold"} />
+                    </span>
+                  )}
                 </span>
                 <span className="mt-4 px-5 font-display text-2xl leading-tight text-marble group-hover:text-gold-bright">{c.name}</span>
                 <span className="mt-1 px-5 font-sans text-[0.8rem] text-marble-dim">{c.title}</span>
