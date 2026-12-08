@@ -1,0 +1,18 @@
+{
+  "name": "usta-hero-video",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs"
+  },
+  "dependencies": {
+    "@remotion/bundler": "^4.0.548",
+    "@remotion/cli": "^4.0.548",
+    "@remotion/renderer": "^4.0.548",
+    "hyperframes": "^0.10.15",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "remotion": "^4.0.548",
+    "typescript": "^7.0.2"
+  }
+}

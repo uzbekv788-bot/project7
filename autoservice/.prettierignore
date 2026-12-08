@@ -1,0 +1,7 @@
+.next
+node_modules
+.claude
+drizzle/meta
+playwright-report
+test-results
+package-lock.json

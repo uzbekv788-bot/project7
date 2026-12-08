@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-golos), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --font-display: var(--font-roboto-condensed), "Arial Narrow", ui-sans-serif, sans-serif;
+
+  /* night workshop — site (see docs/DESIGN-SYSTEM.md) */
+  --color-bg: #090c12;
+  --color-card: #10141c;
+  --color-raised: #171d28;
+  --color-ink: #edf1f7;
+  --color-ink-2: #a9b2c2;
+  --color-ink-3: #7f899b;
+  --color-line: rgb(255 255 255 / 0.08);
+  --color-line-strong: rgb(255 255 255 / 0.16);
+
+  /* signal blue */
+  --color-accent: #2a5ff0;
+  --color-accent-strong: #1f4fd6;
+  --color-accent-ink: #7fa5ff;
+  --color-accent-soft: rgb(42 95 240 / 0.14);
+
+  --color-positive: #3ecf8e;
+  --color-negative: #ff6b6b;
+
+  /* graphite — admin */
+  --color-g-0: #f7f7f8;
+  --color-g-1: #ffffff;
+  --color-g-2: #efeff1;
+  --color-g-ink: #18181b;
+  --color-g-ink-2: #52525b;
+  --color-g-ink-3: #71717a;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-float: 0 24px 60px rgb(0 0 0 / 0.5), 0 1px 0 rgb(255 255 255 / 0.04) inset;
+  --shadow-paper: 0 30px 80px -30px rgb(0 0 0 / 0.7);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "tnum" 0;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent-ink);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  ::selection {
+    background: var(--color-accent-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* headings: narrow DIN-like grotesk, caps, slight tracking */
+.display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+/* the admin panel and its login stay light */
+.admin-theme {
+  color-scheme: light;
+  --color-line: rgb(24 24 27 / 0.09);
+  --color-line-strong: rgb(24 24 27 / 0.16);
+  --color-accent-ink: #1f4fd6;
+  --color-accent-soft: #e6edff;
+  --color-positive: #16794a;
+  --color-negative: #c62f2f;
+  --color-ink: #18181b;
+  --color-ink-2: #52525b;
+  --color-ink-3: #71717a;
+  --color-card: #ffffff;
+  --color-raised: #efeff1;
+  --color-bg: #f7f7f8;
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.05);
+  color: var(--color-g-ink);
+}
+
+/* the work order is a lit sheet of paper on the dark page */
+.paper-theme {
+  color-scheme: light;
+  --color-card: #f4f6f9;
+  --color-raised: #e3e7ee;
+  --color-ink: #12161d;
+  --color-ink-2: #464e5c;
+  --color-ink-3: #5f6878;
+  --color-line: rgb(18 22 29 / 0.1);
+  --color-line-strong: rgb(18 22 29 / 0.2);
+  --color-accent-ink: #1f4fd6;
+  --color-accent-soft: #dfe7ff;
+  --color-positive: #16794a;
+  --shadow-paper: 0 40px 90px -30px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+
+/* pointer light on the price grid (see components/fx/useSpotlight.ts) */
+.spot-card {
+  --x: -9999px;
+  --y: -9999px;
+  position: relative;
+  isolation: isolate;
+}
+.spot-card > * {
+  position: relative;
+  z-index: 1;
+}
+.spot-card::before,
+.spot-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 400ms var(--ease-out-soft);
+}
+/* border light: masked down to a 1px ring, reaches neighbouring cards too */
+.spot-card::before {
+  inset: -1px;
+  padding: 1px;
+  background: radial-gradient(
+    340px circle at var(--x) var(--y),
+    rgb(127 165 255 / 0.55),
+    transparent 45%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+/* surface light: only the hovered card */
+.spot-card::after {
+  background: radial-gradient(
+    520px circle at var(--x) var(--y),
+    rgb(42 95 240 / 0.12),
+    transparent 42%
+  );
+}
+@media (hover: hover) and (pointer: fine) {
+  .spot-grid:hover .spot-card::before,
+  .spot-card:hover::after {
+    opacity: 1;
+  }
+}
