@@ -37,3 +37,5 @@ npm run dev                  # http://localhost:3300
 - `src/core/styles` — 5 встроенных стилей (Editorial, Swiss, Noir, Atelier, Data).
 - `src/core/overflow` — каскад: уменьшение шрифта → компактная плотность → другой макет → перенос на новый слайд.
 - `src/core/charts`, `src/core/diagram`, `src/core/table` — векторная геометрия для экрана и экспорта.
+- `src/store` — IndexedDB (`idb`): проекты, ассеты, стили, снимки версий; zustand-стор списка проектов.
+- `src/components/home` — главная: карточки с живыми превью, переименование, дублирование, удаление с отменой, история версий.

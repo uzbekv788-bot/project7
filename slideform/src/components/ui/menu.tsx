@@ -39,7 +39,10 @@ function ItemInner({ icon, shortcut, children }: Pick<ItemProps, "icon" | "short
 }
 
 /* ── Dropdown menu ─────────────────────────────────────────────── */
-export const Menu = DM.Root;
+/** Non-modal by default: dialogs opened from a menu item must not inherit a locked page. */
+export function Menu(props: DM.DropdownMenuProps) {
+  return <DM.Root modal={false} {...props} />;
+}
 export const MenuTrigger = DM.Trigger;
 
 export function MenuContent({ className, align = "end", ...props }: DM.DropdownMenuContentProps) {
