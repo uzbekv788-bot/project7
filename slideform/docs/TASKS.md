@@ -16,14 +16,14 @@
 
 ## Этап 2. Каркас и дизайн-система интерфейса
 
-- [ ] 2.1. Пакет `slideform/`: Next.js 15, React 19, TypeScript strict, Tailwind v4, ESLint, Prettier, Vitest, Playwright
-- [ ] 2.2. Скрипты `dev`, `build`, `lint`, `typecheck`, `test`, `test:e2e`, `check`; `.env.example`, `.gitignore`, README
-- [ ] 2.3. Токены UI (светлая и тёмная тема): цвета, шрифты, радиусы, тени, длительности и кривые анимаций
-- [ ] 2.4. Шрифты в `public/fonts` (WOFF2 + TTF, кириллица): Inter, Inter Tight, Lora, Unbounded, Manrope, Alegreya, Alegreya Sans, IBM Plex Sans / Mono; `@font-face` и предзагрузка
-- [ ] 2.5. Базовые компоненты: Button, IconButton, Input, Textarea, Select, Slider, Switch, Tabs, Tooltip, Dialog, Popover, DropdownMenu, ContextMenu, Toast (с «Отменить»), Skeleton, Kbd, Badge, SegmentedControl
-- [ ] 2.6. Оболочка приложения: layout, переключатель темы, `prefers-reduced-motion`, фокус-стили, страница 404
-- [ ] 2.7. Внутренняя страница `/dev/ui` с витриной компонентов
-- [ ] 2.8. Проверки, коммит, пуш
+- [x] 2.1. Пакет `slideform/`: Next.js 15, React 19, TypeScript strict, Tailwind v4, ESLint, Prettier, Vitest, Playwright
+- [x] 2.2. Скрипты `dev`, `build`, `lint`, `typecheck`, `test`, `test:e2e`, `check`; `.env.example`, `.gitignore`, README
+- [x] 2.3. Токены UI (светлая и тёмная тема): цвета, шрифты, радиусы, тени, длительности и кривые анимаций
+- [x] 2.4. Шрифты в `public/fonts` (WOFF2 + TTF, кириллица): Inter, Inter Tight, Lora, Unbounded, Manrope, Alegreya, Alegreya Sans, IBM Plex Sans / Mono; `@font-face` и предзагрузка
+- [x] 2.5. Базовые компоненты: Button, IconButton, Input, Textarea, Select, Slider, Switch, Tabs, Tooltip, Dialog, Popover, DropdownMenu, ContextMenu, Toast (с «Отменить»), Skeleton, Kbd, Badge, SegmentedControl
+- [x] 2.6. Оболочка приложения: layout, переключатель темы, `prefers-reduced-motion`, фокус-стили, страница 404
+- [x] 2.7. Внутренняя страница `/dev/ui` с витриной компонентов
+- [x] 2.8. Проверки, коммит, пуш
 
 ## Этап 3. Слайды: модель, рендерер, макеты, стили, переполнение
 

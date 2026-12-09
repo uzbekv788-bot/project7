@@ -4,23 +4,23 @@
 
 ## 1. Стек
 
-| Слой                 | Технология                                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------------ |
-| Фреймворк            | Next.js 15 (App Router), React 19, TypeScript strict — отдельный пакет в `slideform/`            |
-| Стили UI             | Tailwind CSS v4 + CSS-переменные (токены), `clsx`                                                |
-| Примитивы UI         | Radix UI (Dialog, DropdownMenu, Popover, Slider, Tooltip, Tabs, ContextMenu) — доступность из коробки |
-| Анимации             | `motion` (Framer Motion) — layout-анимации, пружины, `AnimatePresence`                           |
-| Иконки               | `lucide-react` (stroke 1.5)                                                                      |
-| Состояние            | `zustand` + `immer` (патчи для Undo/Redo)                                                        |
-| Редактирование текста | Tiptap (ProseMirror) — только в режиме редактирования текстового блока                          |
-| Сортировка слайдов   | `@dnd-kit/core`, `@dnd-kit/sortable`                                                             |
-| Хранилище            | IndexedDB через `idb`                                                                            |
-| Валидация            | `zod` (вход API, ответы LLM, импортируемые данные)                                               |
-| LLM                  | `@google/genai` (Gemini), Groq через OpenAI-совместимый REST (`fetch`)                          |
-| Импорт               | `mammoth` (DOCX), `pdfjs-dist` (PDF), `jszip` + `fast-xml-parser` (PPTX)                         |
-| Экспорт              | `pdf-lib` + `@pdf-lib/fontkit` (векторный PDF), `pptxgenjs` (PPTX)                               |
-| Тесты                | Vitest (unit), Playwright (e2e, desktop + tablet + mobile)                                       |
-| Качество             | ESLint, Prettier, `tsc --noEmit`                                                                 |
+| Слой                  | Технология                                                                                            |
+| --------------------- | ----------------------------------------------------------------------------------------------------- |
+| Фреймворк             | Next.js 15 (App Router), React 19, TypeScript strict — отдельный пакет в `slideform/`                 |
+| Стили UI              | Tailwind CSS v4 + CSS-переменные (токены), `clsx`                                                     |
+| Примитивы UI          | Radix UI (Dialog, DropdownMenu, Popover, Slider, Tooltip, Tabs, ContextMenu) — доступность из коробки |
+| Анимации              | `motion` (Framer Motion) — layout-анимации, пружины, `AnimatePresence`                                |
+| Иконки                | `lucide-react` (stroke 1.5)                                                                           |
+| Состояние             | `zustand` + `immer` (патчи для Undo/Redo)                                                             |
+| Редактирование текста | Tiptap (ProseMirror) — только в режиме редактирования текстового блока                                |
+| Сортировка слайдов    | `@dnd-kit/core`, `@dnd-kit/sortable`                                                                  |
+| Хранилище             | IndexedDB через `idb`                                                                                 |
+| Валидация             | `zod` (вход API, ответы LLM, импортируемые данные)                                                    |
+| LLM                   | `@google/genai` (Gemini), Groq через OpenAI-совместимый REST (`fetch`)                                |
+| Импорт                | `mammoth` (DOCX), `pdfjs-dist` (PDF), `jszip` + `fast-xml-parser` (PPTX)                              |
+| Экспорт               | `pdf-lib` + `@pdf-lib/fontkit` (векторный PDF), `pptxgenjs` (PPTX)                                    |
+| Тесты                 | Vitest (unit), Playwright (e2e, desktop + tablet + mobile)                                            |
+| Качество              | ESLint, Prettier, `tsc --noEmit`                                                                      |
 
 Графики рисуются собственным SVG-рендерером (без Recharts / Chart.js): одна и та же геометрия используется на холсте и в PDF, а в PPTX уходят исходные данные для нативной диаграммы.
 
@@ -61,36 +61,65 @@ Next.js Route Handlers (Node runtime)
 
 ```ts
 type Deck = {
-  id: string; title: string; createdAt: number; updatedAt: number;
-  styleId: string;                 // 'editorial' | 'swiss' | 'noir' | 'atelier' | 'data' | 'custom:<id>' | 'imported:<id>'
-  language: string;                // 'ru', 'en', …
+  id: string;
+  title: string;
+  createdAt: number;
+  updatedAt: number;
+  styleId: string; // 'editorial' | 'swiss' | 'noir' | 'atelier' | 'data' | 'custom:<id>' | 'imported:<id>'
+  language: string; // 'ru', 'en', …
   slides: Slide[];
-  source?: { kind: 'prompt' | 'text' | 'docx' | 'pdf' | 'pptx'; name?: string; mode: 'preserve' | 'rewrite' };
+  source?: { kind: "prompt" | "text" | "docx" | "pdf" | "pptx"; name?: string; mode: "preserve" | "rewrite" };
   version: 1;
 };
 
 type Slide = {
   id: string;
-  layoutId: LayoutId;              // из галереи; 'freeform' — после ручной перестановки или импорта
-  content: SlideContent;           // смысловое содержимое (для перекомпоновки и AI)
-  elements: SlideElement[];        // материализованные элементы с рамками
+  layoutId: LayoutId; // из галереи; 'freeform' — после ручной перестановки или импорта
+  content: SlideContent; // смысловое содержимое (для перекомпоновки и AI)
+  elements: SlideElement[]; // материализованные элементы с рамками
   background?: Fill;
   notes?: string;
-  continuationOf?: string;         // слайд создан переносом материала
+  continuationOf?: string; // слайд создан переносом материала
 };
 
 type Frame = { x: number; y: number; w: number; h: number; rotation?: number };
 
 type SlideElement =
-  | { id; kind: 'text';    frame; role: TextRole; paragraphs: Paragraph[]; fontScale: number; autoFit: boolean; align; vAlign; locked? }
-  | { id; kind: 'image';   frame; assetId: string; fit: 'cover' | 'contain'; crop?; alt? }
-  | { id; kind: 'table';   frame; rows: Cell[][]; header: boolean; colWidths: number[] }
-  | { id; kind: 'chart';   frame; chartType: 'bar' | 'column' | 'line' | 'area' | 'pie' | 'donut'; categories: string[]; series: { name; values: number[] }[]; options }
-  | { id; kind: 'diagram'; frame; nodes: { id; label; x; y; w; h; shape }[]; edges: { from; to; label? }[]; variant: 'flow' | 'cycle' | 'tree' }
-  | { id; kind: 'shape';   frame; shape: 'rect' | 'line' | 'ellipse'; fill?; stroke? };     // декор стиля
+  | {
+      id;
+      kind: "text";
+      frame;
+      role: TextRole;
+      paragraphs: Paragraph[];
+      fontScale: number;
+      autoFit: boolean;
+      align;
+      vAlign;
+      locked?;
+    }
+  | { id; kind: "image"; frame; assetId: string; fit: "cover" | "contain"; crop?; alt? }
+  | { id; kind: "table"; frame; rows: Cell[][]; header: boolean; colWidths: number[] }
+  | {
+      id;
+      kind: "chart";
+      frame;
+      chartType: "bar" | "column" | "line" | "area" | "pie" | "donut";
+      categories: string[];
+      series: { name; values: number[] }[];
+      options;
+    }
+  | {
+      id;
+      kind: "diagram";
+      frame;
+      nodes: { id; label; x; y; w; h; shape }[];
+      edges: { from; to; label? }[];
+      variant: "flow" | "cycle" | "tree";
+    }
+  | { id; kind: "shape"; frame; shape: "rect" | "line" | "ellipse"; fill?; stroke? }; // декор стиля
 
-type TextRole = 'title' | 'subtitle' | 'body' | 'caption' | 'quote' | 'metric' | 'label' | 'footer';
-type Paragraph = { runs: Run[]; list?: 'bullet' | 'number'; level?: 0 | 1 };
+type TextRole = "title" | "subtitle" | "body" | "caption" | "quote" | "metric" | "label" | "footer";
+type Paragraph = { runs: Run[]; list?: "bullet" | "number"; level?: 0 | 1 };
 type Run = { text: string; bold?; italic?; underline?; color?: string };
 ```
 
@@ -102,16 +131,16 @@ type Run = { text: string; bold?; italic?; underline?; color?: string };
 
 Макет — чистая функция `(content, style, box) → SlideElement[]` с набором вариантов плотности (`comfortable` / `compact`).
 
-| ID            | Назначение                         | ID             | Назначение                          |
-| ------------- | ---------------------------------- | -------------- | ----------------------------------- |
-| `title`       | Титульный                          | `big-number`   | Крупные цифры / KPI (1–4)           |
-| `section`     | Раздел                             | `comparison`   | Сравнение A / B, «за и против»      |
-| `title-body`  | Заголовок + текст / список         | `timeline`     | Таймлайн (3–7 точек)                |
-| `two-column`  | Две колонки                        | `process`      | Шаги процесса (3–6)                 |
-| `three-column`| Три колонки / карточки             | `image-text`   | Изображение + текст                 |
-| `quote`       | Цитата с атрибуцией                | `image-full`   | Полноэкранное изображение с подписью |
-| `table`       | Таблица                            | `chart`        | Диаграмма + вывод                   |
-| `diagram`     | Схема (поток, цикл, дерево)        | `closing`      | Финальный слайд / контакты          |
+| ID             | Назначение                  | ID           | Назначение                           |
+| -------------- | --------------------------- | ------------ | ------------------------------------ |
+| `title`        | Титульный                   | `big-number` | Крупные цифры / KPI (1–4)            |
+| `section`      | Раздел                      | `comparison` | Сравнение A / B, «за и против»       |
+| `title-body`   | Заголовок + текст / список  | `timeline`   | Таймлайн (3–7 точек)                 |
+| `two-column`   | Две колонки                 | `process`    | Шаги процесса (3–6)                  |
+| `three-column` | Три колонки / карточки      | `image-text` | Изображение + текст                  |
+| `quote`        | Цитата с атрибуцией         | `image-full` | Полноэкранное изображение с подписью |
+| `table`        | Таблица                     | `chart`      | Диаграмма + вывод                    |
+| `diagram`      | Схема (поток, цикл, дерево) | `closing`    | Финальный слайд / контакты           |
 
 Каждый стиль задаёт для макета собственную геометрию (сетку, отступы, позицию заголовка, декор), поэтому один и тот же `two-column` в Swiss и Atelier выглядит по-разному.
 
@@ -121,24 +150,25 @@ type Run = { text: string; bold?; italic?; underline?; color?: string };
 
 ```ts
 type Style = {
-  id; name;
-  fonts: { heading: FontRef; body: FontRef; mono?: FontRef };       // только шрифты с кириллицей
-  scale: { title; subtitle; body; caption; metric; quote };         // базовые кегли, ед.
-  minFontScale: number;                                              // нижняя граница auto-fit (0.75–0.85)
+  id;
+  name;
+  fonts: { heading: FontRef; body: FontRef; mono?: FontRef }; // только шрифты с кириллицей
+  scale: { title; subtitle; body; caption; metric; quote }; // базовые кегли, ед.
+  minFontScale: number; // нижняя граница auto-fit (0.75–0.85)
   palette: { bg; surface; text; muted; accent; accent2; chart: string[] };
   grid: { margin; columns; gutter; baseline };
-  treatment: { titleCase; rule: 'none' | 'hairline' | 'bar'; numbering; imageRadius; cardStyle };
-  layouts: Partial<Record<LayoutId, LayoutGeometry>>;               // переопределения геометрии
+  treatment: { titleCase; rule: "none" | "hairline" | "bar"; numbering; imageRadius; cardStyle };
+  layouts: Partial<Record<LayoutId, LayoutGeometry>>; // переопределения геометрии
 };
 ```
 
-| Стиль        | Шрифты (OFL, с кириллицей)          | Характер                                                                  |
-| ------------ | ----------------------------------- | ------------------------------------------------------------------------- |
-| **Editorial**| Lora / Inter                         | Асимметричная сетка 12 col, антиква в заголовках, волосяные линейки, номера страниц |
-| **Swiss**    | Inter Tight / Inter                  | Жёсткая модульная сетка, крупные цифры-индексы, один красный акцент, флеш-лево |
-| **Noir**     | Unbounded / Manrope                  | Тёмный фон, огромные заголовки, минимализм, акцент-лайм на графиках       |
-| **Atelier**  | Alegreya / Alegreya Sans             | Тёплая бумага, мягкие скругления, много воздуха, приглушённые терракотовые акценты |
-| **Data**     | IBM Plex Sans / IBM Plex Mono        | Плотная сетка, табличные моноширинные цифры, акцент на графиках и таблицах |
+| Стиль         | Шрифты (OFL, с кириллицей)    | Характер                                                                            |
+| ------------- | ----------------------------- | ----------------------------------------------------------------------------------- |
+| **Editorial** | Lora / Inter                  | Асимметричная сетка 12 col, антиква в заголовках, волосяные линейки, номера страниц |
+| **Swiss**     | Inter Tight / Inter           | Жёсткая модульная сетка, крупные цифры-индексы, один красный акцент, флеш-лево      |
+| **Noir**      | Unbounded / Manrope           | Тёмный фон, огромные заголовки, минимализм, акцент-лайм на графиках                 |
+| **Atelier**   | Alegreya / Alegreya Sans      | Тёплая бумага, мягкие скругления, много воздуха, приглушённые терракотовые акценты  |
+| **Data**      | IBM Plex Sans / IBM Plex Mono | Плотная сетка, табличные моноширинные цифры, акцент на графиках и таблицах          |
 
 Шрифты хранятся локально (`public/fonts`, WOFF2 для экрана и TTF для PDF). Шрифты должны быть доступны в Google Slides; в PPTX есть опция «Безопасные шрифты» (замена на Arial / Georgia / Courier New), так как PPTX не встраивает шрифты.
 
@@ -197,15 +227,15 @@ type Style = {
 
 ### 9.1. Конфигурация (`.env`)
 
-| Переменная              | По умолчанию                          | Назначение                                       |
-| ----------------------- | ------------------------------------- | ------------------------------------------------ |
-| `GEMINI_API_KEY`        | —                                     | ключ Google AI Studio                            |
-| `GEMINI_MODEL`          | модель Hydrogen (ID уточняется на этапе 7) | основная модель генерации                   |
-| `GEMINI_FALLBACK_MODELS`| `gemini-3.5-flash,gemini-3.1-flash-lite` | цепочка запасных моделей Gemini              |
-| `GROQ_API_KEY`          | —                                     | ключ Groq                                        |
-| `GROQ_BASE_URL`         | `https://api.groq.com/openai/v1`      | OpenAI-совместимый endpoint                      |
-| `GROQ_MODEL`            | `openai/gpt-oss-120b`                 | быстрые правки                                   |
-| `LLM_MOCK`              | —                                     | `1` — детерминированный mock для разработки и e2e |
+| Переменная               | По умолчанию                               | Назначение                                        |
+| ------------------------ | ------------------------------------------ | ------------------------------------------------- |
+| `GEMINI_API_KEY`         | —                                          | ключ Google AI Studio                             |
+| `GEMINI_MODEL`           | модель Hydrogen (ID уточняется на этапе 7) | основная модель генерации                         |
+| `GEMINI_FALLBACK_MODELS` | `gemini-3.5-flash,gemini-3.1-flash-lite`   | цепочка запасных моделей Gemini                   |
+| `GROQ_API_KEY`           | —                                          | ключ Groq                                         |
+| `GROQ_BASE_URL`          | `https://api.groq.com/openai/v1`           | OpenAI-совместимый endpoint                       |
+| `GROQ_MODEL`             | `openai/gpt-oss-120b`                      | быстрые правки                                    |
+| `LLM_MOCK`               | —                                          | `1` — детерминированный mock для разработки и e2e |
 
 На этапе 7 идентификаторы проверяются через `models.list` (Gemini) и `GET /models` (Groq). Источники расходятся в том, какая модель семейства Flash сейчас актуальна, поэтому цепочка задаётся конфигурацией, а не кодом.
 
@@ -213,9 +243,15 @@ type Style = {
 
 ```ts
 interface LLMProvider {
-  id: 'gemini' | 'groq' | 'mock';
-  generateJSON<T>(req: { system: string; user: string; schema: ZodType<T>; temperature?; signal? }): Promise<{ data: T; model: string }>;
-  streamJSONLines?(req): AsyncIterable<unknown>;    // для потоковой генерации
+  id: "gemini" | "groq" | "mock";
+  generateJSON<T>(req: {
+    system: string;
+    user: string;
+    schema: ZodType<T>;
+    temperature?;
+    signal?;
+  }): Promise<{ data: T; model: string }>;
+  streamJSONLines?(req): AsyncIterable<unknown>; // для потоковой генерации
 }
 ```
 
@@ -248,13 +284,13 @@ SSE-события: `meta`, `outline`, `slide` (по одному, в поряд
 
 ```ts
 type EditOp =
-  | { op: 'update_text'; elementId; paragraphs }
-  | { op: 'replace_slide_content'; slideId; layoutId?; content }
-  | { op: 'insert_slide'; afterSlideId; layoutId; content }
-  | { op: 'delete_slide'; slideId }
-  | { op: 'move_slide'; slideId; toIndex }
-  | { op: 'convert_element'; elementId; to: 'chart' | 'table' | 'diagram'; data }
-  | { op: 'set_style'; styleId };
+  | { op: "update_text"; elementId; paragraphs }
+  | { op: "replace_slide_content"; slideId; layoutId?; content }
+  | { op: "insert_slide"; afterSlideId; layoutId; content }
+  | { op: "delete_slide"; slideId }
+  | { op: "move_slide"; slideId; toIndex }
+  | { op: "convert_element"; elementId; to: "chart" | "table" | "diagram"; data }
+  | { op: "set_style"; styleId };
 ```
 
 Клиент применяет операции к **копии** колоды, прогоняет раскладку и переполнение и открывает **«до/после»**:
@@ -266,13 +302,13 @@ type EditOp =
 
 ## 10. Импорт
 
-| Источник | Модуль                  | Результат                                                                     |
-| -------- | ----------------------- | ----------------------------------------------------------------------------- |
-| Текст    | `io/import/text`        | `SourceDocument` (заголовки, абзацы, списки, таблицы из Markdown)             |
-| DOCX     | `mammoth` → HTML → `SourceDocument` | заголовки, списки, таблицы, изображения (в `assets`)              |
-| PDF      | `pdfjs-dist` (в браузере, worker) | текст с эвристикой заголовков по размеру шрифта, порядок чтения |
-| PPTX → источник | `io/import/pptx/extract` | текст слайдов как материал для новой генерации                          |
-| **PPTX → колода как есть** | **`io/import/pptx-design`** (отдельный модуль) | `Deck` с сохранением дизайна              |
+| Источник                   | Модуль                                         | Результат                                                         |
+| -------------------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
+| Текст                      | `io/import/text`                               | `SourceDocument` (заголовки, абзацы, списки, таблицы из Markdown) |
+| DOCX                       | `mammoth` → HTML → `SourceDocument`            | заголовки, списки, таблицы, изображения (в `assets`)              |
+| PDF                        | `pdfjs-dist` (в браузере, worker)              | текст с эвристикой заголовков по размеру шрифта, порядок чтения   |
+| PPTX → источник            | `io/import/pptx/extract`                       | текст слайдов как материал для новой генерации                    |
+| **PPTX → колода как есть** | **`io/import/pptx-design`** (отдельный модуль) | `Deck` с сохранением дизайна                                      |
 
 Парсинг файлов выполняется в браузере (Web Worker); на сервер уходит только извлечённый текст. Лимит файла 20 МБ, проверка MIME и сигнатуры.
 
