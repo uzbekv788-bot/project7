@@ -3,19 +3,13 @@
 import { memo } from "react";
 import type { ImageElement } from "@/core/model/types";
 import type { Style } from "@/core/styles/types";
+import { useImageUrl } from "@/store/assets";
 import { BuiltinCover } from "./covers";
 
-export const ImageBox = memo(function ImageBox({
-  el,
-  style,
-  resolve,
-}: {
-  el: ImageElement;
-  style: Style;
-  resolve?: (src: string) => string | undefined;
-}) {
+export const ImageBox = memo(function ImageBox({ el, style }: { el: ImageElement; style: Style }) {
   const builtin = el.src.startsWith("builtin:") ? el.src.slice(8) : null;
-  const url = builtin ? null : el.src.startsWith("asset:") ? resolve?.(el.src) : el.src;
+  const resolved = useImageUrl(builtin ? "" : el.src);
+  const url = builtin ? null : resolved;
   return (
     <div
       data-el={el.id}

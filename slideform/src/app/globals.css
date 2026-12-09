@@ -231,3 +231,56 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ── Inline slide text editor (inside the scaled canvas) ───────── */
+.slide-inline-editor .ProseMirror {
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  caret-color: currentColor;
+}
+.slide-inline-editor .ProseMirror p {
+  margin: 0;
+}
+.slide-inline-editor .ProseMirror > * + * {
+  margin-top: var(--para-gap);
+}
+.slide-inline-editor .ProseMirror li + li {
+  margin-top: var(--list-gap);
+}
+.slide-inline-editor .ProseMirror strong {
+  font-weight: var(--bold);
+}
+.slide-inline-editor .ProseMirror u {
+  text-underline-offset: 0.12em;
+}
+.slide-inline-editor .ProseMirror ul,
+.slide-inline-editor .ProseMirror ol {
+  margin: 0;
+  padding-left: var(--indent);
+  list-style: none;
+}
+.slide-inline-editor .ProseMirror ol {
+  counter-reset: sf-item;
+}
+.slide-inline-editor .ProseMirror li {
+  position: relative;
+}
+.slide-inline-editor .ProseMirror ul > li::before {
+  content: var(--bullet);
+  position: absolute;
+  left: calc(var(--indent) * -1);
+  color: var(--marker);
+}
+.slide-inline-editor .ProseMirror ol > li {
+  counter-increment: sf-item;
+}
+.slide-inline-editor .ProseMirror ol > li::before {
+  content: counter(sf-item) ".";
+  position: absolute;
+  left: calc(var(--indent) * -1);
+  color: var(--marker);
+}
+.slide-inline-editor .ProseMirror ::selection {
+  background: color-mix(in oklab, #2b50e6 28%, transparent);
+}
