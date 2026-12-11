@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { emptyHistory, record, redo, undo, type HistoryState, type Recipe } from "@/core/history/history";
-import type { Deck, Frame, LayoutId, Slide } from "@/core/model/types";
+import type { Deck, Frame, LayoutId, Slide, SlideElement } from "@/core/model/types";
 import { getStyle } from "@/core/styles/builtin";
 import { ensureStyleFonts } from "@/core/text/fonts";
 import { getMeasurer } from "@/core/text/measure";
@@ -21,8 +21,12 @@ export type EditorState = {
   slideId: string | null;
   selection: string[];
   editingId: string | null;
-  /** Transient frames while dragging/resizing (not in history until the gesture ends). */
-  gesture: Record<string, Frame> | null;
+  /** Transient changes while dragging, resizing or scrubbing a slider (not in history until committed). */
+  gesture: Record<string, { frame?: Frame; fontScale?: number }> | null;
+  /** In-memory clipboard for copy/paste of elements. */
+  clipboard: SlideElement[];
+  zoom: number;
+
   saveState: SaveState;
   /** Bumped by actions that change many slides at once, to animate re-layout. */
   relayoutTick: number;
@@ -37,7 +41,9 @@ export type EditorState = {
   select: (ids: string[]) => void;
   toggleSelect: (id: string) => void;
   setEditing: (id: string | null) => void;
-  setGesture: (frames: Record<string, Frame> | null) => void;
+  setGesture: (g: EditorState["gesture"]) => void;
+  setClipboard: (els: SlideElement[]) => void;
+  setZoom: (z: number) => void;
   setSaveState: (s: SaveState) => void;
 
   /** Change the current slide's layout (re-flows content, keeps manual edits). */
@@ -59,6 +65,8 @@ export const useEditor = create<EditorState>((set, get) => ({
   selection: [],
   editingId: null,
   gesture: null,
+  clipboard: [],
+  zoom: 1,
   saveState: "saved",
   relayoutTick: 0,
 
@@ -117,7 +125,9 @@ export const useEditor = create<EditorState>((set, get) => ({
     get().select(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
   },
   setEditing: (id) => set({ editingId: id, ...(id ? { selection: [id] } : {}) }),
-  setGesture: (frames) => set({ gesture: frames }),
+  setGesture: (g) => set({ gesture: g }),
+  setClipboard: (els) => set({ clipboard: els }),
+  setZoom: (zoom) => set({ zoom: Math.min(2, Math.max(0.5, Math.round(zoom * 100) / 100)) }),
   setSaveState: (saveState) => set({ saveState }),
 
   setLayout: async (slideId, layoutId) => {

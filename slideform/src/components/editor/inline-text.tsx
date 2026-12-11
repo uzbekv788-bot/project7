@@ -61,6 +61,8 @@ export function InlineText({
   const exitRef = useRef(onExit);
   exitRef.current = onExit;
   const initial = useRef(el.paragraphs);
+  // Latest content, kept in a ref: the editor instance is destroyed before our cleanup runs.
+  const latest = useRef(el.paragraphs);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -101,6 +103,7 @@ export function InlineText({
     },
     onUpdate: ({ editor }) => {
       const ps = docToParagraphs(editor.getJSON());
+      latest.current = ps;
       const l = layoutText(getMeasurer(), ps, ts, el.frame, el.align, el.vAlign);
       useActiveText.setState((s) => ({ overflow: l.overflow, tick: s.tick + 1 }));
     },
@@ -112,7 +115,7 @@ export function InlineText({
     if (!editor) return;
     const before = JSON.stringify(initial.current);
     return () => {
-      const ps = docToParagraphs(editor.getJSON());
+      const ps = latest.current;
       if (JSON.stringify(ps) !== before) commitRef.current(ps);
       useActiveText.setState({ editor: null, overflow: false });
     };
