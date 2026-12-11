@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-type Ev = { event: string; data: any };
+type Ev = { event: string; data: Record<string, unknown> & { index?: number; count?: number } };
 
 function parseSSE(body: string): Ev[] {
   return body
@@ -49,7 +49,7 @@ test.describe("AI route handlers (mock)", () => {
       ...Array.from({ length: 5 }, () => "slide"),
       "done",
     ]);
-    const slides = events.filter((e) => e.event === "slide").map((e) => e.data.index);
+    const slides = events.filter((e) => e.event === "slide").map((e) => e.data.index as number);
     expect(slides).toEqual([0, 1, 2, 3, 4]);
     expect(events.at(-1)!.data.count).toBe(5);
   });
