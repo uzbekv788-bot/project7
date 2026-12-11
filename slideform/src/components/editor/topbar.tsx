@@ -140,9 +140,12 @@ export function ModelControl() {
           { value: "groq", label: "Groq" },
         ]}
       />
-      <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
-        <Switch checked={fallback} onCheckedChange={setFallback} label="Запасной провайдер" />
-      </label>
+      <Switch
+        checked={fallback}
+        onCheckedChange={setFallback}
+        label="Запасной провайдер"
+        className="whitespace-nowrap text-xs text-muted"
+      />
     </div>
   );
 }

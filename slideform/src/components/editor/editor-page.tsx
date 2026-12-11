@@ -25,6 +25,7 @@ import { EditCanvas } from "./canvas";
 import { LayoutPanel, notify, PropertiesPanel, StylePanel } from "./panel";
 import { EditorTopbar } from "./topbar";
 import { Thumbnails } from "./thumbnails";
+import { AiPanel } from "./ai-panel";
 
 const AUTOSAVE_MS = 800;
 
@@ -201,6 +202,7 @@ function Editor({ id }: { id: string }) {
               <TabsTrigger value="props">Свойства</TabsTrigger>
               <TabsTrigger value="layout">Макет</TabsTrigger>
               <TabsTrigger value="style">Стиль</TabsTrigger>
+              <TabsTrigger value="ai">AI</TabsTrigger>
             </TabsList>
             <div className="min-h-0 flex-1 overflow-y-auto">
               <TabsContent value="props" className="outline-none">
@@ -217,6 +219,9 @@ function Editor({ id }: { id: string }) {
                   slide={slide}
                   onPick={(layout) => void useEditor.getState().setLayout(slide.id, layout).then(notify)}
                 />
+              </TabsContent>
+              <TabsContent value="ai" className="outline-none">
+                <AiPanel />
               </TabsContent>
               <TabsContent value="style" className="outline-none">
                 <StylePanel

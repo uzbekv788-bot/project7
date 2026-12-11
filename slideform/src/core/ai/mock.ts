@@ -104,13 +104,14 @@ export function mockSlide(item: OutlineItem, req: GenerateRequest): SlideContent
   return base;
 }
 
-const TRANSFORM = /сократ|короч|перев|расшир|длиннее|shorte|translat|expand|longer/i;
+const TRANSFORM = /сократ|короч|перев|расшир|длиннее|тон|shorte|translat|expand|longer|tone/i;
 
 const TRANSLATE: Record<"ru" | "en", string> = { ru: "[перевод] ", en: "[translation] " };
 
 function editWords(text: string, cmd: string, lang: "ru" | "en"): string {
   if (/сократ|короче|shorter|shorten/i.test(cmd)) return shorten(text, 8);
   if (/перев|translat/i.test(cmd)) return `${TRANSLATE[lang]}${text}`;
+  if (/тон|tone/i.test(cmd)) return text.replace(/!/g, ".");
   if (/расшир|длиннее|expand|longer/i.test(cmd))
     return `${text} Подробнее: это подтверждено данными проекта.`;
   return text;
