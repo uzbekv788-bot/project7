@@ -19,7 +19,7 @@ test.describe("AI command panel (mock)", () => {
     await page.getByLabel("Команда").fill("сократи текст слайда");
     await page.getByLabel("Команда").press("Control+Enter");
     await expect(page.getByText("Изменено объектов: 1")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText("Изменения ещё не применены")).toBeVisible();
+    await expect(page.getByText("Применится одним шагом")).toBeVisible();
     await expect(page.getByRole("button", { name: "сократи текст слайда" })).toBeVisible();
   });
 
@@ -33,5 +33,17 @@ test.describe("AI command panel (mock)", () => {
     await page.getByRole("radio", { name: "Блок" }).click();
     await expect(page.getByText("Выделите текстовый блок на слайде.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Выполнить" })).toBeDisabled();
+  });
+
+  test("applying an AI result is one undoable step", async ({ page }) => {
+    const thumbs = page.locator("[data-thumb]");
+    const before = await thumbs.count();
+    await page.getByRole("radio", { name: "Колода" }).click();
+    await page.getByRole("button", { name: "Добавить слайд" }).click();
+    await expect(page.getByText("Изменено объектов: 1")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Применить" }).click();
+    await expect(thumbs).toHaveCount(before + 1);
+    await page.getByRole("button", { name: "Отменить" }).click();
+    await expect(thumbs).toHaveCount(before);
   });
 });

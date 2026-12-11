@@ -160,11 +160,15 @@ export function AiPanel() {
               Ответил {PROVIDER_NAME[result.meta.provider] ?? result.meta.provider} · {result.meta.model}
             </p>
             <p className="mt-2 text-xs text-subtle">
-              Изменения ещё не применены. Применение и сравнение «до/после» — в следующих пунктах этапа.
+              Применится одним шагом: отмена — Ctrl+Z. Сравнение «до/после» перед применением — в следующем
+              шаге этапа.
             </p>
-            <div className="mt-3 flex justify-end">
+            <div className="mt-3 flex justify-end gap-2">
               <Button variant="ghost" size="sm" onClick={clearResult}>
                 Очистить
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => void useAiEdit.getState().applyPending()}>
+                Применить
               </Button>
             </div>
           </div>

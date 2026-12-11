@@ -51,6 +51,8 @@ export type EditorState = {
   /** Re-run layout + overflow control for one slide. */
   refitSlide: (slideId: string, label?: string) => Promise<FitNote[]>;
   setDeckStyle: (styleId: string) => Promise<void>;
+  /** Replaces slides and style as ONE history entry (used for AI edits, so Undo reverts all of it). */
+  replaceDeck: (label: string, next: Deck) => void;
 };
 
 const fitBase = (deck: Deck) => {
@@ -164,6 +166,18 @@ export const useEditor = create<EditorState>((set, get) => ({
     return r.notes;
   },
 
+  replaceDeck: (label, next) => {
+    const cur = get().slideId;
+    const focus = next.slides.some((s) => s.id === cur) ? cur : next.slides[0]?.id;
+    get().apply(
+      label,
+      (d) => {
+        d.slides = next.slides;
+        d.styleId = next.styleId;
+      },
+      { focus: focus ?? undefined },
+    );
+  },
   setDeckStyle: async (styleId) => {
     const deck = get().deck;
     if (!deck || deck.styleId === styleId) return;

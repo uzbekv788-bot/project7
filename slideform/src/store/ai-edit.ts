@@ -7,6 +7,10 @@ import { useEditor } from "./editor";
 import { useAiPrefs } from "./ai-prefs";
 import { toast } from "@/components/ui/toast";
 import { fallbackMessage } from "@/core/ai/labels";
+import { applyEditOps, styleAfter } from "@/core/ai/apply";
+import { getStyle } from "@/core/styles/builtin";
+import { ensureStyleFonts } from "@/core/text/fonts";
+import { getMeasurer } from "@/core/text/measure";
 
 export type EditStatus = "idle" | "running" | "ready" | "error";
 
@@ -22,6 +26,8 @@ type AiEdit = {
   /** Sends the command to /api/edit. Nothing is applied to the deck here (stage 6.6). */
   run: (scope: Scope, command: string, targetIds: string[]) => Promise<void>;
   clearResult: () => void;
+  /** Applies the pending operations to the current deck as one undoable step. */
+  applyPending: () => Promise<void>;
   setScope: (scope: Scope) => void;
   setCommand: (command: string) => void;
 };
@@ -80,6 +86,22 @@ export const useAiEdit = create<AiEdit>()(
       },
 
       clearResult: () => set({ status: "idle", result: null, error: null }),
+
+      applyPending: async () => {
+        const { result, command } = get();
+        const deck = useEditor.getState().deck;
+        if (!result || !deck) return;
+        await ensureStyleFonts(getStyle(styleAfter(deck, result.ops)));
+        const r = applyEditOps(deck, result.ops, getMeasurer());
+        useEditor.getState().replaceDeck(`AI: ${command}`, r.deck);
+        set({ status: "idle", result: null, error: null });
+        toast({
+          title: r.applied ? `Применено операций: ${r.applied}` : "Ничего не изменилось",
+          description: r.skipped.length
+            ? `Пропущено: ${r.skipped.length} (объекты уже не существуют)`
+            : "Отмена — Ctrl+Z",
+        });
+      },
       setScope: (scope) => set({ scope }),
       setCommand: (command) => set({ command }),
     }),
