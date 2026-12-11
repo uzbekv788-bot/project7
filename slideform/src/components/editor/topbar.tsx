@@ -28,7 +28,9 @@ import {
   Input,
 } from "@/components/ui";
 import { useEditor } from "@/store/editor";
+import { useAiPrefs } from "@/store/ai-prefs";
 import { insertElement } from "@/store/commands";
+import { SegmentedControl, Switch } from "@/components/ui";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { Logo } from "@/components/shell/logo";
 import { cn } from "@/lib/cn";
@@ -92,6 +94,7 @@ export function EditorTopbar({ onImagePick }: { onImagePick: () => void }) {
       </Menu>
 
       <div className="ml-auto flex items-center gap-2">
+        <ModelControl />
         <SaveIndicator state={save} />
         <div className="flex items-center rounded-md border border-line" role="group" aria-label="Масштаб">
           <IconButton size="sm" label="Уменьшить" onClick={() => useEditor.getState().setZoom(zoom - 0.1)}>
@@ -115,6 +118,32 @@ export function EditorTopbar({ onImagePick }: { onImagePick: () => void }) {
         <ThemeToggle />
       </div>
     </header>
+  );
+}
+
+/** Model choice and fallback switch (stage 6.4). Hidden below lg; the panel repeats it on smaller screens. */
+export function ModelControl() {
+  const provider = useAiPrefs((s) => s.provider);
+  const setProvider = useAiPrefs((s) => s.setProvider);
+  const fallback = useAiPrefs((s) => s.fallback);
+  const setFallback = useAiPrefs((s) => s.setFallback);
+  return (
+    <div className="hidden items-center gap-3 lg:flex">
+      <SegmentedControl
+        size="sm"
+        label="Модель ИИ"
+        value={provider}
+        onValueChange={setProvider}
+        options={[
+          { value: "auto", label: "Авто" },
+          { value: "gemini", label: "Gemini" },
+          { value: "groq", label: "Groq" },
+        ]}
+      />
+      <label className="flex cursor-pointer items-center gap-2 text-xs text-muted">
+        <Switch checked={fallback} onCheckedChange={setFallback} label="Запасной провайдер" />
+      </label>
+    </div>
   );
 }
 

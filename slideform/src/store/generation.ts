@@ -9,6 +9,8 @@ import { ensureStyleFonts } from "@/core/text/fonts";
 import { getMeasurer } from "@/core/text/measure";
 import { z } from "zod";
 import { useProjects } from "./projects";
+import { toast } from "@/components/ui/toast";
+import { fallbackMessage } from "@/core/ai/labels";
 
 export type GenStatus = "idle" | "running" | "done" | "cancelled" | "error";
 
@@ -121,9 +123,13 @@ export const useGeneration = create<GenState>((set, get) => ({
       await readSSE(res.body, (m) => {
         if (ac.signal.aborted) return;
         switch (m.event) {
-          case "meta":
-            set({ meta: m.data as Meta });
+          case "meta": {
+            const meta = m.data as Meta;
+            set({ meta });
+            const note = fallbackMessage(meta);
+            if (note) toast({ tone: "warn", ...note });
             break;
+          }
           case "outline": {
             const o = m.data as { title: string; items: OutlineItem[] };
             set({ title: o.title, plan: o.items });

@@ -82,7 +82,7 @@ test.describe("AI route handlers (mock)", () => {
     expect(res.status()).toBe(200);
     const body = await res.json();
     expect(body.ops[0].op).toBe("replace_slide_content");
-    expect(body.meta.provider).toBe("mock");
+    expect(body.meta).toMatchObject({ provider: "groq", fallbackFrom: [] });
   });
 
   test("POST /api/style returns a palette spec from a prompt", async ({ request }) => {

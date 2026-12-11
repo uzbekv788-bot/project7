@@ -19,6 +19,7 @@ import {
 import type { GenerateRequest, ProvidersResponse } from "@/core/ai/contract";
 import { listStyles } from "@/core/styles/builtin";
 import { useGeneration } from "@/store/generation";
+import { useAiPrefs } from "@/store/ai-prefs";
 import { cn } from "@/lib/cn";
 
 type Tab = "prompt" | "text" | "file";
@@ -41,7 +42,9 @@ export function NewForm() {
   const [mode, setMode] = useState<"preserve" | "rewrite">("rewrite");
   const [styleId, setStyleId] = useState("editorial");
   const [language, setLanguage] = useState<"ru" | "en">("ru");
-  const [provider, setProvider] = useState<"auto" | "gemini" | "groq">("auto");
+  const provider = useAiPrefs((s) => s.provider);
+  const setProvider = useAiPrefs((s) => s.setProvider);
+  const fallback = useAiPrefs((s) => s.fallback);
   const [providers, setProviders] = useState<ProvidersResponse | null>(null);
   const [dragging, setDragging] = useState(false);
   const fileId = useId();
@@ -93,6 +96,7 @@ export function NewForm() {
       styleId,
       language,
       provider,
+      fallback,
     };
     void start(req);
     router.push("/new/run");

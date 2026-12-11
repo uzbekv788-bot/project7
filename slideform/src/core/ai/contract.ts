@@ -19,6 +19,7 @@ export const GenerateRequestSchema = z.object({
   styleId: z.string().min(1).max(64),
   language: LanguageSchema,
   provider: ProviderIdSchema.default("auto"),
+  fallback: z.boolean().default(true),
 });
 export type GenerateRequest = z.infer<typeof GenerateRequestSchema>;
 
@@ -97,6 +98,7 @@ export const EditRequestSchema = z.object({
   deck: CompactDeckSchema,
   language: LanguageSchema,
   provider: ProviderIdSchema.default("auto"),
+  fallback: z.boolean().default(true),
 });
 export type EditRequest = z.infer<typeof EditRequestSchema>;
 
@@ -116,6 +118,7 @@ export const StyleRequestSchema = z.object({
   prompt: z.string().min(1).max(500),
   language: LanguageSchema,
   provider: ProviderIdSchema.default("auto"),
+  fallback: z.boolean().default(true),
 });
 
 const HEX = /^#[0-9a-fA-F]{6}$/;

@@ -1,5 +1,5 @@
 import { GenerateRequestSchema, type GenerateEvent } from "@/core/ai/contract";
-import { jsonError, mockDelayMs, resolveProvider } from "@/core/ai/router";
+import { jsonError, mockDelayMs, routeRequest } from "@/core/ai/router";
 import { mockOutline, mockSlide } from "@/core/ai/mock";
 
 export const dynamic = "force-dynamic";
@@ -14,8 +14,9 @@ function frame(e: GenerateEvent): Uint8Array {
 export async function POST(req: Request) {
   const parsed = GenerateRequestSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return jsonError(400, "Некорректный запрос", { issues: parsed.error.issues.length });
-  const r = resolveProvider();
-  if (!r.ok) return jsonError(503, r.message);
+  const route = routeRequest("generate", parsed.data.provider, parsed.data.fallback, req);
+  if (!route.ok) return jsonError(route.status, route.message, { fallbackFrom: route.fallbackFrom });
+  const routed = route.routed;
 
   const input = parsed.data;
   const signal = req.signal;
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (e: GenerateEvent) => controller.enqueue(frame(e));
       try {
-        send({ event: "meta", data: { provider: "mock", model: "mock-1", fallbackFrom: [] } });
+        send({ event: "meta", data: { ...routed } });
         const plan = mockOutline(input);
         send({ event: "outline", data: plan });
         let count = 0;

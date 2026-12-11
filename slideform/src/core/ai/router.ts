@@ -57,6 +57,78 @@ export function resolveProvider(): { ok: true; provider: ProviderId } | { ok: fa
   };
 }
 
+export type Routed = { provider: "gemini" | "groq"; model: string; fallbackFrom: string[] };
+export type RouteResult =
+  { ok: true; routed: Routed } | { ok: false; status: number; message: string; fallbackFrom: string[] };
+
+export function modelFor(p: "gemini" | "groq"): string {
+  return p === "gemini" ? geminiChain()[0]! : groqModel();
+}
+
+/**
+ * Walks the candidate chain (SPEC 9.2). A failing candidate is skipped; with fallback
+ * disabled only the first candidate is tried.
+ */
+export function routeTask(
+  task: Task,
+  pref: ProviderPreference,
+  fallback: boolean,
+  failing: ReadonlySet<string>,
+): RouteResult {
+  const tried: string[] = [];
+  for (const p of candidates(task, pref)) {
+    if (!failing.has(p)) {
+      return {
+        ok: true,
+        routed: {
+          provider: p as "gemini" | "groq",
+          model: modelFor(p as "gemini" | "groq"),
+          fallbackFrom: tried,
+        },
+      };
+    }
+    tried.push(p);
+    if (!fallback) break;
+  }
+  return {
+    ok: false,
+    status: 503,
+    message: fallback
+      ? "Все провайдеры недоступны, попробуйте позже"
+      : "Выбранный провайдер недоступен. Включите запасной вариант или выберите другой.",
+    fallbackFrom: tried,
+  };
+}
+
+/** Mock-mode failures: `x-mock-fail: gemini,groq` makes those providers return errors (dev and e2e only). */
+export function mockFailing(req: Request): Set<string> {
+  const raw = req.headers.get("x-mock-fail") ?? "";
+  return new Set(
+    raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+}
+
+/** Entry point for route handlers: mock-mode routing, otherwise refuses until stage 7. */
+export function routeRequest(
+  task: Task,
+  pref: ProviderPreference,
+  fallback: boolean,
+  req: Request,
+): RouteResult {
+  if (!isMock()) {
+    return {
+      ok: false,
+      status: 503,
+      message: "Провайдеры LLM ещё не подключены (этап 7). Для разработки задайте LLM_MOCK=1.",
+      fallbackFrom: [],
+    };
+  }
+  return routeTask(task, pref, fallback, mockFailing(req));
+}
+
 export function jsonError(status: number, message: string, extra?: Record<string, unknown>): Response {
   return Response.json({ error: message, ...extra }, { status });
 }

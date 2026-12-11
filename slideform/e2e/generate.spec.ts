@@ -32,3 +32,32 @@ test.describe("creation flow (mock provider)", () => {
     await expect(page.getByRole("status")).toContainText("этапе 9");
   });
 });
+
+test.describe("model choice and fallback", () => {
+  test("when Gemini fails, Groq answers and a toast says so", async ({ page }) => {
+    await page.route("**/api/generate", (route) =>
+      route.continue({ headers: { ...route.request().headers(), "x-mock-fail": "gemini" } }),
+    );
+    await page.goto("/new");
+    await page.locator("#prompt").fill("Итоги квартала: выручка, клиенты и команда");
+    await page.getByRole("button", { name: "Создать презентацию" }).click();
+    await expect(page.getByText("Gemini недоступен, ответил Groq")).toBeVisible({ timeout: 15_000 });
+  });
+
+  test("the topbar model choice and fallback switch persist across reloads", async ({
+    page,
+    isMobile,
+    hasTouch,
+  }) => {
+    test.skip(isMobile || hasTouch, "topbar model control is shown from 1024 px");
+    await page.goto("/new");
+    await page.locator("#prompt").fill("Короткая тема для проверки настроек модели");
+    await page.getByRole("button", { name: "Создать презентацию" }).click();
+    await expect(page).toHaveURL(/\/p\/deck_/, { timeout: 30_000 });
+    await page.getByRole("radio", { name: "Groq" }).click();
+    await page.getByRole("switch", { name: "Запасной провайдер" }).click();
+    await page.reload();
+    await expect(page.getByRole("radio", { name: "Groq" })).toBeChecked();
+    await expect(page.getByRole("switch", { name: "Запасной провайдер" })).not.toBeChecked();
+  });
+});
