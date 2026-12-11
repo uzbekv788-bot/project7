@@ -148,3 +148,5 @@ export const ProvidersResponseSchema = z.object({
   fallbackChain: z.object({ generate: z.array(z.string()), edit: z.array(z.string()) }),
 });
 export type ProvidersResponse = z.infer<typeof ProvidersResponseSchema>;
+
+export type OutlineItem = z.infer<typeof OutlineItemSchema>;

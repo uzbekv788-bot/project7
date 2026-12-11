@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { NewPlaceholder } from "./placeholder";
+import { NewForm } from "@/components/new/new-form";
 
 export const metadata: Metadata = { title: "Новая презентация" };
 
 export default function NewPage() {
-  return <NewPlaceholder />;
+  return <NewForm />;
 }
