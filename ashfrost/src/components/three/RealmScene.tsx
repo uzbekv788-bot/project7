@@ -8,12 +8,18 @@ import { CameraRig, Particles, Sky } from "./atmosphere";
 import { rng } from "./noise";
 import * as P from "./props";
 import { Terrain, Water, heightAt } from "./Terrain";
+import { snowPineGeometry } from "./valley";
 
-type Zone = { n: number; near: number; far: number; s: [number, number]; geo: () => THREE.BufferGeometry; sink?: number; glow?: boolean };
+type Zone = { n: number; near: number; far: number; s: [number, number]; geo: (scene: Realm["scene"]) => THREE.BufferGeometry; sink?: number; glow?: boolean };
+/** Snow lies on the boughs only where the ground has it too. */
+const pine = (scene: Realm["scene"]) => {
+  const leaf = new THREE.Color(scene.foliage ?? "#2c4433");
+  return snowPineGeometry(41, false, leaf.clone().multiplyScalar(0.45).getStyle(), scene.particles === "snow" ? undefined : leaf.clone().multiplyScalar(1.5));
+};
 const ZONES: Record<Prop, Zone> = {
   temple: { n: 1, near: 9, far: 9, s: [1.15, 1.15], geo: P.templeGeometry, sink: 0.4 },
   columns: { n: 9, near: 5, far: 17, s: [0.7, 1.2], geo: () => P.columnGeometry(3.4, true, 7) },
-  pines: { n: 95, near: 6, far: 32, s: [0.6, 1.8], geo: P.pineGeometry },
+  pines: { n: 95, near: 6, far: 32, s: [0.5, 1.4], geo: pine },
   crystals: { n: 22, near: 5, far: 24, s: [0.5, 1.7], geo: P.crystalGeometry, glow: true },
   spires: { n: 16, near: 9, far: 30, s: [0.6, 1.9], geo: P.spireGeometry, sink: 0.6 },
   stones: { n: 12, near: 5, far: 20, s: [0.6, 1.3], geo: () => P.stoneGeometry(12) },
@@ -28,7 +34,7 @@ const FOLIAGE: Prop[] = ["pines", "tree", "crystals"];
 
 function Scatter({ kind, realm, index, small }: { kind: Prop; realm: Realm; index: number; small: boolean }) {
   const z = ZONES[kind], { scene } = realm;
-  const geometry = P.useGeometry(z.geo, [kind, realm.id]);
+  const geometry = P.useGeometry(() => z.geo(scene), [kind, realm.id]);
   const places = useMemo(() => {
     const r = rng(scene.seed * 31 + index * 7), n = small ? Math.ceil(z.n / 2) : z.n;
     return Array.from({ length: n }, (): P.Placement => {
@@ -41,7 +47,7 @@ function Scatter({ kind, realm, index, small }: { kind: Prop; realm: Realm; inde
       return { x, z: zz, s, y: heightAt(scene, x, zz) - (z.sink ?? 0.08) * s, ry: landmark ? -a : r() * Math.PI * 2, tilt: landmark ? 0 : (r() - 0.5) * 0.12 };
     });
   }, [z, scene, index, small]);
-  return <P.Instances geometry={geometry} places={places} color={kind === "pines" || kind === "tree" ? scene.foliage ?? "#2c4433" : scene.propColor} relief={BUILT.includes(kind) ? 0.4 : 1} emissive={z.glow ? scene.propColor : undefined} metalness={z.glow ? 0.3 : 0.05} roughness={z.glow ? 0.15 : 0.95} textured={!FOLIAGE.includes(kind)} />;
+  return <P.Instances geometry={geometry} places={places} painted={kind === "pines"} color={kind === "pines" ? "#ffffff" : kind === "tree" ? scene.foliage ?? "#2c4433" : scene.propColor} relief={BUILT.includes(kind) ? 0.4 : 1} emissive={z.glow ? scene.propColor : undefined} metalness={z.glow ? 0.3 : 0.05} roughness={z.glow ? 0.15 : 0.95} textured={!FOLIAGE.includes(kind)} />;
 }
 
 export default function RealmScene({ realm }: { realm: Realm }) {

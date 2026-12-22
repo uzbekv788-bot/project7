@@ -13,7 +13,7 @@ export const readableImage = (f: File) =>
 
 /** Sorts files by name: "thor-1.jpg" belongs to Thor, and audio belongs to the player. */
 export function sortFiles<T extends { name: string }>(files: T[]) {
-  const ids = new Set([...CHARACTERS, ...REALMS].map((x) => x.id));
+  const ids = new Set(["home", ...[...CHARACTERS, ...REALMS].map((x) => x.id)]);
   const images = new Map<string, T[]>(), music: T[] = [], unknown: T[] = [];
   for (const f of [...files].sort((a, b) => a.name.localeCompare(b.name, "en", { numeric: true }))) {
     const id = /^([a-z]+)[^a-z].*\.(jpe?g|png|webp|avif)$/i.exec(f.name)?.[1].toLowerCase();

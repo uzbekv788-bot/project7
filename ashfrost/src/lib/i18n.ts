@@ -37,13 +37,14 @@ const en = {
     graphics: "Graphics", high: "High", low: "Low", graphicsHint: "Automatic lowers the detail if the frame rate drops.",
   },
   picture: {
-    add: "Add your own images", remove: "Remove this one", prev: "Previous", next: "Next", full: "View full screen", close: "Close",
-    hint: "Only you will see them, in this browser.", count: (i: number, n: number) => `${i} of ${n}`,
+    missing: (n: string) => `No image yet: ${n}`, need: (id: string) => `Add one here, or use a file named ${id}-1.jpg in Settings. Only you will see it.`,
+    add: "Add your own images", remove: "Remove this one", prev: "Previous", next: "Next", full: "Full screen", close: "Close",
+    count: (i: number, n: number) => `${i} of ${n}`,
     bad: (n: number) => `Skipped ${n}. Use up to 12 JPG, PNG, WebP or AVIF files, 40 MB each.`, notSaved: "The browser didn't save the images, so they will be gone after a reload.",
   },
   home: {
     tagline: "The ultimate God of War quiz, made by fans", intro: "Test your knowledge. Discover the mythology. Become a legend.",
-    start: "Start quiz", ai: "AI question generator", explore: "Explore the universe", scene: "A ring of carved stone between ruined columns and frozen standing stones, half of it lit by embers and half by ice",
+    start: "Start quiz", ai: "AI question generator", explore: "Explore the universe", scene: "A snowbound northern valley with a timber hall, pine forest and torches along the road",
     statsLabel: "Statistics",
     stats: (q: number, g: number, c: number, d: number) => [
       { n: q, label: "hand-written questions", note: "and as many more as the AI can forge" },
@@ -64,12 +65,12 @@ const en = {
     archiveHint: (n: number) => (n ? `The archive has ${n} hand-written ${n === 1 ? "question" : "questions"} for this game and type. It needs no AI.` : "The archive has no questions for this game and type."),
     progress: (d: number, n: number) => `${d} of ${n} questions ready`, writing: "Writing questions and checking the answers…",
     waiting: (s: number) => `The AI provider asked for a pause. Continuing in ${s}s.`,
-    startWith: (n: number) => `Start with ${n}`, startWritten: (n: number) => `Start with the ${n} already written`, cancel: "Cancel", scene: "The stone gate",
+    startWith: (n: number) => `Start with ${n}`, startWritten: (n: number) => `Start with the ${n} already written`, cancel: "Cancel", scene: "The road to the hall",
   },
   quiz: {
     of: (n: number) => `of ${n}`, score: (n: number) => `Score ${n}`, progress: "Quiz progress", secondsLeft: "seconds left", trueFalse: "True or false?",
     correct: "Correct", yours: "Your answer", wrong: "Not this time", timeout: "Out of time", next: "Next question", finish: "See your result",
-    empty: "There are no questions for these settings.", change: "Change the settings", scene: (s: number, n: number) => `The stone gate. ${s} of ${n} stones are lit.`,
+    empty: "There are no questions for these settings.", change: "Change the settings", scene: (s: number, n: number) => `The road to the hall. ${s} of ${n} torches burn gold.`,
   },
   results: {
     summary: (s: number, n: number) => `${s} of ${n} correct.`, anotherAi: "Generate another quiz", another: "New questions", restart: "Restart this quiz", tryAi: "Generate a quiz with AI",
@@ -80,7 +81,7 @@ const en = {
       ["Fate-breaker", "Not one wrong answer. The prophecy didn't mention you."],
     ] as [string, string][],
   },
-  characters: { biography: "Biography", personality: "Personality", abilities: "Abilities", weapons: "Weapons", relations: "Relationships", story: "Story", facts: "Worth knowing", scene: (r: string, n: string) => `${r}, an abstract relic made for ${n}` },
+  characters: { biography: "Biography", personality: "Personality", abilities: "Abilities", weapons: "Weapons", relations: "Relationships", story: "Story", facts: "Worth knowing" },
   realms: { prev: "Previous", next: "Next realm", seen: (s: string) => `Visited in ${s}`, greek: "Greek world", norse: "Norse realms", scene: (n: string) => `An original landscape inspired by ${n}` },
   notFound: { title: "This path is closed.", text: "There is no page at this address.", back: "Back to the gate" },
   error: { title: "Something broke on this page.", text: "Try loading it again. Your settings are saved.", retry: "Try again" },
@@ -126,13 +127,14 @@ const ru: Dictionary = {
     graphics: "Графика", high: "Высокая", low: "Низкая", graphicsHint: "В автоматическом режиме детализация снижается, если падает частота кадров.",
   },
   picture: {
-    add: "Добавить свои изображения", remove: "Убрать это", prev: "Назад", next: "Вперёд", full: "Открыть на весь экран", close: "Закрыть",
-    hint: "Их увидите только вы, в этом браузере.", count: (i, n) => `${i} из ${n}`,
+    missing: (n) => `Нет изображения: ${n}`, need: (id) => `Добавьте его здесь или файлом ${id}-1.jpg в настройках. Увидите его только вы.`,
+    add: "Добавить свои изображения", remove: "Убрать это", prev: "Назад", next: "Вперёд", full: "На весь экран", close: "Закрыть",
+    count: (i, n) => `${i} из ${n}`,
     bad: (n) => `Пропущено файлов: ${n}. Подойдёт до 12 файлов JPG, PNG, WebP или AVIF, каждый до 40 МБ.`, notSaved: "Браузер не сохранил изображения: после перезагрузки они пропадут.",
   },
   home: {
     tagline: "Главная викторина по God of War от фанатов", intro: "Проверьте свои знания. Откройте мифологию. Станьте легендой.",
-    start: "Начать викторину", ai: "Генератор вопросов с ИИ", explore: "Исследовать вселенную", scene: "Кольцо из резного камня между разрушенными колоннами и замёрзшими стоячими камнями: одна половина освещена углями, другая льдом",
+    start: "Начать викторину", ai: "Генератор вопросов с ИИ", explore: "Исследовать вселенную", scene: "Заснеженная северная долина: деревянный зал, сосновый лес и факелы вдоль дороги",
     statsLabel: "Статистика",
     stats: (q, g, c, d) => [
       { n: q, label: `${pluralRu(q, "авторский вопрос", "авторских вопроса", "авторских вопросов")}`, note: "и сколько угодно новых от ИИ" },
@@ -153,12 +155,12 @@ const ru: Dictionary = {
     archiveHint: (n) => (n ? `В архиве ${questionsRu(n)} для этой игры и этого типа. ИИ для них не нужен.` : "Для этой игры и этого типа в архиве нет вопросов."),
     progress: (d, n) => `Готово вопросов: ${d} из ${n}`, writing: "Пишем вопросы и проверяем ответы…",
     waiting: (s) => `Провайдер ИИ попросил паузу. Продолжим через ${s} с.`,
-    startWith: (n) => `Начать с ${n}`, startWritten: (n) => `Начать с тем, что готово (${n})`, cancel: "Отмена", scene: "Каменные врата",
+    startWith: (n) => `Начать с ${n}`, startWritten: (n) => `Начать с тем, что готово (${n})`, cancel: "Отмена", scene: "Дорога к залу",
   },
   quiz: {
     of: (n) => `из ${n}`, score: (n) => `Счёт ${n}`, progress: "Ход викторины", secondsLeft: "секунд осталось", trueFalse: "Правда или ложь?",
     correct: "Верно", yours: "Ваш ответ", wrong: "Не в этот раз", timeout: "Время вышло", next: "Следующий вопрос", finish: "Посмотреть результат",
-    empty: "Для этих настроек нет вопросов.", change: "Изменить настройки", scene: (s, n) => `Каменные врата. Горит камней: ${s} из ${n}.`,
+    empty: "Для этих настроек нет вопросов.", change: "Изменить настройки", scene: (s, n) => `Дорога к залу. Горит факелов: ${s} из ${n}.`,
   },
   results: {
     summary: (s, n) => `Верных ответов: ${s} из ${n}.`, anotherAi: "Создать ещё одну викторину", another: "Новые вопросы", restart: "Пройти заново", tryAi: "Создать викторину с ИИ",
@@ -169,7 +171,7 @@ const ru: Dictionary = {
       ["Сокрушитель судьбы", "Ни одной ошибки. О вас в пророчестве не было ни слова."],
     ],
   },
-  characters: { biography: "Биография", personality: "Характер", abilities: "Способности", weapons: "Оружие", relations: "Отношения", story: "История", facts: "Стоит знать", scene: (r, n) => `${r}: абстрактная реликвия персонажа ${n}` },
+  characters: { biography: "Биография", personality: "Характер", abilities: "Способности", weapons: "Оружие", relations: "Отношения", story: "История", facts: "Стоит знать" },
   realms: { prev: "Назад", next: "Следующий мир", seen: (s) => `Где встречается: ${s}`, greek: "Мир Греции", norse: "Миры Севера", scene: (n) => `Оригинальный пейзаж: ${n}` },
   notFound: { title: "Этот путь закрыт.", text: "По этому адресу страницы нет.", back: "Вернуться к вратам" },
   error: { title: "На этой странице что-то сломалось.", text: "Попробуйте загрузить её ещё раз. Настройки сохранены.", retry: "Попробовать снова" },

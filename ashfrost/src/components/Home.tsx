@@ -1,16 +1,28 @@
 "use client";
 import Link from "next/link";
+import { useEffect } from "react";
 import { motion } from "framer-motion";
 import { audio } from "@/lib/audio";
 import { CHARACTERS, localCharacter } from "@/lib/data/characters";
 import { REALMS, localRealm } from "@/lib/data/realms";
 import { useText } from "@/lib/storage";
-import { GateScene, Stage } from "./scenes";
+import { useImages } from "@/lib/useImages";
+import { Stage, ValleyScene } from "./scenes";
+import Backdrop from "./ui/Backdrop";
 
 const open = () => audio.play("open");
 const reveal = { initial: { opacity: 0, y: 26 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: "-80px" } };
 
-export default function Home({ counts }: { counts: [number, number, number, number] }) {
+export default function Home({ counts, artwork }: { counts: [number, number, number, number]; artwork: Record<string, string> }) {
+  const main = useImages("home", artwork.home), kratos = useImages("kratos", artwork.kratos);
+  const hero = main.src ? main : kratos;
+  const { count, step } = hero;
+  useEffect(() => {
+    if (count < 2) return;
+    const id = setInterval(() => { if (!document.hidden) step(1); }, 9000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- step only wraps a state setter
+  }, [count]);
   const { lang, t: dict } = useText();
   const t = dict.home;
   const stats = t.stats(...counts);
@@ -18,13 +30,16 @@ export default function Home({ counts }: { counts: [number, number, number, numb
     <>
       <section className="relative h-[115svh]">
         <div className="sticky top-0 h-svh overflow-hidden">
-          <Stage className="absolute inset-0" label={t.scene}><GateScene /></Stage>
+          {hero.src
+            ? <Backdrop src={hero.src} alt={main.src ? "" : localCharacter(CHARACTERS[0], lang).name} local={hero.local} className="absolute inset-0" />
+            : main.ready && kratos.ready && <Stage className="absolute inset-0" label={t.scene} bloom={0.7}><ValleyScene /></Stage>}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-ink/75 via-ink/10 to-transparent max-lg:hidden" />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink via-transparent to-transparent" />
           <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, delay: 0.25 }}
             className="absolute inset-x-0 bottom-0 grid gap-5 px-5 pb-10 sm:px-10 sm:pb-14 lg:max-w-[46rem] lg:pl-16">
             <h1 className="font-display font-extrabold">
-              <span className="block text-[clamp(3.6rem,11vw,8.5rem)] leading-[0.86] tracking-[-0.03em]"><span className="text-[#ffb27d]">Ash</span><span className="text-ice">frost</span></span>
-              <span className="mt-4 block text-[clamp(1.4rem,3.2vw,2.3rem)] font-semibold">{t.tagline}</span>
+              <span className="block text-[clamp(3.6rem,10.5vw,8.2rem)] leading-[0.86] tracking-[-0.03em] [text-shadow:0_4px_40px_#000]"><span className="text-[#f3c48f]">Ash</span><span className="text-ice">frost</span></span>
+              <span className="mt-4 block text-[clamp(1.7rem,4vw,3rem)] leading-tight font-semibold text-[#f0d6a4] [text-shadow:0_2px_16px_#000]">{t.tagline}</span>
             </h1>
             <p className="max-w-lg text-xl text-[#d5cdbf]">{t.intro}</p>
             <div className="flex flex-wrap gap-3">

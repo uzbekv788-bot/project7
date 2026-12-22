@@ -1,12 +1,8 @@
 import type { Lang } from "../types";
 import { CHARACTERS_RU } from "./characters.ru";
 
-export type RelicForm =
-  | "ember" | "crescents" | "bloom" | "well" | "storm" | "orrery" | "crystal" | "bolt" | "thorns" | "lamp" | "prism";
-
 export interface Character {
   id: string; name: string; epithet: string; era: "greek" | "norse"; color: string; accent: string;
-  relic: RelicForm; relicName: string; relicNote: string;
   bio: string; personality: string; abilities: string[]; weapons: string[];
   relations: { who: string; how: string }[]; history: { when: string; what: string }[]; facts: string[];
 }
@@ -14,7 +10,6 @@ export interface Character {
 export const CHARACTERS: Character[] = [
   {
     id: "kratos", name: "Kratos", epithet: "The Ghost of Sparta", era: "greek", color: "#2a1712", accent: "#ff6a2b",
-    relic: "ember", relicName: "The Split Coal", relicNote: "Cold stone outside, and something inside that never went out.",
     bio: "A Spartan captain who traded his life to Ares for a victory, lost his family to that bargain, and brought down Olympus over it. Years later he starts again in Midgard as a father who would rather not explain his past.",
     personality: "Blunt, disciplined and guarded. The rage of the Greek years becomes something he watches for in himself.",
     abilities: ["Godlike strength and healing", "Spartan Rage", "Command of many weapon styles", "Tactical skill from Spartan training"],
@@ -25,7 +20,6 @@ export const CHARACTERS: Character[] = [
   },
   {
     id: "atreus", name: "Atreus", epithet: "The boy the Giants called Loki", era: "norse", color: "#22301f", accent: "#a9d47a",
-    relic: "crescents", relicName: "The Two Names", relicNote: "Two arcs around one light, each pulling it a different way.",
     bio: "The son of Kratos and Faye: part god, part Giant, and part mortal. He learns that his mother's people had painted his life on their walls before he lived it.",
     personality: "Curious, quick to care and quick to act. He makes friends easily and asks permission afterwards.",
     abilities: ["Archery", "Speaking and reading many languages", "Shapeshifting into animals", "Giant soul magic"],
@@ -36,7 +30,6 @@ export const CHARACTERS: Character[] = [
   },
   {
     id: "freya", name: "Freya", epithet: "The Witch of the Woods", era: "norse", color: "#33261a", accent: "#f0c987",
-    relic: "bloom", relicName: "The Held Bloom", relicNote: "Petals that opened to protect something, and could not close again.",
     bio: "A Vanir goddess, former queen of the Valkyries, and once the wife of Odin, who married her to end a war and then bound her to Midgard. She meets Kratos as a stranger who heals a wounded boar.",
     personality: "Warm, proud and fierce in her love. Her grief turns to revenge before it turns to purpose.",
     abilities: ["Vanir seiðr", "Falcon form", "Healing magic", "Sword and bow combat"],
@@ -47,7 +40,6 @@ export const CHARACTERS: Character[] = [
   },
   {
     id: "mimir", name: "Mimir", epithet: "The smartest man alive", era: "norse", color: "#152a2c", accent: "#5fe0cf",
-    relic: "well", relicName: "The Still Pool", relicNote: "Drop a question in and the rings keep going.",
     bio: "Odin's former adviser, trapped in a tree for more than a century until he asked Kratos to cut off his head. He has traveled at Kratos's side ever since, filling the quiet with stories.",
     personality: "Witty, well-read and honest about his mistakes. He is the best company in the nine realms.",
     abilities: ["Vast knowledge of the realms", "Bifröst light in his eyes", "Knowing when to change the subject"],
@@ -58,7 +50,6 @@ export const CHARACTERS: Character[] = [
   },
   {
     id: "thor", name: "Thor", epithet: "The God of Thunder", era: "norse", color: "#1a2233", accent: "#8fc4ff",
-    relic: "storm", relicName: "The Penned Storm", relicNote: "A great deal of weather, kept in a very small room.",
     bio: "Odin's strongest son and his weapon of choice. By Ragnarök he is sober, grieving for his sons, and tired of being pointed at things.",
     personality: "Heavy with violence and shame. Under it is a father trying to be better for his daughter.",
     abilities: ["Immense strength", "Lightning", "Flight with his hammer", "Can restart a stopped heart"],
@@ -69,7 +60,6 @@ export const CHARACTERS: Character[] = [
   },
   {
     id: "odin", name: "Odin", epithet: "The Allfather", era: "norse", color: "#221d31", accent: "#b59bff",
-    relic: "orrery", relicName: "The Watching Engine", relicNote: "Everything turns around one eye that isn't in the middle.",
     bio: "The ruler of Asgard, who will spend anyone to learn what comes after death. He seldom raises his voice, because he seldom has to.",
     personality: "Friendly, reasonable and false. He offers a deal first and a threat only when the deal fails.",
     abilities: ["Bifröst and seiðr magic", "Disguise", "Ravens that spy for him", "Reading what people want"],
@@ -80,7 +70,6 @@ export const CHARACTERS: Character[] = [
   },
   {
     id: "baldur", name: "Baldur", epithet: "The Stranger", era: "norse", color: "#16262f", accent: "#9fe8ff",
-    relic: "crystal", relicName: "The Flawless Thing", relicNote: "No scratch on it anywhere. It has never felt a thing.",
     bio: "The first god to knock on Kratos's door in Midgard. His mother's spell keeps him from all harm, and from every other feeling too.",
     personality: "Mocking, restless and desperate. He picks fights hoping one of them will hurt.",
     abilities: ["Invulnerability", "Rapid healing", "Great speed and strength", "Fire and frost, late in the story"],
@@ -91,7 +80,6 @@ export const CHARACTERS: Character[] = [
   },
   {
     id: "zeus", name: "Zeus", epithet: "King of Olympus", era: "greek", color: "#2c2a1a", accent: "#ffe58a",
-    relic: "bolt", relicName: "The Broken Column", relicNote: "It still stands, mostly out of habit.",
     bio: "He overthrew his own father to free his siblings, and then spent his reign afraid that a son would do the same to him. That fear helped to make it true.",
     personality: "Regal and wary. In the later games he is consumed by fear.",
     abilities: ["Lightning", "Shapeshifting", "Growing to giant size", "Striking from outside his own body"],
@@ -102,7 +90,6 @@ export const CHARACTERS: Character[] = [
   },
   {
     id: "ares", name: "Ares", epithet: "The first God of War", era: "greek", color: "#2d1010", accent: "#ff4a36",
-    relic: "thorns", relicName: "The Iron Burr", relicNote: "There is no safe way to pick it up.",
     bio: "The Olympian who answered when Kratos called for help. He wanted a perfect warrior and tried to make one by cutting away everything the man loved.",
     personality: "Violent, jealous and ambitious. He resents Athena and wants Olympus for himself.",
     abilities: ["Fire magic", "Growing to giant size", "Raising armies of monsters", "Bladed limbs that sprout from his back"],
@@ -113,7 +100,6 @@ export const CHARACTERS: Character[] = [
   },
   {
     id: "athena", name: "Athena", epithet: "Goddess of Wisdom", era: "greek", color: "#2a2413", accent: "#ffd166",
-    relic: "lamp", relicName: "The Caged Lamp", relicNote: "It lights the way and never says where the way goes.",
     bio: "Kratos's patron for most of the Greek games. She gives him missions, promises forgiveness, and is careful about which truths she leaves out.",
     personality: "Calm, strategic and patient. She believes the end is worth it, as long as she chooses the end.",
     abilities: ["Guidance through visions", "Wisdom and strategy", "A higher form after her death"],
@@ -124,7 +110,6 @@ export const CHARACTERS: Character[] = [
   },
   {
     id: "heimdall", name: "Heimdall", epithet: "Watchman of Asgard", era: "norse", color: "#1d2433", accent: "#ff9be0",
-    relic: "prism", relicName: "The Unblinking Glass", relicNote: "It already knew you were going to look.",
     bio: "Odin's most loyal son, who guards Asgard and despises almost everyone who enters it. He sees a person's intent before they move, and has never had to learn from losing.",
     personality: "Smug, cruel and devoted to Odin.",
     abilities: ["Reading intentions", "Dodging nearly any attack", "Bifröst energy"],

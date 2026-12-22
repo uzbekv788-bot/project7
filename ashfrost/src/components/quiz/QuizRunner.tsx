@@ -7,8 +7,8 @@ import { gameTitle } from "@/lib/data/games";
 import { questionText } from "@/lib/i18n";
 import { addSeen, useText } from "@/lib/storage";
 import type { QuizSession } from "@/lib/types";
-import { GateScene, Stage } from "../scenes";
-import type { Segment } from "../three/RuneGate";
+import { ValleyScene, Stage } from "../scenes";
+import type { Torch } from "../three/ValleyScene";
 import Results from "./Results";
 
 const TIMEOUT = -1;
@@ -68,7 +68,7 @@ export default function QuizRunner({ session, onRestart, onAnother }: { session:
     return () => removeEventListener("keydown", key);
   }, [q, answer]);
 
-  const segments = useMemo(() => questions.map((x, i): Segment => (answers[i] !== undefined ? (answers[i] === x.answer ? "right" : "wrong") : i === index ? "current" : "idle")), [questions, answers, index]);
+  const torches = useMemo(() => questions.map((x, i): Torch => (answers[i] !== undefined ? (answers[i] === x.answer ? "right" : "wrong") : i === index ? "current" : "idle")), [questions, answers, index]);
 
   if (!questions.length) {
     return (
@@ -82,7 +82,7 @@ export default function QuizRunner({ session, onRestart, onAnother }: { session:
   return (
     <div className="relative min-h-dvh">
       <Stage className="fixed inset-0" label={t.scene(score, questions.length)} pulse={`${index}-${answers.length}`}>
-        <GateScene quiet segments={segments} mood={answered ? (right ? 1 : -1) : 0} />
+        <ValleyScene quiet torches={torches} mood={answered ? (right ? 1 : -1) : 0} />
       </Stage>
       <div className="fixed inset-0 bg-gradient-to-t from-ink via-ink/60 to-ink/10" />
 

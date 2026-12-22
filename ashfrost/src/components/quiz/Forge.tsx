@@ -8,8 +8,8 @@ import { GAMES } from "@/lib/data/games";
 import { drawArchive } from "@/lib/quiz";
 import { getSeen, saveSession, useSettings, useText } from "@/lib/storage";
 import { COUNTS, DIFFICULTIES, QUESTION_KINDS, TIMERS, type Question, type QuizSettings } from "@/lib/types";
-import { GateScene, Stage } from "../scenes";
-import type { Segment } from "../three/RuneGate";
+import { ValleyScene, Stage } from "../scenes";
+import type { Torch } from "../three/ValleyScene";
 import Picks from "../ui/Picks";
 
 export const DEFAULT_QUIZ: QuizSettings = { source: "ai", count: 10, difficulty: "medium", game: "all", kind: "mixed", timer: 0 };
@@ -55,11 +55,11 @@ export default function Forge() {
   const cancel = () => { abort.current?.abort(); setProgress(null); };
 
   const done = progress?.questions.length ?? 0;
-  const segments = progress ? Array.from({ length: s.count }, (_, i): Segment => (i < done ? "right" : i === done ? "current" : "idle")) : undefined;
+  const torches = progress ? Array.from({ length: s.count }, (_, i): Torch => (i < done ? "right" : i === done ? "current" : "idle")) : undefined;
 
   return (
     <div className="relative min-h-dvh">
-      <Stage className="fixed inset-0" pulse={`${done}-${s.count}-${progress !== null}`} label={t.scene}><GateScene quiet segments={segments} /></Stage>
+      <Stage className="fixed inset-0" pulse={`${done}-${s.count}-${progress !== null}`} label={t.scene}><ValleyScene quiet torches={torches} /></Stage>
       <div className={`fixed inset-0 transition-colors duration-700 ${progress ? "bg-ink/20" : "bg-ink/75"}`} />
       <div className="relative mx-auto max-w-5xl px-5 pb-24 pt-36 sm:px-8 sm:pt-32">
         <AnimatePresence mode="wait">

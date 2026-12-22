@@ -4,6 +4,8 @@ import { REALMS, localRealm } from "@/lib/data/realms";
 import { useText } from "@/lib/storage";
 import { useView } from "@/lib/useView";
 import { RealmScene, Stage } from "./scenes";
+import { useImages } from "@/lib/useImages";
+import Backdrop from "./ui/Backdrop";
 import Picture from "./ui/Picture";
 
 export default function Realms({ artwork }: { artwork: Record<string, string> }) {
@@ -11,9 +13,12 @@ export default function Realms({ artwork }: { artwork: Record<string, string> })
   const { lang, t: dict } = useText();
   const t = dict.realms;
   const r = localRealm(item, lang);
+  const images = useImages(r.id, artwork[r.id]);
   return (
     <div className="relative min-h-dvh">
-      <Stage className="fixed inset-0" position={[0, 2.6, 11]} fov={50} bloom={0.6} pulse={r.id} label={t.scene(r.name)}><RealmScene key={r.id} realm={item} /></Stage>
+      {images.src
+        ? <Backdrop src={images.src} alt={r.name} local={images.local} className="fixed! inset-0" />
+        : images.ready && <Stage className="fixed inset-0" position={[0, 2.6, 11]} fov={50} bloom={0.6} pulse={r.id} label={t.scene(r.name)}><RealmScene key={r.id} realm={item} /></Stage>}
       <motion.div key={r.id} initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: 0.9 }} className="pointer-events-none fixed inset-0 bg-ink" />
       <div className="pointer-events-none fixed inset-0 bg-gradient-to-t from-ink via-ink/20 to-transparent" />
       <div className="relative flex min-h-dvh flex-col justify-end gap-8 px-5 pb-8 pt-[46dvh] sm:px-10 lg:px-16">
@@ -28,7 +33,7 @@ export default function Realms({ artwork }: { artwork: Record<string, string> })
               </div>
             </header>
             <div className="grid gap-3">
-              <Picture id={r.id} name={r.name} owned={artwork[r.id]} />
+              <Picture id={r.id} name={r.name} images={images} />
               <p className="text-xl">{r.text}</p>
               <ul className="grid gap-1 text-[#d5cdbf]">{r.facts.map((f) => <li key={f}>{f}</li>)}</ul>
               <p className="text-base text-[#bdb6a9]">{t.seen(r.seen)}</p>

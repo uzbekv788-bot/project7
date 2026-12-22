@@ -56,25 +56,6 @@ export function templeGeometry() {
   return g;
 }
 
-/** Conifer built from drooping, ragged tiers, so the outline breaks up like real branches. */
-export function pineGeometry() {
-  const r = rng(41), tiers = 13, tall = 4.6;
-  const parts = [move(new THREE.CylinderGeometry(0.03, 0.14, tall, 7).toNonIndexed(), 0, tall / 2, 0)];
-  for (let i = 0; i < tiers; i++) {
-    const t = i / (tiers - 1), reach = (1 - t) * 1.05 + 0.1, c = new THREE.ConeGeometry(1, 0.62 - t * 0.2, 26, 3, true).toNonIndexed(), p = c.attributes.position;
-    const turn = r() * 6, phase = r() * 9;
-    for (let k = 0; k < p.count; k++) {
-      const x = p.getX(k), z = p.getZ(k), rad = Math.hypot(x, z), an = Math.atan2(z, x);
-      const jag = 0.62 + 0.38 * Math.abs(Math.sin(an * 6.5 + phase)) * (0.55 + 0.45 * Math.sin(an * 3 + phase * 2));
-      const f = reach * (rad > 0.05 ? jag : 1);
-      p.setXYZ(k, x * f, p.getY(k) - rad * rad * 0.2 * (1 - t), z * f);
-    }
-    c.rotateY(turn);
-    parts.push(move(c, (r() - 0.5) * 0.06, 0.75 + t * (tall - 0.75), (r() - 0.5) * 0.06));
-  }
-  return flat(mergeGeometries(parts));
-}
-
 export const crystalGeometry = () => {
   const r = rng(8);
   return flat(mergeGeometries(Array.from({ length: 6 }, (_, i) => {
@@ -142,7 +123,7 @@ export function treeGeometry() {
 
 export interface Placement { x: number; y: number; z: number; s: number; ry: number; tilt?: number }
 
-export function Instances({ geometry, places, color, emissive, metalness = 0.05, roughness = 0.95, textured = true, relief = 1 }: { geometry: THREE.BufferGeometry; places: Placement[]; color: string; emissive?: string; metalness?: number; roughness?: number; textured?: boolean; relief?: number }) {
+export function Instances({ geometry, places, color, emissive, metalness = 0.05, roughness = 0.95, textured = true, relief = 1, painted = false }: { geometry: THREE.BufferGeometry; places: Placement[]; color: string; emissive?: string; metalness?: number; roughness?: number; textured?: boolean; relief?: number; painted?: boolean }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const maps = stoneMaps();
   useLayoutEffect(() => {
@@ -158,7 +139,7 @@ export function Instances({ geometry, places, color, emissive, metalness = 0.05,
   useEffect(() => () => geometry.dispose(), [geometry]);
   return (
     <instancedMesh key={places.length} ref={ref} args={[geometry, undefined, places.length]} castShadow receiveShadow frustumCulled={false}>
-      <meshStandardMaterial roughness={roughness} metalness={metalness} emissive={emissive ?? "#000"} emissiveIntensity={emissive ? 0.6 : 0} normalMap={textured ? maps.normal : null} normalScale={[relief, relief]} side={textured ? THREE.FrontSide : THREE.DoubleSide} />
+      <meshStandardMaterial vertexColors={painted} roughness={roughness} metalness={metalness} emissive={emissive ?? "#000"} emissiveIntensity={emissive ? 0.6 : 0} normalMap={textured ? maps.normal : null} normalScale={[relief, relief]} side={textured ? THREE.FrontSide : THREE.DoubleSide} />
     </instancedMesh>
   );
 }

@@ -49,7 +49,6 @@ describe("Russian text", () => {
 it("includes every requested character and realm", () => {
   expect(CHARACTERS.map((c) => c.id)).toEqual(["kratos", "atreus", "freya", "mimir", "thor", "odin", "baldur", "zeus", "ares", "athena", "heimdall"]);
   expect(REALMS).toHaveLength(14);
-  expect(new Set(CHARACTERS.map((c) => c.relic)).size).toBe(CHARACTERS.length);
 });
 
 it("grounds every game with enough facts for a batch", () => {

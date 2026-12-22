@@ -204,14 +204,14 @@ test("own tracks play when the site opens and survive a reload", async ({ page }
 
 test("a visitor's own images show on their page only and can be removed", async ({ page }) => {
   await page.goto("/characters?view=odin");
-  const input = page.locator("main input[type=file]"), image = page.locator("main article button img");
+  const input = page.locator("main input[type=file]"), image = page.locator("[data-backdrop] img:not([aria-hidden])");
   const png = (name: string) => ({ name, mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") });
   await input.setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("no") });
   await expect(page.getByText(/^Skipped 1/)).toBeVisible();
   await input.setInputFiles([png("a.png"), png("b.png")]);
   await expect(page.getByText("1 of 2")).toBeVisible();
   await noOverflow(page);
-  await page.getByRole("button", { name: "View full screen" }).click();
+  await page.getByRole("button", { name: "Full screen" }).click();
   await expect(page.locator("dialog[open] img")).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
@@ -219,7 +219,7 @@ test("a visitor's own images show on their page only and can be removed", async 
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByText("2 of 2")).toBeVisible();
   await page.goto("/characters?view=thor");
-  await expect(page.getByText("Add your own images")).toBeVisible();
+  await expect(page.getByText("No image yet: Thor")).toBeVisible();
   await expect(image).toHaveCount(0);
   await page.goto("/characters?view=odin");
   await page.getByRole("button", { name: "Remove this one" }).click();
@@ -251,5 +251,5 @@ test("one pick sorts every file to its page and the player", async ({ page }) =>
   await page.getByRole("button", { name: "Close" }).first().click();
   await expect(page.getByText("1 of 2")).toBeVisible();
   await page.goto("/characters?view=odin");
-  await expect(page.locator("main article button img")).toBeVisible();
+  await expect(page.locator("[data-backdrop] img:not([aria-hidden])")).toBeVisible();
 });
