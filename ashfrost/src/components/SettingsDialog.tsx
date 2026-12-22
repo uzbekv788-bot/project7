@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useState, type Ref } from "react";
 import { audio } from "@/lib/audio";
+import { FILES_CHANGED, importFiles } from "@/lib/import";
 import { loadTracks, saveTracks } from "@/lib/music";
 import { updateSettings, useSettings, useText } from "@/lib/storage";
 import type { Provider } from "@/lib/types";
@@ -18,13 +19,44 @@ function Volume({ label, value, onChange, onCommit }: { label: string; value: nu
   );
 }
 
+function AddAll() {
+  const t = useText().t.settings.all;
+  const id = useId();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const add = async (files: File[]) => {
+    setBusy(true);
+    setNote("");
+    const r = await importFiles(files);
+    setNote([t.done(r.pictures, r.tracks), r.skipped ? t.skipped(r.skipped) : "", r.saved ? "" : t.notSaved].filter(Boolean).join(" "));
+    setBusy(false);
+  };
+  return (
+    <div className="grid gap-2">
+      <h3 className="font-bold">{t.title}</h3>
+      <p className="text-dust">{t.hint}</p>
+      <div>
+        <input id={id} type="file" multiple accept="image/*,audio/*,video/mp4,.m4a" className="peer sr-only" disabled={busy}
+          onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (files.length) void add(files); }} />
+        <label htmlFor={id} className="inline-block cursor-pointer bg-gold px-4 py-2 font-bold text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gold">{busy ? t.busy : t.choose}</label>
+      </div>
+      <p role="status" className="text-gold empty:hidden">{note}</p>
+    </div>
+  );
+}
+
 function OwnMusic() {
   const t = useText().t.settings.own;
   const id = useId();
   const [names, setNames] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { void loadTracks().then((f) => setNames(f.map((x) => x.name))); }, []);
+  useEffect(() => {
+    const load = () => void loadTracks().then((f) => setNames(f.map((x) => x.name)));
+    load();
+    window.addEventListener(FILES_CHANGED, load);
+    return () => window.removeEventListener(FILES_CHANGED, load);
+  }, []);
   const save = async (files: File[]) => {
     setBusy(true);
     const r = await saveTracks(files);
@@ -69,6 +101,7 @@ export default function SettingsDialog({ ref }: { ref: Ref<HTMLDialogElement> })
           <h2 id="settings-title" className="text-3xl font-bold">{t.title}</h2>
           <form method="dialog"><button className="px-2 py-1 text-dust hover:text-bone">{t.close}</button></form>
         </div>
+        <AddAll />
         <Picks legend={t.provider} value={s.provider} onChange={(provider) => updateSettings({ provider })} hint={hint}
           options={[{ value: "auto", label: t.auto }, { value: "groq", label: "Groq", disabled: !ready("groq") }, { value: "gemini", label: "Google Gemini", disabled: !ready("gemini") }]} />
         <div className="grid gap-4">

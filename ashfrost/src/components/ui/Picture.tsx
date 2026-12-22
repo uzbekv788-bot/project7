@@ -3,10 +3,9 @@ import { motion, useMotionTemplate, useReducedMotion, useSpring } from "framer-m
 import Image from "next/image";
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { dbGet, dbPut } from "@/lib/db";
+import { FILES_CHANGED, MAX_IMAGES, readableImage } from "@/lib/import";
 import { useText } from "@/lib/storage";
 
-const MAX_BYTES = 40 * 1024 * 1024;
-const MAX_FILES = 12;
 const spring = { stiffness: 120, damping: 18 };
 
 /** A framed picture with real depth: frame, image and light sit on separate planes and turn with the pointer. */
@@ -32,8 +31,6 @@ function Frame({ src, alt, local }: { src: string; alt: string; local: boolean }
   );
 }
 
-const readable = (file: File) => createImageBitmap(file).then((b) => { b.close(); return true; }, () => false);
-
 /** The visitor's own images for this page, or the site's image if there is one. */
 export default function Picture({ id, name, owned }: { id: string; name: string; owned?: string }) {
   const t = useText().t.picture;
@@ -45,8 +42,10 @@ export default function Picture({ id, name, owned }: { id: string; name: string;
   const [note, setNote] = useState("");
   useEffect(() => {
     let live = true;
-    void dbGet<File[]>("images", id).then((f) => { if (live && f?.length) { setFiles(f); setUrls(f.map((x) => URL.createObjectURL(x))); } });
-    return () => { live = false; };
+    const load = () => void dbGet<File[]>("images", id).then((f) => { if (live && f?.length) { setAt(0); setFiles(f); setUrls(f.map((x) => URL.createObjectURL(x))); } });
+    load();
+    window.addEventListener(FILES_CHANGED, load);
+    return () => { live = false; window.removeEventListener(FILES_CHANGED, load); };
   }, [id]);
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
 
@@ -57,8 +56,8 @@ export default function Picture({ id, name, owned }: { id: string; name: string;
     setNote([message, (await dbPut("images", id, next.length ? next : undefined)) ? "" : t.notSaved].filter(Boolean).join(" "));
   };
   const add = async (chosen: File[]) => {
-    const ok = await Promise.all(chosen.map(async (f) => f.size <= MAX_BYTES && (await readable(f))));
-    const good = chosen.filter((_, i) => ok[i]).slice(0, MAX_FILES - files.length);
+    const ok = await Promise.all(chosen.map(readableImage));
+    const good = chosen.filter((_, i) => ok[i]).slice(0, MAX_IMAGES - files.length);
     const skipped = chosen.length - good.length;
     if (good.length) await show([...files, ...good], files.length, skipped ? t.bad(skipped) : "");
     else setNote(t.bad(skipped));
@@ -81,7 +80,7 @@ export default function Picture({ id, name, owned }: { id: string; name: string;
       )}
       <div className="flex flex-wrap items-center gap-x-4">
         <input id={input} type="file" multiple accept="image/*" className="peer sr-only" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void add(f); }} />
-        {files.length < MAX_FILES && <label htmlFor={input} className="cursor-pointer py-1.5 text-dust underline decoration-line underline-offset-4 hover:text-bone peer-focus-visible:outline-2 peer-focus-visible:outline-gold">{t.add}</label>}
+        {files.length < MAX_IMAGES && <label htmlFor={input} className="cursor-pointer py-1.5 text-dust underline decoration-line underline-offset-4 hover:text-bone peer-focus-visible:outline-2 peer-focus-visible:outline-gold">{t.add}</label>}
         {files.length > 0
           ? <button className={link} onClick={() => void show(files.filter((_, i) => i !== at), Math.max(0, Math.min(at, files.length - 2)))}>{t.remove}</button>
           : <span className="text-base text-dust">{t.hint}</span>}

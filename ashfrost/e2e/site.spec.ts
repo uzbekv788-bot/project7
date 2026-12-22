@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 const problems = new WeakMap<Page, string[]>();
@@ -185,7 +186,7 @@ test("own tracks play when the site opens and survive a reload", async ({ page }
   const played = () => page.evaluate(() => (window as unknown as { played: string[] }).played);
   await page.goto("/forge");
   await page.getByRole("button", { name: "Settings" }).click();
-  const input = page.locator("input[type=file]");
+  const input = page.locator("dialog input[type=file]").nth(1);
   await input.setInputFiles({ name: "notes.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not audio") });
   await expect(page.getByText(/^Skipped 1/)).toBeVisible();
   await input.setInputFiles("public/sounds/wrong.mp3");
@@ -238,4 +239,17 @@ test("the first click starts music and still does its own job", async ({ page })
   await pick(page, "5");
   await expect(page.getByRole("button", { name: "Generate 5 questions" })).toBeVisible();
   await expect(music).toHaveText("Music on");
+});
+
+test("one pick sorts every file to its page and the player", async ({ page }) => {
+  const png = (name: string) => ({ name, mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") });
+  await page.goto("/characters?view=thor");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.locator("dialog input[type=file]").first().setInputFiles([png("thor-1.png"), png("thor-2.png"), png("odin-1.png"), png("holiday.png"), { name: "music-1.mp3", mimeType: "audio/mpeg", buffer: readFileSync("public/sounds/wrong.mp3") }]);
+  await expect(page.getByText("Added: images 3, tracks 1. Skipped 1.")).toBeVisible();
+  await expect(page.locator("dialog ol li")).toHaveText("music-1.mp3");
+  await page.getByRole("button", { name: "Close" }).first().click();
+  await expect(page.getByText("1 of 2")).toBeVisible();
+  await page.goto("/characters?view=odin");
+  await expect(page.locator("main article button img")).toBeVisible();
 });

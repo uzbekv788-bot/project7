@@ -23,6 +23,11 @@ const en = {
     unreachable: "Couldn't reach the server to check the keys.", ready: (list: string) => `Ready: ${list}.`,
     noKey: "No key is set on the server yet. Add GROQ_API_KEY or GEMINI_API_KEY to its environment.",
     musicVolume: "Music volume", sfxVolume: "Effects volume", mute: "Mute all sound",
+    all: {
+      title: "Add all your files at once", hint: "Music goes to the player, and images go to their pages by file name, such as thor-1.jpg. Everything stays in this browser.",
+      choose: "Choose all files", busy: "Adding…", done: (p: number, m: number) => `Added: images ${p}, tracks ${m}.`, skipped: (n: number) => `Skipped ${n}.`,
+      notSaved: "The browser didn't save everything, so some files will be gone after a reload.",
+    },
     own: {
       title: "Your own music", hint: "Plays when the site opens. The files stay in this browser and are never uploaded.",
       choose: "Choose files", busy: "Checking files…", remove: "Use the built-in music",
@@ -107,6 +112,11 @@ const ru: Dictionary = {
     unreachable: "Не удалось связаться с сервером и проверить ключи.", ready: (list) => `Готово к работе: ${list}.`,
     noKey: "На сервере пока нет ключа. Добавьте GROQ_API_KEY или GEMINI_API_KEY в переменные окружения.",
     musicVolume: "Громкость музыки", sfxVolume: "Громкость эффектов", mute: "Выключить весь звук",
+    all: {
+      title: "Добавить все файлы сразу", hint: "Музыка попадёт в плеер, а картинки на свои страницы по имени файла, например thor-1.jpg. Всё хранится в этом браузере.",
+      choose: "Выбрать все файлы", busy: "Добавляем…", done: (p, m) => `Добавлено: картинок ${p}, треков ${m}.`, skipped: (n) => `Пропущено: ${n}.`,
+      notSaved: "Браузер сохранил не всё: часть файлов пропадёт после перезагрузки.",
+    },
     own: {
       title: "Своя музыка", hint: "Играет при открытии сайта. Файлы хранятся в этом браузере и никуда не отправляются.",
       choose: "Выбрать файлы", busy: "Проверяем файлы…", remove: "Вернуть встроенную музыку",
