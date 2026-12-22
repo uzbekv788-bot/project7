@@ -1,10 +1,10 @@
 "use client";
 import { AnimatePresence, motion } from "framer-motion";
-import Image from "next/image";
 import { CHARACTERS, localCharacter } from "@/lib/data/characters";
 import { useText } from "@/lib/storage";
 import { useView } from "@/lib/useView";
 import { RelicScene, Stage } from "./scenes";
+import Picture from "./ui/Picture";
 
 const List = ({ title, items }: { title: string; items: string[] }) => (
   <section><h3 className="mb-2 text-2xl font-semibold text-gold">{title}</h3><ul className="grid gap-1 text-[#d5cdbf]">{items.map((x) => <li key={x}>{x}</li>)}</ul></section>
@@ -15,7 +15,6 @@ export default function Characters({ artwork }: { artwork: Record<string, string
   const { lang, t: dict } = useText();
   const t = dict.characters;
   const c = localCharacter(item, lang);
-  const image = artwork[c.id];
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="relative h-[62svh] lg:sticky lg:top-0 lg:h-dvh">
@@ -38,7 +37,7 @@ export default function Characters({ artwork }: { artwork: Record<string, string
               <h1 className="text-[clamp(3.4rem,8vw,6.5rem)] font-extrabold tracking-tight">{c.name}</h1>
               <p className="mt-2 text-2xl" style={{ color: c.accent }}>{c.epithet}</p>
             </header>
-            {image && <Image src={image} alt={c.name} width={1600} height={1000} className="h-auto w-full" />}
+            <Picture id={c.id} name={c.name} owned={artwork[c.id]} />
             <section className="grid gap-4 text-xl leading-relaxed"><h2 className="sr-only">{t.biography}</h2><p>{c.bio}</p></section>
             <section><h3 className="mb-2 text-2xl font-semibold text-gold">{t.personality}</h3><p className="text-[#d5cdbf]">{c.personality}</p></section>
             <div className="grid gap-9 sm:grid-cols-2"><List title={t.abilities} items={c.abilities} /><List title={t.weapons} items={c.weapons} /></div>

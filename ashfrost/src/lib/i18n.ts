@@ -23,7 +23,18 @@ const en = {
     unreachable: "Couldn't reach the server to check the keys.", ready: (list: string) => `Ready: ${list}.`,
     noKey: "No key is set on the server yet. Add GROQ_API_KEY or GEMINI_API_KEY to its environment.",
     musicVolume: "Music volume", sfxVolume: "Effects volume", mute: "Mute all sound",
+    own: {
+      title: "Your own music", hint: "Plays when the site opens. The files stay in this browser and are never uploaded.",
+      choose: "Choose files", busy: "Checking files…", remove: "Use the built-in music",
+      skipped: (n: number) => `Skipped ${n}: this browser can't play it, it is over 80 MB, or there are more than 12 files.`,
+      notSaved: "The browser didn't save the files, so choose them again after a reload.",
+    },
     graphics: "Graphics", high: "High", low: "Low", graphicsHint: "Automatic lowers the detail if the frame rate drops.",
+  },
+  picture: {
+    add: "Add your own images", remove: "Remove this one", prev: "Previous", next: "Next", full: "View full screen", close: "Close",
+    hint: "Only you will see them, in this browser.", count: (i: number, n: number) => `${i} of ${n}`,
+    bad: (n: number) => `Skipped ${n}. Use up to 12 JPG, PNG, WebP or AVIF files, 40 MB each.`, notSaved: "The browser didn't save the images, so they will be gone after a reload.",
   },
   home: {
     tagline: "The ultimate God of War quiz, made by fans", intro: "Test your knowledge. Discover the mythology. Become a legend.",
@@ -96,7 +107,18 @@ const ru: Dictionary = {
     unreachable: "Не удалось связаться с сервером и проверить ключи.", ready: (list) => `Готово к работе: ${list}.`,
     noKey: "На сервере пока нет ключа. Добавьте GROQ_API_KEY или GEMINI_API_KEY в переменные окружения.",
     musicVolume: "Громкость музыки", sfxVolume: "Громкость эффектов", mute: "Выключить весь звук",
+    own: {
+      title: "Своя музыка", hint: "Играет при открытии сайта. Файлы хранятся в этом браузере и никуда не отправляются.",
+      choose: "Выбрать файлы", busy: "Проверяем файлы…", remove: "Вернуть встроенную музыку",
+      skipped: (n) => `Пропущено файлов: ${n}. Браузер их не воспроизводит, они больше 80 МБ или файлов больше 12.`,
+      notSaved: "Браузер не сохранил файлы: после перезагрузки выберите их снова.",
+    },
     graphics: "Графика", high: "Высокая", low: "Низкая", graphicsHint: "В автоматическом режиме детализация снижается, если падает частота кадров.",
+  },
+  picture: {
+    add: "Добавить свои изображения", remove: "Убрать это", prev: "Назад", next: "Вперёд", full: "Открыть на весь экран", close: "Закрыть",
+    hint: "Их увидите только вы, в этом браузере.", count: (i, n) => `${i} из ${n}`,
+    bad: (n) => `Пропущено файлов: ${n}. Подойдёт до 12 файлов JPG, PNG, WebP или AVIF, каждый до 40 МБ.`, notSaved: "Браузер не сохранил изображения: после перезагрузки они пропадут.",
   },
   home: {
     tagline: "Главная викторина по God of War от фанатов", intro: "Проверьте свои знания. Откройте мифологию. Станьте легендой.",

@@ -2,11 +2,13 @@
 import { MotionConfig } from "framer-motion";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
+import { openWithMusic } from "@/lib/music";
 import { useText } from "@/lib/storage";
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   const { lang, t } = useText();
   const path = usePathname();
+  useEffect(() => { void openWithMusic(); }, []);
   useEffect(() => {
     const page = t.nav[path.slice(1) as keyof typeof t.nav];
     const title = page ? `${page} | Ashfrost` : t.title;

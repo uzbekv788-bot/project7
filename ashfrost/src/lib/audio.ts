@@ -1,7 +1,17 @@
-/** All sound is synthesised here. Nothing plays until the visitor interacts. */
+/** Sound is synthesised here, apart from the files below and the visitor's own tracks. */
 export type Sfx = "select" | "correct" | "wrong" | "open" | "tick" | "finish";
 
+/** Recorded effects. The synthesised version plays if a file has not loaded. */
+const FILES: Partial<Record<Sfx, string>> = { wrong: "/sounds/wrong.mp3" };
+
 class AudioEngine {
+  private samples: Partial<Record<Sfx, AudioBuffer>> = {};
+  private tracks: string[] = [];
+  private track = 0;
+  private failures = 0;
+  private player?: HTMLAudioElement;
+  private playing = false;
+  private cancelAuto?: () => void;
   private ctx?: AudioContext;
   private master!: GainNode;
   private music!: GainNode;
@@ -26,6 +36,14 @@ class AudioEngine {
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.setLevels(this.levels);
+    for (const [name, url] of Object.entries(FILES) as [Sfx, string][]) {
+      fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject())).then((b) => ctx.decodeAudioData(b)).then((b) => { this.samples[name] = b; }).catch(() => {});
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (!this.playing) return;
+      if (document.hidden) { this.player?.pause(); void ctx.suspend(); }
+      else { void ctx.resume(); if (this.tracks.length) void this.player?.play().catch(() => {}); }
+    });
     return ctx;
   }
 
@@ -69,6 +87,14 @@ class AudioEngine {
     const ctx = this.boot();
     void ctx.resume();
     const t = ctx.currentTime + 0.01, o = this.sfx;
+    const sample = this.samples[name];
+    if (sample) {
+      const s = ctx.createBufferSource();
+      s.buffer = sample;
+      s.connect(o);
+      s.start();
+      return;
+    }
     switch (name) {
       case "select": this.tone(190, t, 0.12, 0.3, "triangle", o, 120); this.hit(t, 0.05, 0.15, 3000, o); break;
       case "open": this.hit(t, 0.5, 0.18, 900, o); this.tone(98, t, 0.6, 0.25, "sine", o, 73); break;
@@ -79,9 +105,64 @@ class AudioEngine {
     }
   }
 
+  /** Own tracks, played in turn. With none, the built-in music plays. */
+  setTracks(files: Blob[]) {
+    this.tracks.forEach((u) => URL.revokeObjectURL(u));
+    this.tracks = files.map((f) => URL.createObjectURL(f));
+    this.track = 0;
+    this.failures = 0;
+    if (!this.playing) return;
+    this.stopMusic();
+    this.startMusic();
+  }
+
+  /** Begins at once where the browser allows it, otherwise on the first click or key press. */
+  autostart(begin: () => void) {
+    const ctx = this.boot();
+    const go = () => { this.cancelAuto?.(); begin(); };
+    const gesture = (e: Event) => {
+      // The music button handles its own click.
+      if (e.target instanceof Element && e.target.closest("[data-music]")) return;
+      if (navigator.userActivation?.isActive === false) return;
+      // Sound has to start inside the gesture. The re-render waits, or it would undo this very click.
+      this.startMusic();
+      setTimeout(begin);
+    };
+    const events = ["click", "keydown"] as const;
+    let waiting = true;
+    this.cancelAuto = () => { waiting = false; this.cancelAuto = undefined; events.forEach((n) => document.removeEventListener(n, gesture, true)); };
+    events.forEach((n) => document.addEventListener(n, gesture, true));
+    void ctx.resume().then(() => { if (waiting && ctx.state === "running") go(); });
+  }
+
   startMusic() {
+    this.cancelAuto?.();
     const ctx = this.boot();
     void ctx.resume();
+    if (this.playing) return;
+    this.playing = true;
+    if (this.tracks.length) this.playTrack();
+    else this.startSynth(ctx);
+  }
+
+  private playTrack() {
+    if (!this.player) {
+      const el = (this.player = new Audio());
+      this.ctx!.createMediaElementSource(el).connect(this.music);
+      const next = () => { this.track = (this.track + 1) % this.tracks.length; this.playTrack(); };
+      el.onplaying = () => { this.failures = 0; };
+      el.onended = () => { if (this.playing && this.tracks.length) next(); };
+      el.onerror = () => {
+        if (!this.playing || !this.tracks.length) return;
+        if (++this.failures < this.tracks.length) next();
+        else this.startSynth(this.ctx!);
+      };
+    }
+    this.player.src = this.tracks[this.track];
+    void this.player.play().catch(() => {});
+  }
+
+  private startSynth(ctx: AudioContext) {
     if (this.timer) return;
     const t = ctx.currentTime;
     // Low fifth with slow beating, under filtered wind.
@@ -99,6 +180,7 @@ class AudioEngine {
     const scale = [220, 246.9, 261.6, 329.6, 349.2, 440];
     this.step = 0;
     const beat = () => {
+      if (ctx.state !== "running") return;
       const now = ctx.currentTime + 0.05, s = this.step++;
       if (s % 4 === 0) { this.tone(62, now, 0.9, 0.42, "sine", this.music, 38); this.hit(now, 0.16, 0.08, 400, this.music); }
       if (s % 8 === 3) this.tone(70, now, 0.5, 0.2, "sine", this.music, 45);
@@ -113,6 +195,9 @@ class AudioEngine {
   }
 
   stopMusic() {
+    this.cancelAuto?.();
+    this.playing = false;
+    this.player?.pause();
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
     this.drones.forEach((d) => d.stop());

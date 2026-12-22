@@ -1,17 +1,16 @@
 "use client";
 import { AnimatePresence, motion } from "framer-motion";
-import Image from "next/image";
 import { REALMS, localRealm } from "@/lib/data/realms";
 import { useText } from "@/lib/storage";
 import { useView } from "@/lib/useView";
 import { RealmScene, Stage } from "./scenes";
+import Picture from "./ui/Picture";
 
 export default function Realms({ artwork }: { artwork: Record<string, string> }) {
   const { item, select, step } = useView(REALMS);
   const { lang, t: dict } = useText();
   const t = dict.realms;
   const r = localRealm(item, lang);
-  const image = artwork[r.id];
   return (
     <div className="relative min-h-dvh">
       <Stage className="fixed inset-0" position={[0, 2.6, 11]} fov={50} bloom={0.6} pulse={r.id} label={t.scene(r.name)}><RealmScene key={r.id} realm={item} /></Stage>
@@ -29,7 +28,7 @@ export default function Realms({ artwork }: { artwork: Record<string, string> })
               </div>
             </header>
             <div className="grid gap-3">
-              {image && <Image src={image} alt={r.name} width={1600} height={900} className="h-auto w-full" />}
+              <Picture id={r.id} name={r.name} owned={artwork[r.id]} />
               <p className="text-xl">{r.text}</p>
               <ul className="grid gap-1 text-[#d5cdbf]">{r.facts.map((f) => <li key={f}>{f}</li>)}</ul>
               <p className="text-base text-[#bdb6a9]">{t.seen(r.seen)}</p>

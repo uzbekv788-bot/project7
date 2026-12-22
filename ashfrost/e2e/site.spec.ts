@@ -111,13 +111,15 @@ test("characters and realms switch, link and go back", async ({ page }) => {
   await noOverflow(page);
 });
 
-test("settings persist, and music only starts on request", async ({ page }) => {
+test("settings persist, and music stays off once turned off", async ({ page }) => {
   await page.goto("/forge");
   const music = page.getByRole("button", { name: /^Music/ });
-  await expect(music).toHaveText("Music off");
-  await music.click();
+  await page.getByRole("heading", { level: 1 }).click();
   await expect(music).toHaveText("Music on");
+  await music.click();
+  await expect(music).toHaveText("Music off");
   await page.getByRole("button", { name: "Settings" }).click();
+  await expect(music).toHaveText("Music off");
   await page.getByLabel("Mute all sound").check();
   await expect(page.getByText(/No key is set on the server/)).toBeVisible();
   await page.getByRole("button", { name: "Close" }).click();
@@ -171,4 +173,69 @@ test("a Russian browser gets Russian first", async ({ browser, baseURL }) => {
   await page.goto("/forge");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Выковать викторину");
   await context.close();
+});
+
+test("own tracks play when the site opens and survive a reload", async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { played: string[] };
+    w.played = [];
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { w.played.push(this.src); return play.call(this); };
+  });
+  const played = () => page.evaluate(() => (window as unknown as { played: string[] }).played);
+  await page.goto("/forge");
+  await page.getByRole("button", { name: "Settings" }).click();
+  const input = page.locator("input[type=file]");
+  await input.setInputFiles({ name: "notes.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("not audio") });
+  await expect(page.getByText(/^Skipped 1/)).toBeVisible();
+  await input.setInputFiles("public/sounds/wrong.mp3");
+  await expect(page.locator("dialog ol li")).toHaveText("wrong.mp3");
+  await expect(page.getByRole("button", { name: /^Music/, includeHidden: true })).toHaveText("Music on");
+  await page.reload();
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(page.getByRole("button", { name: /^Music/ })).toHaveText("Music on");
+  await expect.poll(async () => (await played()).filter((u) => u.startsWith("blob:")).length).toBeGreaterThan(1);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.locator("dialog ol li")).toHaveText("wrong.mp3");
+  await page.getByRole("button", { name: "Use the built-in music" }).click();
+  await expect(page.locator("dialog ol li")).toHaveCount(0);
+});
+
+test("a visitor's own images show on their page only and can be removed", async ({ page }) => {
+  await page.goto("/characters?view=odin");
+  const input = page.locator("main input[type=file]"), image = page.locator("main article button img");
+  const png = (name: string) => ({ name, mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64") });
+  await input.setInputFiles({ name: "broken.png", mimeType: "image/png", buffer: Buffer.from("no") });
+  await expect(page.getByText(/^Skipped 1/)).toBeVisible();
+  await input.setInputFiles([png("a.png"), png("b.png")]);
+  await expect(page.getByText("1 of 2")).toBeVisible();
+  await noOverflow(page);
+  await page.getByRole("button", { name: "View full screen" }).click();
+  await expect(page.locator("dialog[open] img")).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page.getByText("2 of 2")).toBeVisible();
+  await page.goto("/characters?view=thor");
+  await expect(page.getByText("Add your own images")).toBeVisible();
+  await expect(image).toHaveCount(0);
+  await page.goto("/characters?view=odin");
+  await page.getByRole("button", { name: "Remove this one" }).click();
+  await expect(page.getByText("1 of 2")).toHaveCount(0);
+  await expect(image).toBeVisible();
+  await page.getByRole("button", { name: "Remove this one" }).click();
+  await expect(image).toHaveCount(0);
+});
+
+test("the first click starts music and still does its own job", async ({ page }) => {
+  // A browser that blocks autoplay leaves resume() pending.
+  await page.addInitScript(() => { AudioContext.prototype.resume = () => new Promise(() => {}); });
+  await page.goto("/forge");
+  const music = page.getByRole("button", { name: /^Music/ });
+  await page.waitForTimeout(800);
+  await expect(music).toHaveText("Music off");
+  await pick(page, "5");
+  await expect(page.getByRole("button", { name: "Generate 5 questions" })).toBeVisible();
+  await expect(music).toHaveText("Music on");
 });

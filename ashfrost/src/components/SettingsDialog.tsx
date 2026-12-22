@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useId, useState, type Ref } from "react";
 import { audio } from "@/lib/audio";
+import { loadTracks, saveTracks } from "@/lib/music";
 import { updateSettings, useSettings, useText } from "@/lib/storage";
 import type { Provider } from "@/lib/types";
 import Picks from "./ui/Picks";
@@ -13,6 +14,36 @@ function Volume({ label, value, onChange, onCommit }: { label: string; value: nu
     <div>
       <label htmlFor={id} className="flex justify-between font-bold">{label}<span className="font-normal text-dust tabular-nums">{Math.round(value * 100)}%</span></label>
       <input id={id} type="range" min={0} max={1} step={0.05} value={value} onChange={(e) => onChange(Number(e.target.value))} onPointerUp={onCommit} onKeyUp={onCommit} />
+    </div>
+  );
+}
+
+function OwnMusic() {
+  const t = useText().t.settings.own;
+  const id = useId();
+  const [names, setNames] = useState<string[]>([]);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void loadTracks().then((f) => setNames(f.map((x) => x.name))); }, []);
+  const save = async (files: File[]) => {
+    setBusy(true);
+    const r = await saveTracks(files);
+    setNames(r.tracks.map((x) => x.name));
+    setNote([r.skipped ? t.skipped(r.skipped) : "", r.saved ? "" : t.notSaved].filter(Boolean).join(" "));
+    setBusy(false);
+  };
+  return (
+    <div className="grid gap-2">
+      <h3 className="font-bold">{t.title}</h3>
+      <p className="text-dust">{t.hint}</p>
+      {names.length > 0 && <ol className="list-decimal pl-5">{names.map((n, i) => <li key={i} className="break-words">{n}</li>)}</ol>}
+      <div className="flex flex-wrap gap-3">
+        <input id={id} type="file" multiple accept="audio/*,video/mp4,.mp3,.m4a,.mp4,.ogg,.wav" className="peer sr-only" disabled={busy}
+          onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (files.length) void save(files); }} />
+        <label htmlFor={id} className="cursor-pointer border border-line px-4 py-2 hover:border-gold peer-focus-visible:outline-2 peer-focus-visible:outline-gold">{busy ? t.busy : t.choose}</label>
+        {names.length > 0 && <button className="px-2 py-2 text-dust hover:text-bone" disabled={busy} onClick={() => void save([])}>{t.remove}</button>}
+      </div>
+      <p role="status" className="text-gold empty:hidden">{note}</p>
     </div>
   );
 }
@@ -45,6 +76,7 @@ export default function SettingsDialog({ ref }: { ref: Ref<HTMLDialogElement> })
           <Volume label={t.sfxVolume} value={s.sfxVolume} onChange={(sfxVolume) => updateSettings({ sfxVolume })} onCommit={() => audio.play("select")} />
           <label className="flex items-center gap-3"><input type="checkbox" className="size-5 accent-gold" checked={s.muted} onChange={(e) => updateSettings({ muted: e.target.checked })} />{t.mute}</label>
         </div>
+        <OwnMusic />
         <Picks legend={t.graphics} value={s.graphics} onChange={(graphics) => updateSettings({ graphics })} hint={t.graphicsHint}
           options={[{ value: "auto", label: t.auto }, { value: "high", label: t.high }, { value: "low", label: t.low }]} />
       </div>

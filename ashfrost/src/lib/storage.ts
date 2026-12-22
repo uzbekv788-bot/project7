@@ -6,9 +6,9 @@ import { DICT } from "./i18n";
 
 export interface Settings {
   lang: Lang;
-  provider: Provider | "auto"; music: boolean; musicVolume: number; sfxVolume: number; muted: boolean; graphics: "auto" | "high" | "low";
+  provider: Provider | "auto"; music: boolean; autoMusic: boolean; musicVolume: number; sfxVolume: number; muted: boolean; graphics: "auto" | "high" | "low";
 }
-const DEFAULTS: Settings = { lang: "en", provider: "auto", music: false, musicVolume: 0.5, sfxVolume: 0.7, muted: false, graphics: "auto" };
+const DEFAULTS: Settings = { lang: "en", provider: "auto", music: false, autoMusic: true, musicVolume: 0.5, sfxVolume: 0.7, muted: false, graphics: "auto" };
 
 const read = <T,>(area: "local" | "session", key: string): T | null => {
   try { return JSON.parse((area === "local" ? localStorage : sessionStorage).getItem(key) ?? "null") as T | null; }
@@ -23,9 +23,9 @@ let settings: Settings | null = null;
 const listeners = new Set<() => void>();
 const levels = (s: Settings) => audio.setLevels({ music: s.musicVolume, sfx: s.sfxVolume, muted: s.muted });
 
-function getSettings(): Settings {
+export function getSettings(): Settings {
   if (!settings) {
-    // Music always starts off: browsers block autoplay, and so do we.
+    // "music" means playing now; openWithMusic turns it on once the browser allows sound.
     const lang: Lang = navigator.language.toLowerCase().startsWith("ru") ? "ru" : "en";
     settings = { ...DEFAULTS, lang, ...read<Partial<Settings>>("local", "ashfrost.settings"), music: false };
     levels(settings);
@@ -34,6 +34,7 @@ function getSettings(): Settings {
 }
 export function updateSettings(patch: Partial<Settings>) {
   settings = { ...getSettings(), ...patch };
+  if (patch.music !== undefined) settings.autoMusic = patch.music;
   write("local", "ashfrost.settings", settings);
   levels(settings);
   if (patch.music === true) audio.startMusic();
