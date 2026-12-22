@@ -22,6 +22,7 @@ npm run dev                  # http://localhost:3000
 | `GEMINI_API_KEY` | ключ с https://aistudio.google.com/apikey |
 | `AI_DEFAULT_PROVIDER` | `groq` или `gemini`, если посетитель не выбрал сам |
 | `GROQ_MODEL`, `GEMINI_MODEL` | другая модель, необязательно |
+| `SITE_PASSWORD` | пароль на вход; если не задан, сайт открыт для всех |
 | `RATE_LIMIT_PER_10_MIN` | запросов на посетителя за 10 минут, по умолчанию 30 |
 
 Ключи читает только сервер. Браузер узнаёт лишь, какие провайдеры подключены (`/api/status`).
