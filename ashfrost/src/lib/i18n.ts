@@ -25,7 +25,7 @@ const en = {
     musicVolume: "Music volume", sfxVolume: "Effects volume", mute: "Mute all sound",
     all: {
       title: "Add all your files at once", hint: "Music goes to the player, and images go to their pages by file name, such as thor-1.jpg. Everything stays in this browser.",
-      choose: "Choose all files", busy: "Adding…", done: (p: number, m: number) => `Added: images ${p}, tracks ${m}.`, skipped: (n: number) => `Skipped ${n}.`,
+      choose: "Choose a zip or files", busy: "Adding…", broken: "That zip couldn't be read. Unzip it and choose the files instead.", done: (p: number, m: number) => `Added: images ${p}, tracks ${m}.`, skipped: (n: number) => `Skipped ${n}.`,
       notSaved: "The browser didn't save everything, so some files will be gone after a reload.",
     },
     own: {
@@ -44,7 +44,7 @@ const en = {
   },
   home: {
     tagline: "The ultimate God of War quiz, made by fans", intro: "Test your knowledge. Discover the mythology. Become a legend.",
-    start: "Start quiz", ai: "AI question generator", explore: "Explore the universe", scene: "A snowbound northern valley with a timber hall, pine forest and torches along the road",
+    start: "Start quiz", ai: "AI question generator", explore: "Explore the universe", ownPhotos: "Use my photos and music instead", scene: "A snowbound northern valley with a timber hall, pine forest and torches along the road",
     statsLabel: "Statistics",
     stats: (q: number, g: number, c: number, d: number) => [
       { n: q, label: "hand-written questions", note: "and as many more as the AI can forge" },
@@ -115,7 +115,7 @@ const ru: Dictionary = {
     musicVolume: "Громкость музыки", sfxVolume: "Громкость эффектов", mute: "Выключить весь звук",
     all: {
       title: "Добавить все файлы сразу", hint: "Музыка попадёт в плеер, а картинки на свои страницы по имени файла, например thor-1.jpg. Всё хранится в этом браузере.",
-      choose: "Выбрать все файлы", busy: "Добавляем…", done: (p, m) => `Добавлено: картинок ${p}, треков ${m}.`, skipped: (n) => `Пропущено: ${n}.`,
+      choose: "Выбрать архив или файлы", busy: "Добавляем…", broken: "Не удалось прочитать архив. Распакуйте его и выберите сами файлы.", done: (p, m) => `Добавлено: картинок ${p}, треков ${m}.`, skipped: (n) => `Пропущено: ${n}.`,
       notSaved: "Браузер сохранил не всё: часть файлов пропадёт после перезагрузки.",
     },
     own: {
@@ -134,7 +134,7 @@ const ru: Dictionary = {
   },
   home: {
     tagline: "Главная викторина по God of War от фанатов", intro: "Проверьте свои знания. Откройте мифологию. Станьте легендой.",
-    start: "Начать викторину", ai: "Генератор вопросов с ИИ", explore: "Исследовать вселенную", scene: "Заснеженная северная долина: деревянный зал, сосновый лес и факелы вдоль дороги",
+    start: "Начать викторину", ai: "Генератор вопросов с ИИ", explore: "Исследовать вселенную", ownPhotos: "Поставить мои фото и музыку", scene: "Заснеженная северная долина: деревянный зал, сосновый лес и факелы вдоль дороги",
     statsLabel: "Статистика",
     stats: (q, g, c, d) => [
       { n: q, label: `${pluralRu(q, "авторский вопрос", "авторских вопроса", "авторских вопросов")}`, note: "и сколько угодно новых от ИИ" },

@@ -8,6 +8,8 @@ import { questionText } from "@/lib/i18n";
 import { addSeen, useText } from "@/lib/storage";
 import type { QuizSession } from "@/lib/types";
 import { ValleyScene, Stage } from "../scenes";
+import Backdrop from "../ui/Backdrop";
+import { useHero } from "@/lib/useImages";
 import type { Torch } from "../three/ValleyScene";
 import Results from "./Results";
 
@@ -68,6 +70,7 @@ export default function QuizRunner({ session, onRestart, onAnother }: { session:
     return () => removeEventListener("keydown", key);
   }, [q, answer]);
 
+  const hero = useHero(undefined, index);
   const torches = useMemo(() => questions.map((x, i): Torch => (answers[i] !== undefined ? (answers[i] === x.answer ? "right" : "wrong") : i === index ? "current" : "idle")), [questions, answers, index]);
 
   if (!questions.length) {
@@ -81,9 +84,13 @@ export default function QuizRunner({ session, onRestart, onAnother }: { session:
 
   return (
     <div className="relative min-h-dvh">
-      <Stage className="fixed inset-0" label={t.scene(score, questions.length)} pulse={`${index}-${answers.length}`}>
-        <ValleyScene quiet torches={torches} mood={answered ? (right ? 1 : -1) : 0} />
-      </Stage>
+      {hero.src
+        ? <Backdrop src={hero.src} alt="" local={hero.local} className="fixed! inset-0" />
+        : hero.ready && (
+          <Stage className="fixed inset-0" label={t.scene(score, questions.length)} pulse={`${index}-${answers.length}`}>
+            <ValleyScene quiet torches={torches} mood={answered ? (right ? 1 : -1) : 0} />
+          </Stage>
+        )}
       <div className="fixed inset-0 bg-gradient-to-t from-ink via-ink/60 to-ink/10" />
 
       {finished ? <Results session={session} answers={answers} score={score} onRestart={onRestart} onAnother={onAnother} /> : (

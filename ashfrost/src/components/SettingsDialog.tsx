@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useId, useState, type Ref } from "react";
 import { audio } from "@/lib/audio";
-import { FILES_CHANGED, importFiles } from "@/lib/import";
+import { FILES_CHANGED } from "@/lib/import";
 import { loadTracks, saveTracks } from "@/lib/music";
 import { updateSettings, useSettings, useText } from "@/lib/storage";
 import type { Provider } from "@/lib/types";
+import AddFiles from "./ui/AddFiles";
 import Picks from "./ui/Picks";
 
 interface Status { id: Provider; configured: boolean; model: string }
@@ -15,32 +16,6 @@ function Volume({ label, value, onChange, onCommit }: { label: string; value: nu
     <div>
       <label htmlFor={id} className="flex justify-between font-bold">{label}<span className="font-normal text-dust tabular-nums">{Math.round(value * 100)}%</span></label>
       <input id={id} type="range" min={0} max={1} step={0.05} value={value} onChange={(e) => onChange(Number(e.target.value))} onPointerUp={onCommit} onKeyUp={onCommit} />
-    </div>
-  );
-}
-
-function AddAll() {
-  const t = useText().t.settings.all;
-  const id = useId();
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const add = async (files: File[]) => {
-    setBusy(true);
-    setNote("");
-    const r = await importFiles(files);
-    setNote([t.done(r.pictures, r.tracks), r.skipped ? t.skipped(r.skipped) : "", r.saved ? "" : t.notSaved].filter(Boolean).join(" "));
-    setBusy(false);
-  };
-  return (
-    <div className="grid gap-2">
-      <h3 className="font-bold">{t.title}</h3>
-      <p className="text-dust">{t.hint}</p>
-      <div>
-        <input id={id} type="file" multiple accept="image/*,audio/*,video/mp4,.m4a" className="peer sr-only" disabled={busy}
-          onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (files.length) void add(files); }} />
-        <label htmlFor={id} className="inline-block cursor-pointer bg-gold px-4 py-2 font-bold text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gold">{busy ? t.busy : t.choose}</label>
-      </div>
-      <p role="status" className="text-gold empty:hidden">{note}</p>
     </div>
   );
 }
@@ -101,7 +76,11 @@ export default function SettingsDialog({ ref }: { ref: Ref<HTMLDialogElement> })
           <h2 id="settings-title" className="text-3xl font-bold">{t.title}</h2>
           <form method="dialog"><button className="px-2 py-1 text-dust hover:text-bone">{t.close}</button></form>
         </div>
-        <AddAll />
+        <div className="grid gap-2">
+          <h3 className="font-bold">{t.all.title}</h3>
+          <p className="text-dust">{t.all.hint}</p>
+          <AddFiles />
+        </div>
         <Picks legend={t.provider} value={s.provider} onChange={(provider) => updateSettings({ provider })} hint={hint}
           options={[{ value: "auto", label: t.auto }, { value: "groq", label: "Groq", disabled: !ready("groq") }, { value: "gemini", label: "Google Gemini", disabled: !ready("gemini") }]} />
         <div className="grid gap-4">

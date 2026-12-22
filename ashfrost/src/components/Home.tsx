@@ -1,28 +1,23 @@
 "use client";
 import Link from "next/link";
-import { useEffect } from "react";
 import { motion } from "framer-motion";
+import { useState } from "react";
 import { audio } from "@/lib/audio";
 import { CHARACTERS, localCharacter } from "@/lib/data/characters";
 import { REALMS, localRealm } from "@/lib/data/realms";
 import { useText } from "@/lib/storage";
-import { useImages } from "@/lib/useImages";
+import { useHero } from "@/lib/useImages";
 import { Stage, ValleyScene } from "./scenes";
+import AddFiles from "./ui/AddFiles";
 import Backdrop from "./ui/Backdrop";
 
 const open = () => audio.play("open");
 const reveal = { initial: { opacity: 0, y: 26 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: "-80px" } };
 
 export default function Home({ counts, artwork }: { counts: [number, number, number, number]; artwork: Record<string, string> }) {
-  const main = useImages("home", artwork.home), kratos = useImages("kratos", artwork.kratos);
-  const hero = main.src ? main : kratos;
-  const { count, step } = hero;
-  useEffect(() => {
-    if (count < 2) return;
-    const id = setInterval(() => { if (!document.hidden) step(1); }, 9000);
-    return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- step only wraps a state setter
-  }, [count]);
+  const hero = useHero(artwork);
+  // The scene steps aside while files load, so the import gets the processor.
+  const [adding, setAdding] = useState(false);
   const { lang, t: dict } = useText();
   const t = dict.home;
   const stats = t.stats(...counts);
@@ -31,8 +26,8 @@ export default function Home({ counts, artwork }: { counts: [number, number, num
       <section className="relative h-[115svh]">
         <div className="sticky top-0 h-svh overflow-hidden">
           {hero.src
-            ? <Backdrop src={hero.src} alt={main.src ? "" : localCharacter(CHARACTERS[0], lang).name} local={hero.local} className="absolute inset-0" />
-            : main.ready && kratos.ready && <Stage className="absolute inset-0" label={t.scene} bloom={0.7}><ValleyScene /></Stage>}
+            ? <Backdrop src={hero.src} alt="" local={hero.local} className="absolute inset-0" />
+            : hero.ready && !adding && <Stage className="absolute inset-0" label={t.scene} bloom={0.7}><ValleyScene /></Stage>}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-ink/75 via-ink/10 to-transparent max-lg:hidden" />
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink via-transparent to-transparent" />
           <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, delay: 0.25 }}
@@ -47,6 +42,7 @@ export default function Home({ counts, artwork }: { counts: [number, number, num
               <Link href="/forge" onClick={open} className="btn btn-line">{t.ai}</Link>
               <Link href="/realms" onClick={open} className="btn btn-line">{t.explore}</Link>
             </div>
+            {hero.ready && !hero.src && <AddFiles onBusy={setAdding} label={t.ownPhotos} className="border-b border-gold py-1 font-bold text-[#f0d6a4] [text-shadow:0_1px_10px_#000] hover:text-bone" />}
           </motion.div>
         </div>
       </section>

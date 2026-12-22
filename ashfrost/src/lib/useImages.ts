@@ -47,4 +47,18 @@ export function useImages(id: string, owned?: string) {
     add,
   };
 }
+/** The large picture behind the main pages. It changes on a timer, or whenever `tick` does. */
+export function useHero(artwork: Record<string, string> = {}, tick?: number) {
+  const main = useImages("home", artwork.home), kratos = useImages("kratos", artwork.kratos);
+  const hero = main.src ? main : kratos;
+  const { count, step } = hero;
+  useEffect(() => {
+    if (count < 2) return;
+    if (tick !== undefined) { if (tick > 0) step(1); return; }
+    const id = setInterval(() => { if (!document.hidden) step(1); }, 9000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- step only wraps a state setter
+  }, [count, tick]);
+  return { src: hero.src, local: hero.local, ready: main.ready && kratos.ready };
+}
 export type Images = ReturnType<typeof useImages>;

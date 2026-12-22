@@ -9,6 +9,8 @@ import { drawArchive } from "@/lib/quiz";
 import { getSeen, saveSession, useSettings, useText } from "@/lib/storage";
 import { COUNTS, DIFFICULTIES, QUESTION_KINDS, TIMERS, type Question, type QuizSettings } from "@/lib/types";
 import { ValleyScene, Stage } from "../scenes";
+import Backdrop from "../ui/Backdrop";
+import { useHero } from "@/lib/useImages";
 import type { Torch } from "../three/ValleyScene";
 import Picks from "../ui/Picks";
 
@@ -22,6 +24,7 @@ export default function Forge() {
   const [s, setS] = useState<QuizSettings>(DEFAULT_QUIZ);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<{ code: ForgeError["code"]; questions: Question[] } | null>(null);
+  const hero = useHero();
   const abort = useRef<AbortController | null>(null);
   useEffect(() => () => abort.current?.abort(), []);
   const set = <K extends keyof QuizSettings>(k: K) => (v: QuizSettings[K]) => { setS((p) => ({ ...p, [k]: v })); setError(null); };
@@ -59,7 +62,9 @@ export default function Forge() {
 
   return (
     <div className="relative min-h-dvh">
-      <Stage className="fixed inset-0" pulse={`${done}-${s.count}-${progress !== null}`} label={t.scene}><ValleyScene quiet torches={torches} /></Stage>
+      {hero.src
+        ? <Backdrop src={hero.src} alt="" local={hero.local} className="fixed! inset-0" />
+        : hero.ready && <Stage className="fixed inset-0" pulse={`${done}-${s.count}-${progress !== null}`} label={t.scene}><ValleyScene quiet torches={torches} /></Stage>}
       <div className={`fixed inset-0 transition-colors duration-700 ${progress ? "bg-ink/20" : "bg-ink/75"}`} />
       <div className="relative mx-auto max-w-5xl px-5 pb-24 pt-36 sm:px-8 sm:pt-32">
         <AnimatePresence mode="wait">
