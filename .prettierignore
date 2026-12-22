@@ -1,5 +1,6 @@
 .next
 node_modules
+ashfrost
 package-lock.json
 playwright-report
 test-results

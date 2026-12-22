@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #07080a;
+  --color-pit: #0d0f12;
+  --color-slate: #171a1f;
+  --color-line: #2d3036;
+  --color-bone: #ece4d4;
+  --color-dust: #a8a196;
+  --color-gold: #d2a862;
+  --color-bronze: #8f6238;
+  --color-ice: #a6d8ea;
+  --color-ember: #ff7a35;
+  --color-blood: #e0533d;
+  --font-display: "Texturina Variable", "Piazzolla Variable", Georgia, serif;
+  --font-body: "Alegreya Sans", "Segoe UI", sans-serif;
+}
+
+html { background: var(--color-ink); color-scheme: dark; scrollbar-color: var(--color-bronze) var(--color-ink); }
+/* Texturina has no Cyrillic, so Russian headings are set in Piazzolla throughout. */
+:root:lang(ru) { --font-display: "Piazzolla Variable", Georgia, serif; }
+html { scroll-padding: 7rem 0 2rem; }
+body { font-family: var(--font-body); font-size: 1.125rem; line-height: 1.55; color: var(--color-bone); }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.05; }
+p { text-wrap: pretty; }
+::selection { background: var(--color-gold); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-ice); outline-offset: 3px; }
+button, summary, label, select { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+.stage-fallback {
+  background:
+    radial-gradient(40% 55% at 34% 62%, #a7471c66, transparent 70%),
+    radial-gradient(40% 55% at 68% 58%, #2f7fa666, transparent 70%), #08090b;
+}
+
+/* Chamfered like a cut stone block. */
+.cut { clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; min-height: 3rem; padding: 0.7rem 1.5rem;
+  font-weight: 700; line-height: 1.15; text-align: center; transition: background-color 0.2s, color 0.2s, border-color 0.2s, filter 0.2s;
+}
+.btn-gold { background: linear-gradient(180deg, #e6c284, #b98742); color: #1a1106; }
+.btn-gold:hover:not(:disabled) { filter: brightness(1.13); }
+.btn-gold:disabled { filter: grayscale(0.7) brightness(0.6); }
+.btn-line { border: 1px solid #6e6352; background: #0b0c0ecc; color: var(--color-bone); }
+.btn-line:hover:not(:disabled) { border-color: var(--color-gold); color: var(--color-gold); }
+
+.pick { position: relative; display: block; }
+.pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.pick > span { display: block; padding: 0.6rem 0.95rem; border: 1px solid var(--color-line); background: #0d0f12d9; color: var(--color-dust); transition: 0.18s; line-height: 1.25; }
+.pick:hover > span { border-color: #6e6352; color: var(--color-bone); }
+.pick input:checked + span { border-color: var(--color-gold); background: #2a2113; color: #f6dfb2; }
+.pick input:focus-visible + span { outline: 2px solid var(--color-ice); outline-offset: 2px; }
+.pick input:disabled + span { opacity: 0.4; }
+
+input[type="range"] { accent-color: var(--color-gold); width: 100%; height: 1.75rem; }
+dialog::backdrop { background: #040506cc; backdrop-filter: blur(4px); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
