@@ -1,0 +1,27 @@
+// The mod's logic lives in common/ and is compiled into each version's jar.
+// Every version adds its own dev.naparnik.platform package on top.
+plugins {
+    id 'net.neoforged.moddev' version "${moddev_version}" apply false
+    id 'net.neoforged.moddev.legacyforge' version "${moddev_version}" apply false
+}
+
+subprojects {
+    apply plugin: 'java'
+    group = 'dev.naparnik'
+    version = rootProject.mod_version
+
+    sourceSets.main {
+        java.srcDir rootProject.file('common/src/main/java')
+        resources.srcDir rootProject.file('common/src/main/resources')
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+
+    tasks.named('processResources') {
+        def props = [version: project.version]
+        inputs.properties(props)
+        filesMatching(['META-INF/mods.toml', 'META-INF/neoforge.mods.toml']) { expand(props) }
+    }
+}

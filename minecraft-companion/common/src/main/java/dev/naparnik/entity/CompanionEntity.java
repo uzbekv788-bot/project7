@@ -1,0 +1,805 @@
+package dev.naparnik.entity;
+
+import dev.naparnik.data.Companions;
+import dev.naparnik.job.Blueprint;
+import dev.naparnik.job.HelpKind;
+import dev.naparnik.platform.Compat;
+import dev.naparnik.platform.PlatformCompanion;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ItemParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Block;
+
+import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/** The companion himself: state, survival, inventory and speech. Behaviour lives in goals and jobs. */
+public class CompanionEntity extends PlatformCompanion {
+    public static final int STORAGE_SIZE = 27;
+    public static final int SKINS = 6;
+    public static final int MAX_LEVEL = 20;
+    private static final int DOWNED_TICKS = 400;
+    private static final int XP_PER_LEVEL = 60;
+
+    private final SimpleContainer storage = new SimpleContainer(STORAGE_SIZE);
+    private final Hands hands = new Hands(this);
+    private final GunHandler gun = new GunHandler(this);
+    private final Map<String, Integer> speechCooldown = new HashMap<>();
+
+    /** Stable identity: the entity UUID changes when he is re-created near the owner, this one does not. */
+    private UUID companionId = UUID.randomUUID();
+    /** Bumped on every re-creation, so an outdated copy left in an unloaded chunk removes itself. */
+    private int generation;
+    private int xp;
+    private int downedTicks;
+    private int restTicks;
+    private int eatCooldown;
+    private boolean snapshotSuppressed;
+
+    @Nullable
+    private BlockPos home;
+    @Nullable
+    private String homeDimension;
+    private Order resumeOrder = Order.FOLLOW;
+    private BlockPos anchor = BlockPos.ZERO;
+    private Direction workDirection = Direction.NORTH;
+    private int targetY = Integer.MIN_VALUE;
+    @Nullable
+    private Blueprint blueprint;
+
+    @Nullable
+    private HelpKind helpKind;
+    private int helpUntil;
+
+    public CompanionEntity(EntityType<? extends CompanionEntity> type, Level level) {
+        super(type, level);
+        setPersistenceRequired();
+        setCanPickUpLoot(false);
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            setDropChance(slot, 0.0F); // dropEquipment() hands everything over in one go instead
+        }
+        if (getNavigation() instanceof GroundPathNavigation ground) {
+            ground.setCanOpenDoors(true);
+            ground.setCanFloat(true);
+        }
+        storage.addListener(c -> gun.onInventoryChanged());
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return Mob.createMobAttributes()
+                .add(Attributes.MAX_HEALTH, 24.0D)
+                .add(Attributes.MOVEMENT_SPEED, 0.33D)
+                .add(Attributes.ATTACK_DAMAGE, 2.0D)
+                .add(Attributes.ARMOR, 2.0D)
+                .add(Attributes.FOLLOW_RANGE, 48.0D)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 0.2D);
+    }
+
+    @Override
+    protected void registerGoals() {
+        goalSelector.addGoal(0, new FloatGoal(this));
+        goalSelector.addGoal(1, new OpenDoorGoal(this, true));
+        goalSelector.addGoal(2, new CombatGoal(this));
+        goalSelector.addGoal(3, new PickupGoal(this));
+        goalSelector.addGoal(4, new WorkGoal(this));
+        goalSelector.addGoal(5, new FollowOwnerGoal(this));
+        goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 8.0F));
+        goalSelector.addGoal(9, new RandomLookAroundGoal(this));
+    }
+
+    // ------------------------------------------------------------------ accessors
+
+    public SimpleContainer storage() {
+        return storage;
+    }
+
+    public Hands hands() {
+        return hands;
+    }
+
+    public GunHandler gun() {
+        return gun;
+    }
+
+    public UUID companionId() {
+        return companionId;
+    }
+
+    public int generation() {
+        return generation;
+    }
+
+    public void setGeneration(int generation) {
+        this.generation = generation;
+    }
+
+    public BlockPos anchor() {
+        return anchor;
+    }
+
+    /** Where the current job is based: the centre of a field or the far end of a tunnel. */
+    public void setAnchor(BlockPos anchor) {
+        this.anchor = anchor;
+    }
+
+    public Direction workDirection() {
+        return workDirection;
+    }
+
+    public void setWorkDirection(Direction direction) {
+        this.workDirection = direction;
+    }
+
+    public int targetY() {
+        return targetY;
+    }
+
+    @Nullable
+    public Blueprint blueprint() {
+        return blueprint;
+    }
+
+    @Nullable
+    public BlockPos homeHere() {
+        return home != null && level().dimension().location().toString().equals(homeDimension) ? home : null;
+    }
+
+    public void setHome(BlockPos pos) {
+        this.home = pos.immutable();
+        this.homeDimension = level().dimension().location().toString();
+    }
+
+    public Order resumeOrder() {
+        return resumeOrder;
+    }
+
+    public ServerLevel serverLevel() {
+        return (ServerLevel) level();
+    }
+
+    @Nullable
+    public Player owner() {
+        UUID id = ownerId();
+        return id == null ? null : level().getPlayerByUUID(id);
+    }
+
+    public boolean isOwner(@Nullable Entity entity) {
+        return entity != null && entity.getUUID().equals(ownerId());
+    }
+
+    /** The owner, the owner's other companions and the owner's pets. */
+    public boolean isFriend(@Nullable Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        UUID id = ownerId();
+        if (entity == this || isOwner(entity)) {
+            return true;
+        }
+        if (id == null) {
+            return false;
+        }
+        if (entity instanceof CompanionEntity other) {
+            return id.equals(other.ownerId());
+        }
+        return entity instanceof OwnableEntity pet && id.equals(pet.getOwnerUUID());
+    }
+
+    public boolean hasInfiniteBlocks() {
+        Player owner = owner();
+        return owner != null && owner.getAbilities().instabuild;
+    }
+
+    // ------------------------------------------------------------------ orders
+
+    public void setOrder(Order order) {
+        setOrderRaw(order);
+        resumeOrder = order;
+        anchor = blockPosition();
+        targetY = Integer.MIN_VALUE;
+        helpKind = null;
+        hands.stopDigging();
+        getNavigation().stop();
+        if (order != Order.HUNT) {
+            setTarget(null);
+        }
+        Companions.track(this);
+    }
+
+    public void startMining(Direction direction, int targetY) {
+        setOrder(Order.MINE);
+        this.workDirection = direction;
+        this.targetY = targetY;
+    }
+
+    public void startBuilding(Blueprint blueprint) {
+        this.blueprint = blueprint;
+        setOrder(Order.BUILD);
+    }
+
+    /** Runs home to unload, then picks the previous job up again. */
+    public void goDeposit() {
+        Order before = order() == Order.DEPOSIT ? resumeOrder : order();
+        setOrderRaw(Order.DEPOSIT);
+        resumeOrder = before;
+        hands.stopDigging();
+    }
+
+    public void finishDeposit() {
+        setOrderRaw(resumeOrder);
+    }
+
+    /** The owner started mining, chopping or harvesting nearby, so lend a hand for a while. */
+    public void offerHelp(HelpKind kind) {
+        if (order() == Order.FOLLOW) {
+            helpKind = kind;
+            helpUntil = tickCount + 600;
+        }
+    }
+
+    @Nullable
+    public HelpKind helpKind() {
+        return helpKind != null && tickCount < helpUntil ? helpKind : null;
+    }
+
+    // ------------------------------------------------------------------ ticking
+
+    @Override
+    public void aiStep() {
+        updateSwingTime();
+        super.aiStep();
+        if (level().isClientSide) {
+            return;
+        }
+        if (tickCount % 5 == 0 && !isDowned()) {
+            absorbNearbyItems();
+        }
+    }
+
+    @Override
+    protected void customServerAiStep() {
+        super.customServerAiStep();
+        tickRide();
+        if (tickCount % 10 == 0) {
+            TargetPicker.update(this);
+        }
+        gun.tick();
+        tickRecovery();
+        if (tickCount % 40 == 0) {
+            wearBestArmor();
+            lightTheWay();
+            warnAboutCreepers();
+        }
+        if (getY() < level().getMinBuildHeight() - 8) {
+            Companions.rescue(this);
+        }
+    }
+
+    @Override
+    public void tick() {
+        if (!level().isClientSide && tickCount % 100 == 1) {
+            if (Companions.isOutdated(this)) {
+                snapshotSuppressed = true;
+                discard();
+                return;
+            }
+            Companions.track(this);
+        }
+        super.tick();
+        if (!level().isClientSide && isDowned()) {
+            tickDowned();
+        }
+    }
+
+    @Override
+    protected boolean isImmobile() {
+        return super.isImmobile() || isDowned();
+    }
+
+    private void tickDowned() {
+        downedTicks--;
+        if (tickCount % 20 == 0) {
+            serverLevel().sendParticles(ParticleTypes.DAMAGE_INDICATOR, getX(), getY() + 0.5, getZ(), 2, 0.3, 0.1, 0.3, 0);
+        }
+        if (downedTicks <= 0) {
+            revive(0.4F);
+        }
+    }
+
+    private void tickRecovery() {
+        restTicks++;
+        if (eatCooldown > 0) {
+            eatCooldown--;
+        }
+        float health = getHealth();
+        float max = getMaxHealth();
+        if (health >= max) {
+            return;
+        }
+        if (restTicks > 200 && tickCount % 80 == 0) {
+            heal(1.0F);
+        }
+        boolean hurtBadly = health < max * 0.35F;
+        if (eatCooldown == 0 && (hurtBadly || (health < max * 0.75F && getTarget() == null))) {
+            int slot = findFood(hurtBadly);
+            if (slot >= 0) {
+                eat(storage.getItem(slot));
+                storage.setChanged();
+            } else if (hurtBadly) {
+                say("low_health", 600);
+            }
+        }
+    }
+
+    private int findFood(boolean allowPrecious) {
+        int best = -1;
+        int bestValue = 0;
+        for (int i = 0; i < storage.getContainerSize(); i++) {
+            ItemStack stack = storage.getItem(i);
+            int value = Compat.foodValue(stack, this);
+            if (value <= 0 || !ItemSense.isSafeFood(stack) || (!allowPrecious && ItemSense.isPreciousFood(stack))) {
+                continue;
+            }
+            if (allowPrecious && ItemSense.isPreciousFood(stack)) {
+                value += 100;
+            }
+            if (value > bestValue) {
+                bestValue = value;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private void eat(ItemStack stack) {
+        boolean precious = ItemSense.isPreciousFood(stack);
+        float value = Compat.foodValue(stack, this);
+        serverLevel().sendParticles(new ItemParticleOption(ParticleTypes.ITEM, stack.copy()),
+                getX(), getEyeY() - 0.2, getZ(), 8, 0.15, 0.1, 0.15, 0.05);
+        playSound(SoundEvents.PLAYER_BURP, 0.5F, 1.0F);
+        swing(InteractionHand.MAIN_HAND);
+        heal(precious ? Math.max(value, 12.0F) : value);
+        stack.shrink(1);
+        eatCooldown = 60;
+    }
+
+    private void tickRide() {
+        Player owner = owner();
+        if (isPassenger()) {
+            if (owner == null || owner.getVehicle() != getVehicle()) {
+                stopRiding();
+            }
+        } else if (owner != null && order() == Order.FOLLOW && !isDowned() && owner.getVehicle() instanceof Boat boat
+                && distanceToSqr(boat) < 36.0D) {
+            startRiding(boat);
+        }
+    }
+
+    /** Drops a torch when following the owner through a dark cave. */
+    private void lightTheWay() {
+        if (!placesTorches() || order() != Order.FOLLOW || !onGround() || owner() == null) {
+            return;
+        }
+        BlockPos pos = blockPosition();
+        if (level().getBrightness(LightLayer.BLOCK, pos) > 3 || level().canSeeSky(pos) || getY() > level().getSeaLevel() + 20) {
+            return;
+        }
+        hands.placeTorch(pos);
+    }
+
+    private void warnAboutCreepers() {
+        Player owner = owner();
+        if (owner == null || order() != Order.FOLLOW) {
+            return;
+        }
+        if (!level().getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(7.0D),
+                creeper -> creeper.isAlive() && creeper.hasLineOfSight(owner)).isEmpty()) {
+            say("creeper", 600);
+        }
+    }
+
+    // ------------------------------------------------------------------ items
+
+    private void absorbNearbyItems() {
+        if (!picksUpItems()) {
+            return;
+        }
+        for (ItemEntity item : level().getEntitiesOfClass(ItemEntity.class, getBoundingBox().inflate(1.6D, 0.8D, 1.6D))) {
+            if (!wantsItem(item)) {
+                continue;
+            }
+            ItemStack before = item.getItem();
+            ItemStack rest = storage.addItem(before.copy());
+            int taken = before.getCount() - rest.getCount();
+            if (taken <= 0) {
+                continue;
+            }
+            take(item, taken);
+            if (rest.isEmpty()) {
+                item.discard();
+            } else {
+                item.setItem(rest);
+            }
+        }
+    }
+
+    public boolean wantsItem(ItemEntity item) {
+        // While walking with the owner let them grab their own loot first.
+        int patience = order() == Order.FOLLOW ? 100 : 10;
+        return item.isAlive() && !item.hasPickUpDelay() && item.tickCount >= patience && storage.canAddItem(item.getItem());
+    }
+
+    /** Puts a stack away, dropping on the ground whatever does not fit. */
+    public void stash(ItemStack stack) {
+        if (stack.isEmpty()) {
+            return;
+        }
+        ItemStack rest = storage.addItem(stack);
+        if (!rest.isEmpty()) {
+            Block.popResource(level(), blockPosition(), rest);
+        }
+    }
+
+    public boolean isStorageFull() {
+        for (int i = 0; i < storage.getContainerSize(); i++) {
+            if (storage.getItem(i).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Swaps a storage slot with the main hand. */
+    public void wield(int slot) {
+        ItemStack held = getMainHandItem();
+        ItemStack next = storage.getItem(slot);
+        storage.setItem(slot, held);
+        setItemInHand(InteractionHand.MAIN_HAND, next);
+    }
+
+    private void wearBestArmor() {
+        for (int i = 0; i < storage.getContainerSize(); i++) {
+            ItemStack stack = storage.getItem(i);
+            EquipmentSlot slot = ItemSense.armorSlot(stack);
+            if (slot != null && ItemSense.armorValue(stack) > ItemSense.armorValue(getItemBySlot(slot))) {
+                ItemStack old = getItemBySlot(slot);
+                storage.setItem(i, old);
+                setItemSlot(slot, stack);
+            }
+        }
+    }
+
+    @Override
+    protected void dropEquipment() {
+        super.dropEquipment();
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            ItemStack stack = getItemBySlot(slot);
+            if (!stack.isEmpty()) {
+                spawnAtLocation(stack.copy());
+                setItemSlot(slot, ItemStack.EMPTY);
+            }
+        }
+        for (int i = 0; i < storage.getContainerSize(); i++) {
+            ItemStack stack = storage.removeItemNoUpdate(i);
+            if (!stack.isEmpty()) {
+                spawnAtLocation(stack);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ experience
+
+    public void addXp(int amount) {
+        int before = companionLevel();
+        xp += amount;
+        int after = Math.min(MAX_LEVEL, 1 + xp / XP_PER_LEVEL);
+        if (after != before) {
+            setCompanionLevel(after);
+            applyLevel();
+            heal(getMaxHealth());
+            say("level_up", 0, after);
+            playSound(SoundEvents.PLAYER_LEVELUP, 0.7F, 1.0F);
+        }
+    }
+
+    private void applyLevel() {
+        int bonus = companionLevel() - 1;
+        setBase(getAttribute(Attributes.MAX_HEALTH), 24.0D + bonus);
+        setBase(getAttribute(Attributes.ATTACK_DAMAGE), 2.0D + bonus * 0.15D);
+    }
+
+    private static void setBase(@Nullable AttributeInstance attribute, double value) {
+        if (attribute != null) {
+            attribute.setBaseValue(value);
+        }
+    }
+
+    // ------------------------------------------------------------------ damage
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (level().isClientSide) {
+            return false;
+        }
+        boolean absolute = source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
+        if (!absolute && (isDowned() || isFriend(source.getEntity()))) {
+            return false;
+        }
+        if (source.is(DamageTypes.IN_WALL)) {
+            Companions.unstick(this);
+            return false;
+        }
+        restTicks = 0;
+        return super.hurt(source, amount);
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        boolean absolute = source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
+        if (level().isClientSide || (absolute && !source.is(DamageTypes.FELL_OUT_OF_WORLD))) {
+            if (!level().isClientSide) {
+                snapshotSuppressed = true;
+                Companions.forget(this);
+            }
+            super.die(source);
+            return;
+        }
+        goDown();
+    }
+
+    /** Instead of dying he falls unconscious for a while; nothing is lost. */
+    private void goDown() {
+        setHealth(1.0F);
+        clearFire();
+        removeAllEffects();
+        fallDistance = 0.0F;
+        setTarget(null);
+        getNavigation().stop();
+        stopRiding();
+        hands.stopDigging();
+        downedTicks = DOWNED_TICKS;
+        setDowned(true);
+        setPose(Pose.SLEEPING);
+        for (Mob mob : level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(24.0D), m -> m.getTarget() == this)) {
+            mob.setTarget(null);
+        }
+        say("downed", 0);
+        if (isInLava() || isInWater() || getY() < level().getMinBuildHeight()) {
+            Companions.rescue(this);
+        }
+    }
+
+    private void revive(float healthShare) {
+        setDowned(false);
+        setPose(Pose.STANDING);
+        refreshDimensions();
+        setHealth(getMaxHealth() * healthShare);
+        restTicks = 0;
+        serverLevel().sendParticles(ParticleTypes.HEART, getX(), getY() + 1.0, getZ(), 6, 0.4, 0.4, 0.4, 0);
+        say("revived", 0);
+    }
+
+    @Override
+    public boolean canBeSeenAsEnemy() {
+        return !isDowned() && super.canBeSeenAsEnemy();
+    }
+
+    @Override
+    public boolean canAttack(LivingEntity target) {
+        return !isFriend(target) && super.canAttack(target);
+    }
+
+    @Override
+    public boolean isPushable() {
+        return !isDowned() && super.isPushable();
+    }
+
+    @Override
+    public boolean removeWhenFarAway(double distance) {
+        return false;
+    }
+
+    // ------------------------------------------------------------------ interaction
+
+    @Override
+    protected InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (hand != InteractionHand.MAIN_HAND) {
+            return InteractionResult.PASS;
+        }
+        if (level().isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        if (!isOwner(player)) {
+            if (ownerId() == null) {
+                adopt((ServerPlayer) player);
+            } else {
+                player.displayClientMessage(Component.translatable("naparnik.not_yours").withStyle(ChatFormatting.RED), true);
+            }
+            return InteractionResult.CONSUME;
+        }
+        ItemStack held = player.getItemInHand(hand);
+        boolean food = Compat.foodValue(held, this) > 0 && ItemSense.isSafeFood(held);
+        if (isDowned()) {
+            float share = 0.5F;
+            if (food) {
+                share = ItemSense.isPreciousFood(held) ? 1.0F : 0.75F;
+                if (!player.getAbilities().instabuild) {
+                    held.shrink(1);
+                }
+            }
+            revive(share);
+            return InteractionResult.CONSUME;
+        }
+        if (food && getHealth() < getMaxHealth()) {
+            ItemStack bite = held.copy();
+            bite.setCount(1);
+            eat(bite);
+            if (!player.getAbilities().instabuild) {
+                held.shrink(1);
+            }
+            return InteractionResult.CONSUME;
+        }
+        if (player.isSecondaryUseActive()) {
+            Actions.perform(this, (ServerPlayer) player, order() == Order.FOLLOW ? Action.STAY : Action.FOLLOW);
+        } else {
+            Compat.openMenu((ServerPlayer) player, this);
+        }
+        return InteractionResult.CONSUME;
+    }
+
+    /** First meeting: binds him to the player and hands him his starter kit. */
+    public void adopt(ServerPlayer player) {
+        setOwnerId(player.getUUID());
+        anchor = blockPosition();
+        Companions.track(this);
+        say("hello", 0);
+    }
+
+    // ------------------------------------------------------------------ speech
+
+    /** Says a random variant of a phrase to the owner, at most once per cooldown. */
+    public void say(String key, int cooldownTicks, Object... args) {
+        Integer until = speechCooldown.get(key);
+        if (until != null && tickCount < until) {
+            return;
+        }
+        speechCooldown.put(key, tickCount + cooldownTicks);
+        if (level().getServer() == null || ownerId() == null) {
+            return;
+        }
+        ServerPlayer owner = level().getServer().getPlayerList().getPlayer(ownerId());
+        if (owner != null) {
+            int variant = random.nextInt(Speech.variants(key));
+            owner.sendSystemMessage(Component.literal("<").append(getDisplayName().copy().withStyle(ChatFormatting.GREEN)).append("> ")
+                    .append(Component.translatable("naparnik.say." + key + "." + variant, args)));
+        }
+    }
+
+    // ------------------------------------------------------------------ saving
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putUUID("CompanionId", companionId);
+        tag.putInt("Generation", generation);
+        if (ownerId() != null) {
+            tag.putUUID("OwnerId", ownerId());
+        }
+        tag.putInt("Order", order().ordinal());
+        tag.putInt("ResumeOrder", resumeOrder.ordinal());
+        tag.putInt("Stance", stance().ordinal());
+        tag.putInt("Skin", skin());
+        tag.putInt("Xp", xp);
+        tag.putInt("Downed", isDowned() ? Math.max(1, downedTicks) : 0);
+        tag.putBoolean("PickUp", picksUpItems());
+        tag.putBoolean("Torches", placesTorches());
+        tag.putInt("TargetY", targetY);
+        tag.putInt("Direction", workDirection.get2DDataValue());
+        tag.putLong("Anchor", anchor.asLong());
+        if (home != null) {
+            tag.putLong("Home", home.asLong());
+            tag.putString("HomeDimension", homeDimension);
+        }
+        if (blueprint != null) {
+            tag.put("Blueprint", blueprint.save());
+        }
+        ListTag items = new ListTag();
+        for (int i = 0; i < storage.getContainerSize(); i++) {
+            ItemStack stack = storage.getItem(i);
+            if (!stack.isEmpty()) {
+                CompoundTag entry = new CompoundTag();
+                entry.putInt("Slot", i);
+                entry.put("Item", Compat.saveStack(stack, level()));
+                items.add(entry);
+            }
+        }
+        tag.put("Storage", items);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.hasUUID("CompanionId")) {
+            companionId = tag.getUUID("CompanionId");
+        }
+        generation = tag.getInt("Generation");
+        setOwnerId(tag.hasUUID("OwnerId") ? tag.getUUID("OwnerId") : null);
+        setOrderRaw(Order.byId(tag.getInt("Order")));
+        resumeOrder = Order.byId(tag.getInt("ResumeOrder"));
+        setStance(Stance.byId(tag.getInt("Stance")));
+        setSkin(tag.getInt("Skin"));
+        xp = tag.getInt("Xp");
+        setCompanionLevel(Math.min(MAX_LEVEL, 1 + xp / XP_PER_LEVEL));
+        applyLevel();
+        if (tag.contains("Health", Tag.TAG_ANY_NUMERIC)) {
+            setHealth(tag.getFloat("Health")); // read once more: the level bonus raises the cap
+        }
+        downedTicks = tag.getInt("Downed");
+        setDowned(downedTicks > 0);
+        setPose(downedTicks > 0 ? Pose.SLEEPING : Pose.STANDING);
+        setPicksUpItems(!tag.contains("PickUp") || tag.getBoolean("PickUp"));
+        setPlacesTorches(!tag.contains("Torches") || tag.getBoolean("Torches"));
+        targetY = tag.contains("TargetY") ? tag.getInt("TargetY") : Integer.MIN_VALUE;
+        workDirection = Direction.from2DDataValue(tag.getInt("Direction"));
+        anchor = BlockPos.of(tag.getLong("Anchor"));
+        home = tag.contains("Home") ? BlockPos.of(tag.getLong("Home")) : null;
+        homeDimension = tag.getString("HomeDimension");
+        blueprint = tag.contains("Blueprint") ? Blueprint.load(tag.getCompound("Blueprint")) : null;
+        storage.clearContent();
+        ListTag items = tag.getList("Storage", Tag.TAG_COMPOUND);
+        for (int i = 0; i < items.size(); i++) {
+            CompoundTag entry = items.getCompound(i);
+            int slot = entry.getInt("Slot");
+            if (slot >= 0 && slot < storage.getContainerSize()) {
+                storage.setItem(slot, Compat.loadStack(entry.getCompound("Item"), level()));
+            }
+        }
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide && !snapshotSuppressed && reason == RemovalReason.UNLOADED_TO_CHUNK) {
+            Companions.track(this);
+        }
+        super.remove(reason);
+    }
+}

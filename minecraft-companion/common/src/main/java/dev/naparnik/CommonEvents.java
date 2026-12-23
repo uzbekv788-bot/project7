@@ -1,0 +1,68 @@
+package dev.naparnik;
+
+import dev.naparnik.data.Companions;
+import dev.naparnik.entity.Actions;
+import dev.naparnik.entity.BlockSense;
+import dev.naparnik.entity.CompanionEntity;
+import dev.naparnik.job.HelpKind;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.List;
+
+/** Reactions to game events. The loader-specific listeners only unpack their event objects and call these. */
+public final class CommonEvents {
+    private CommonEvents() {
+    }
+
+    /** The owner breaks something: companions who follow join in. */
+    public static void onBlockBroken(ServerPlayer player, BlockState state) {
+        HelpKind kind = BlockSense.isOre(state) ? HelpKind.ORE
+                : state.is(BlockTags.LOGS) ? HelpKind.WOOD
+                : state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state) ? HelpKind.CROP : null;
+        if (kind != null) {
+            for (CompanionEntity companion : Companions.loaded(player)) {
+                companion.offerHelp(kind);
+            }
+        }
+    }
+
+    /** The owner places the last block of a stack: hand them another one. */
+    public static void onBlockPlaced(ServerPlayer player, BlockState state) {
+        Item item = state.getBlock().asItem();
+        if (player.getAbilities().instabuild || item == Items.AIR || player.getOffhandItem().is(item)) {
+            return;
+        }
+        List<CompanionEntity> companions = Companions.loaded(player);
+        if (companions.isEmpty()) {
+            return;
+        }
+        // The stack only shrinks after this event, so look at the hand on the next tick.
+        player.server.tell(new TickTask(player.server.getTickCount() + 1, () -> {
+            for (CompanionEntity companion : companions) {
+                if (companion.isAlive() && !companion.isDowned() && companion.level() == player.level()) {
+                    Actions.restock(companion, player, item);
+                }
+            }
+        }));
+    }
+
+    /** True if the hit must not happen: a companion never harms his owner, the owner's pets or other companions. */
+    public static boolean isFriendlyFire(LivingEntity victim, DamageSource source) {
+        return source.getEntity() instanceof CompanionEntity companion && victim != companion && companion.isFriend(victim);
+    }
+
+    /** The owner hit something with any weapon, guns included. */
+    public static void onDamage(LivingEntity victim, DamageSource source) {
+        if (source.getEntity() instanceof ServerPlayer player && player != victim) {
+            player.setLastHurtMob(victim);
+        }
+    }
+}

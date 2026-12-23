@@ -1,0 +1,54 @@
+package dev.naparnik.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import dev.naparnik.entity.CompanionEntity;
+import dev.naparnik.entity.GunBridge;
+import dev.naparnik.entity.ItemSense;
+import dev.naparnik.platform.Compat;
+import net.minecraft.client.model.HumanoidArmorModel;
+import net.minecraft.client.model.HumanoidModel.ArmPose;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.geom.ModelLayers;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+
+/** Draws the companion as a player with one of several skins. */
+public class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity, PlayerModel<CompanionEntity>> {
+    private static final ResourceLocation[] SKINS = new ResourceLocation[CompanionEntity.SKINS];
+
+    static {
+        for (int i = 0; i < SKINS.length; i++) {
+            SKINS[i] = Compat.id("textures/entity/companion_" + i + ".png");
+        }
+    }
+
+    public CompanionRenderer(EntityRendererProvider.Context context) {
+        super(context, new PlayerModel<>(context.bakeLayer(ModelLayers.PLAYER), false), 0.5F);
+        addLayer(new HumanoidArmorLayer<>(this, new HumanoidArmorModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
+                new HumanoidArmorModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)), context.getModelManager()));
+    }
+
+    @Override
+    public void render(CompanionEntity companion, float yaw, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
+        ItemStack held = companion.getMainHandItem();
+        boolean gun = GunBridge.isGun(held);
+        boolean drawing = companion.isUsingItem() && ItemSense.isBow(held);
+        model.rightArmPose = held.isEmpty() ? ArmPose.EMPTY : gun || drawing ? ArmPose.BOW_AND_ARROW : ArmPose.ITEM;
+        model.leftArmPose = companion.getOffhandItem().isEmpty() || gun ? ArmPose.EMPTY : ArmPose.ITEM;
+        super.render(companion, yaw, partialTick, pose, buffers, light);
+    }
+
+    @Override
+    protected void scale(CompanionEntity companion, PoseStack pose, float partialTick) {
+        pose.scale(0.9375F, 0.9375F, 0.9375F);
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(CompanionEntity companion) {
+        return SKINS[Math.floorMod(companion.skin(), SKINS.length)];
+    }
+}

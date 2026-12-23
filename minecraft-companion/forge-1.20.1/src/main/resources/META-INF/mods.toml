@@ -1,0 +1,33 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "MIT"
+
+[[mods]]
+modId = "naparnik"
+version = "${version}"
+displayName = "Напарник (Companion)"
+description = '''
+Напарник, который ходит с тобой в шахты, добывает ресурсы, рубит лес, строит, сражается и умеет стрелять из оружия TaCZ.
+A companion who mines, chops, farms, builds and fights by your side. Can use TaCZ guns.
+'''
+
+[[dependencies.naparnik]]
+modId = "forge"
+mandatory = true
+versionRange = "[47,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.naparnik]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1,1.20.2)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.naparnik]]
+modId = "tacz"
+mandatory = false
+versionRange = "[1.0,)"
+ordering = "AFTER"
+side = "BOTH"

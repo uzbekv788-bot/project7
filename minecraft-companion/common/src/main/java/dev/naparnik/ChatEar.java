@@ -1,0 +1,166 @@
+package dev.naparnik;
+
+import dev.naparnik.data.Companions;
+import dev.naparnik.entity.Action;
+import dev.naparnik.entity.Actions;
+import dev.naparnik.entity.CompanionEntity;
+import dev.naparnik.entity.GunBridge;
+import dev.naparnik.entity.ItemSense;
+import dev.naparnik.platform.Compat;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+
+import javax.annotation.Nullable;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Predicate;
+
+/**
+ * Understands ordinary chat phrases in Russian and English. Works on word stems, so "копай", "копать" and "покопай"
+ * all mean the same. With several companions a phrase that starts with a name goes to that one only.
+ */
+public final class ChatEar {
+    /** Checked in order: put the specific phrases before the general ones. Every stem of a key must be present. */
+    private static final Map<String, Action> PHRASES = new LinkedHashMap<>();
+
+    static {
+        put(Action.SET_HOME, "дом здесь", "дом тут", "наша база", "здесь база", "тут база", "home here", "set home");
+        put(Action.DEPOSIT, "разгруз", "в сундук", "отнеси", "неси домой", "unload", "deposit");
+        put(Action.DIAMONDS, "копа алмаз", "за алмаз", "добудь алмаз", "шахт алмаз", "mine diamond");
+        put(Action.GOLD, "копа золот", "добудь золот", "шахт золот", "mine gold");
+        put(Action.IRON, "копа желез", "добудь желез", "шахт желез", "mine iron");
+        put(Action.COAL, "копа угол", "копа угл", "добудь угол", "mine coal");
+        put(Action.BUILD_TOWER, "стро башн", "tower");
+        put(Action.BUILD_BRIDGE, "стро мост", "bridge");
+        put(Action.BUILD_WALL, "стро стен", "build wall");
+        put(Action.BUILD_HOUSE, "стро дом", "строй", "build");
+        put(Action.CHOP, "руби", "дров", "добудь дерев", "принеси дерев", "chop", "get wood");
+        put(Action.FARM, "ферм", "урожа", "пшениц", "farm", "harvest");
+        put(Action.HUNT, "охот", "добудь мяс", "hunt");
+        put(Action.MINE, "копа", "шахт", "руду", "mine", "dig");
+        put(Action.CALL, "ко мне", "иди сюда", "ты где", "come here");
+        put(Action.FOLLOW, "за мной", "пошли", "пойдем", "погнали", "идем", "follow", "let's go");
+        put(Action.STAY, "стой", "жди", "стоп", "охраняй", "stay", "wait", "stop");
+        put(Action.STATUS, "статус", "что делаешь", "чем занят", "status");
+    }
+
+    private ChatEar() {
+    }
+
+    private static void put(Action action, String... phrases) {
+        for (String phrase : phrases) {
+            PHRASES.put(phrase, action);
+        }
+    }
+
+    /** Called on the server thread for every chat message. */
+    public static void hear(ServerPlayer player, String message) {
+        List<CompanionEntity> companions = Companions.loaded(player);
+        if (companions.isEmpty() || message.length() > 100) {
+            return;
+        }
+        String text = normalize(message);
+        CompanionEntity named = null;
+        for (CompanionEntity companion : companions) {
+            if (text.contains(normalize(companion.getName().getString()))) {
+                named = companion;
+                break;
+            }
+        }
+        // Several players online: react only when addressed by name, so that small talk is not taken for an order.
+        if (named == null && player.server.getPlayerCount() > 1) {
+            return;
+        }
+        List<CompanionEntity> addressed = named != null ? List.of(named) : companions;
+        Predicate<ItemStack> wanted = requestedItems(text, addressed.get(0));
+        if (wanted != null) {
+            Actions.hand(addressed.get(0), player, wanted, 64);
+            return;
+        }
+        Action action = understand(text);
+        if (action == Action.CALL) {
+            Companions.callAll(player);
+        } else if (action != null) {
+            for (CompanionEntity companion : addressed) {
+                Actions.perform(companion, player, action);
+            }
+        } else {
+            smallTalk(addressed.get(0), text);
+        }
+    }
+
+    @Nullable
+    public static Action understand(String text) {
+        String normalized = normalize(text);
+        for (Map.Entry<String, Action> phrase : PHRASES.entrySet()) {
+            boolean all = true;
+            for (String stem : phrase.getKey().split(" ")) {
+                all &= containsWordPart(normalized, stem);
+            }
+            if (all) {
+                return phrase.getValue();
+            }
+        }
+        return null;
+    }
+
+    /** Short stems must start a word, otherwise "ко" would be found almost everywhere. */
+    private static boolean containsWordPart(String text, String stem) {
+        return stem.length() > 3 ? text.contains(stem) : (" " + text).contains(" " + stem);
+    }
+
+    private static String normalize(String text) {
+        return text.toLowerCase(Locale.ROOT).replace('ё', 'е').replaceAll("[^\\p{L}\\p{Nd}' ]", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    /** "дай еду", "дай патроны", "give wood"... */
+    @Nullable
+    private static Predicate<ItemStack> requestedItems(String text, CompanionEntity companion) {
+        if (!containsWordPart(text, "дай") && !containsWordPart(text, "отдай") && !containsWordPart(text, "give")) {
+            return null;
+        }
+        if (text.contains("все") || text.contains("all") || text.contains("лут")) {
+            return stack -> !ItemSense.isPersonal(stack, companion);
+        }
+        if (containsWordPart(text, "ед") || text.contains("поесть") || text.contains("food")) {
+            return stack -> Compat.foodValue(stack, companion) > 0;
+        }
+        if (text.contains("патрон") || text.contains("ammo")) {
+            return GunBridge::isAmmo;
+        }
+        if (text.contains("факел") || text.contains("torch")) {
+            return stack -> ItemSense.path(stack).equals("torch");
+        }
+        if (text.contains("алмаз") || text.contains("diamond")) {
+            return stack -> ItemSense.path(stack).equals("diamond");
+        }
+        if (text.contains("желез") || text.contains("iron")) {
+            return stack -> ItemSense.path(stack).equals("raw_iron") || ItemSense.path(stack).equals("iron_ingot");
+        }
+        if (text.contains("золот") || text.contains("gold")) {
+            return stack -> ItemSense.path(stack).equals("raw_gold") || ItemSense.path(stack).equals("gold_ingot");
+        }
+        if (containsWordPart(text, "угол") || containsWordPart(text, "угля") || text.contains("coal")) {
+            return stack -> ItemSense.path(stack).equals("coal");
+        }
+        if (text.contains("дерев") || text.contains("доск") || text.contains("бревн") || text.contains("wood")) {
+            return stack -> ItemSense.isLog(stack) || ItemSense.isPlanks(stack);
+        }
+        if (text.contains("камен") || text.contains("булыж") || text.contains("блок") || text.contains("stone") || text.contains("block")) {
+            return ItemSense::isBuildingBlock;
+        }
+        return null;
+    }
+
+    private static void smallTalk(CompanionEntity companion, String text) {
+        if (text.contains("привет") || text.contains("здоров") || text.contains("салам") || containsWordPart(text, "hello") || containsWordPart(text, "hi ")) {
+            companion.say("hello", 40);
+        } else if (text.contains("как дела") || text.contains("как ты") || text.contains("how are you")) {
+            companion.say("fine", 40);
+        } else if (text.contains("спасибо") || text.contains("молодец") || text.contains("красав") || text.contains("thank")) {
+            companion.say("thanks", 40);
+        }
+    }
+}

@@ -1,0 +1,64 @@
+package dev.naparnik.entity;
+
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.item.ItemEntity;
+
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Set;
+
+/** Fetches loot lying around. Actually taking it happens in {@link CompanionEntity} once he is close enough. */
+final class PickupGoal extends Goal {
+    private final CompanionEntity companion;
+    private final Set<Integer> unreachable = new HashSet<>();
+    private ItemEntity item;
+    private int timeLeft;
+    private int nextLook;
+
+    PickupGoal(CompanionEntity companion) {
+        this.companion = companion;
+        setFlags(EnumSet.of(Flag.MOVE));
+    }
+
+    @Override
+    public boolean canUse() {
+        if (companion.tickCount < nextLook || !companion.picksUpItems() || companion.isDowned() || companion.isPassenger()
+                || companion.order() == Order.STAY || companion.order() == Order.DEPOSIT) {
+            return false;
+        }
+        nextLook = companion.tickCount + 15;
+        double range = companion.order() == Order.FOLLOW ? 6.0D : 8.0D;
+        item = companion.level().getEntitiesOfClass(ItemEntity.class, companion.getBoundingBox().inflate(range, 3.0D, range),
+                        entity -> companion.wantsItem(entity) && !unreachable.contains(entity.getId()))
+                .stream().min(Comparator.comparingDouble(companion::distanceToSqr)).orElse(null);
+        if (item == null) {
+            return false;
+        }
+        timeLeft = 50; // goal ticks, i.e. five seconds
+        return true;
+    }
+
+    @Override
+    public boolean canContinueToUse() {
+        return item.isAlive() && timeLeft > 0 && companion.wantsItem(item);
+    }
+
+    @Override
+    public void tick() {
+        if (timeLeft-- % 10 == 0) {
+            companion.getNavigation().moveTo(item, 1.2D);
+        }
+        if (timeLeft <= 0) {
+            if (unreachable.size() > 200) {
+                unreachable.clear();
+            }
+            unreachable.add(item.getId());
+        }
+    }
+
+    @Override
+    public void stop() {
+        companion.getNavigation().stop();
+    }
+}

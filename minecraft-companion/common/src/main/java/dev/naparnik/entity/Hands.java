@@ -1,0 +1,314 @@
+package dev.naparnik.entity;
+
+import dev.naparnik.platform.Compat;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+import java.util.function.Predicate;
+
+/** Physical skills shared by all jobs: walking up to a block, digging with the right tool, placing blocks. */
+public final class Hands {
+    public enum Dig { WORKING, DONE, FAILED }
+
+    public enum Walk { ARRIVED, MOVING, STUCK }
+
+    public static final double REACH = 4.5D;
+
+    private final CompanionEntity companion;
+
+    @Nullable
+    private BlockPos digPos;
+    private float digProgress;
+
+    @Nullable
+    private BlockPos walkPos;
+    private double walkBest;
+    private int walkIdle;
+
+    Hands(CompanionEntity companion) {
+        this.companion = companion;
+    }
+
+    // ------------------------------------------------------------------ walking
+
+    /** Walks until the block is within reach. Reports STUCK after four seconds without getting any closer. */
+    public Walk walkTo(BlockPos pos, double reach) {
+        return walkTo(pos, reach, false);
+    }
+
+    public Walk walkTo(BlockPos pos, double reach, boolean ignoreHeight) {
+        double distance = distanceTo(pos, ignoreHeight);
+        if (distance <= reach) {
+            companion.getNavigation().stop();
+            walkPos = null;
+            return Walk.ARRIVED;
+        }
+        if (!pos.equals(walkPos)) {
+            walkPos = pos.immutable();
+            walkBest = distance;
+            walkIdle = 0;
+            navigate(pos);
+        } else if (distance < walkBest - 0.4D) {
+            walkBest = distance;
+            walkIdle = 0;
+        } else if (++walkIdle > 80) {
+            walkPos = null;
+            companion.getNavigation().stop();
+            return Walk.STUCK;
+        }
+        if (companion.getNavigation().isDone() || walkIdle % 20 == 19) {
+            navigate(pos);
+        }
+        return Walk.MOVING;
+    }
+
+    private void navigate(BlockPos pos) {
+        companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, 1.15D);
+    }
+
+    public double distanceTo(BlockPos pos, boolean ignoreHeight) {
+        Vec3 center = Vec3.atCenterOf(pos);
+        Vec3 from = companion.getEyePosition();
+        return ignoreHeight ? Math.hypot(center.x - from.x, center.z - from.z) : Math.sqrt(from.distanceToSqr(center));
+    }
+
+    // ------------------------------------------------------------------ digging
+
+    /** The first solid block between his eyes and the target, or null when the target is in plain view. */
+    @Nullable
+    public BlockPos obstacleTo(BlockPos target) {
+        BlockHitResult hit = companion.level().clip(new ClipContext(companion.getEyePosition(), Vec3.atCenterOf(target),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, companion));
+        return hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(target) ? null : hit.getBlockPos();
+    }
+
+    /** One tick of digging. Breaking speed follows the vanilla rules for the tool in hand. */
+    public Dig dig(BlockPos pos) {
+        ServerLevel level = companion.serverLevel();
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir() || (!state.getFluidState().isEmpty() && state.getCollisionShape(level, pos).isEmpty())) {
+            stopDigging();
+            return Dig.DONE;
+        }
+        float hardness = state.getDestroySpeed(level, pos);
+        if (hardness < 0.0F) {
+            stopDigging();
+            return Dig.FAILED;
+        }
+        if (!pos.equals(digPos)) {
+            stopDigging();
+            if (!wieldToolFor(state)) {
+                return Dig.FAILED;
+            }
+            digPos = pos.immutable();
+        }
+        Vec3 center = Vec3.atCenterOf(pos);
+        companion.getLookControl().setLookAt(center.x, center.y, center.z, 30.0F, 30.0F);
+        if (companion.tickCount % 5 == 0) {
+            companion.swing(InteractionHand.MAIN_HAND);
+            SoundType sound = state.getSoundType();
+            level.playSound(null, pos, sound.getHitSound(), SoundSource.NEUTRAL, 0.25F, sound.getPitch() * 0.5F);
+        }
+        ItemStack tool = companion.getMainHandItem();
+        float speed = tool.getDestroySpeed(state);
+        int efficiency = Compat.efficiency(tool, level);
+        if (speed > 1.0F && efficiency > 0) {
+            speed += efficiency * efficiency + 1;
+        }
+        speed *= 1.0F + (companion.companionLevel() - 1) * 0.02F;
+        boolean harvest = !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
+        digProgress += hardness == 0.0F ? 1.0F : speed / hardness / (harvest ? 30.0F : 100.0F);
+        if (digProgress < 1.0F) {
+            level.destroyBlockProgress(companion.getId(), pos, (int) (digProgress * 10.0F));
+            return Dig.WORKING;
+        }
+        breakBlock(level, pos, state, tool, harvest);
+        stopDigging();
+        return Dig.DONE;
+    }
+
+    private void breakBlock(ServerLevel level, BlockPos pos, BlockState state, ItemStack tool, boolean harvest) {
+        BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
+        if (harvest) {
+            for (ItemStack drop : Block.getDrops(state, level, pos, blockEntity, companion, tool)) {
+                companion.stash(drop);
+            }
+        }
+        boolean ore = BlockSense.isOre(state);
+        level.destroyBlock(pos, false, companion);
+        if (tool.isDamageableItem() && state.getDestroySpeed(level, pos) != 0.0F) {
+            Compat.damageHeldTool(companion);
+            if (companion.getMainHandItem().isEmpty()) {
+                companion.say("tool_broken", 100);
+            }
+        }
+        companion.addXp(ore ? 5 : companion.getRandom().nextInt(4) == 0 ? 1 : 0);
+        if (ore && (state.is(BlockTags.DIAMOND_ORES) || state.is(Blocks.ANCIENT_DEBRIS))) {
+            companion.say("diamond", 100);
+        }
+    }
+
+    public boolean digging() {
+        return digPos != null;
+    }
+
+    public void stopDigging() {
+        if (digPos != null && companion.level() instanceof ServerLevel level) {
+            level.destroyBlockProgress(companion.getId(), digPos, -1);
+        }
+        digPos = null;
+        digProgress = 0.0F;
+    }
+
+    /** Whether he owns, or can craft, a tool that makes this block drop something. */
+    public boolean canHarvest(BlockState state) {
+        if (!state.requiresCorrectToolForDrops() || companion.getMainHandItem().isCorrectToolForDrops(state)) {
+            return true;
+        }
+        if (findSlot(stack -> stack.isCorrectToolForDrops(state)) >= 0) {
+            return true;
+        }
+        return state.is(BlockTags.MINEABLE_WITH_PICKAXE) && Crafter.craftPickaxe(companion, state);
+    }
+
+    private boolean wieldToolFor(BlockState state) {
+        if (!canHarvest(state)) {
+            return false;
+        }
+        SimpleContainer storage = companion.storage();
+        int best = -1;
+        float bestScore = toolScore(companion.getMainHandItem(), state);
+        for (int i = 0; i < storage.getContainerSize(); i++) {
+            float score = toolScore(storage.getItem(i), state);
+            if (score > bestScore) {
+                bestScore = score;
+                best = i;
+            }
+        }
+        if (best >= 0) {
+            companion.wield(best);
+        } else if (bestScore <= 1.0F && state.is(BlockTags.MINEABLE_WITH_AXE) && Crafter.craftAxe(companion)) {
+            return wieldToolFor(state);
+        }
+        return true;
+    }
+
+    private static float toolScore(ItemStack stack, BlockState state) {
+        if (stack.isEmpty() || GunBridge.isGun(stack)) {
+            return 1.0F;
+        }
+        float speed = stack.getDestroySpeed(state);
+        return state.requiresCorrectToolForDrops() && stack.isCorrectToolForDrops(state) ? speed + 100.0F : speed;
+    }
+
+    // ------------------------------------------------------------------ placing
+
+    public int findSlot(Predicate<ItemStack> filter) {
+        SimpleContainer storage = companion.storage();
+        for (int i = 0; i < storage.getContainerSize(); i++) {
+            ItemStack stack = storage.getItem(i);
+            if (!stack.isEmpty() && filter.test(stack)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    public int count(Predicate<ItemStack> filter) {
+        SimpleContainer storage = companion.storage();
+        int total = 0;
+        for (int i = 0; i < storage.getContainerSize(); i++) {
+            ItemStack stack = storage.getItem(i);
+            if (!stack.isEmpty() && filter.test(stack)) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    public void consume(int slot) {
+        companion.storage().removeItem(slot, 1);
+    }
+
+    /** Puts a block down; false if something is standing there. */
+    public boolean place(BlockPos pos, BlockState state) {
+        ServerLevel level = companion.serverLevel();
+        if (!state.getCollisionShape(level, pos).isEmpty()
+                && !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), LivingEntity::isAlive).isEmpty()) {
+            return false;
+        }
+        if (!level.setBlock(pos, state, Block.UPDATE_ALL)) {
+            return false;
+        }
+        SoundType sound = state.getSoundType();
+        level.playSound(null, pos, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+        Vec3 center = Vec3.atCenterOf(pos);
+        companion.getLookControl().setLookAt(center.x, center.y, center.z, 30.0F, 30.0F);
+        companion.swing(InteractionHand.MAIN_HAND);
+        return true;
+    }
+
+    public boolean placeTorch(BlockPos pos) {
+        ServerLevel level = companion.serverLevel();
+        BlockState torch = Blocks.TORCH.defaultBlockState();
+        if (!level.getBlockState(pos).isAir() || !torch.canSurvive(level, pos)) {
+            return false;
+        }
+        int slot = findSlot(stack -> stack.is(Items.TORCH));
+        if (slot < 0 && Crafter.craftTorches(companion)) {
+            slot = findSlot(stack -> stack.is(Items.TORCH));
+        }
+        if (slot < 0 || !place(pos, torch)) {
+            return false;
+        }
+        consume(slot);
+        return true;
+    }
+
+    /** Fills a hole, or a lava pocket, with rubble from the bag. */
+    public boolean placeFiller(BlockPos pos) {
+        int slot = findSlot(ItemSense::isFiller);
+        if (slot < 0) {
+            return false;
+        }
+        Block block = ((BlockItem) companion.storage().getItem(slot).getItem()).getBlock();
+        if (!place(pos, block.defaultBlockState())) {
+            return false;
+        }
+        consume(slot);
+        return true;
+    }
+
+    /** Plugs lava touching a freshly dug spot. Returns false if some of it could not be stopped. */
+    public boolean sealLava(BlockPos pos) {
+        boolean safe = true;
+        for (Direction side : Direction.values()) {
+            BlockPos next = pos.relative(side);
+            if (BlockSense.isLava(companion.level(), next) && !placeFiller(next)) {
+                safe = false;
+            }
+        }
+        return safe;
+    }
+
+}
