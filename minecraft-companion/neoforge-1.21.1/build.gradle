@@ -6,7 +6,13 @@ java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 neoForge {
     version = rootProject.neoforge_version
     runs {
-        client { client() }
+        client {
+            client()
+            gameDirectory = file('run-client')
+            if (rootProject.hasProperty('selftest')) {
+                programArguments.addAll('--quickPlaySingleplayer', 'world', '--width', '1280', '--height', '720')
+            }
+        }
         server { server(); programArgument '--nogui' }
     }
     mods {

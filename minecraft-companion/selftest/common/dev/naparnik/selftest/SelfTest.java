@@ -1,0 +1,464 @@
+package dev.naparnik.selftest;
+
+import com.tacz.guns.api.entity.IGunOperator;
+import dev.naparnik.ChatEar;
+import dev.naparnik.CommonEvents;
+import dev.naparnik.Naparnik;
+import dev.naparnik.data.Companions;
+import dev.naparnik.entity.Action;
+import dev.naparnik.entity.Actions;
+import dev.naparnik.entity.CompanionEntity;
+import dev.naparnik.entity.CompanionMenu;
+import dev.naparnik.entity.ItemSense;
+import dev.naparnik.entity.Order;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+/** Runs on a flat dedicated server: gives companions real work and checks the world afterwards. Dev only. */
+public final class SelfTest {
+    private record Case(String name, int deadline, BooleanSupplier passed, Supplier<String> state) {
+    }
+
+    /** Makes a fake player that is known to the level, so companions can find their owner. */
+    public static BiFunction<ServerLevel, String, ServerPlayer> playerFactory;
+    public static Supplier<Item> gun;
+    public static Supplier<Item> ammo;
+
+    private static final List<Case> CASES = new ArrayList<>();
+    private static ServerLevel level;
+    private static int time;
+    private static int ground;
+    private static int failures;
+    private static int slot;
+
+    private SelfTest() {
+    }
+
+    public static void tick(MinecraftServer server) {
+        time++;
+        if (time == 20) {
+            level = server.overworld();
+            server.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, server);
+            server.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, server);
+            level.setDayTime(18000); // night, so that zombies do not burn
+            try {
+                prepare();
+            } catch (RuntimeException e) {
+                Naparnik.LOG.error("SELFTEST FAIL prepare", e);
+                failures++;
+            }
+        }
+        if (time < 30) {
+            return;
+        }
+        CASES.removeIf(test -> {
+            boolean passed;
+            try {
+                passed = test.passed.getAsBoolean();
+            } catch (RuntimeException e) {
+                Naparnik.LOG.error("SELFTEST FAIL {}", test.name, e);
+                failures++;
+                return true;
+            }
+            if (passed) {
+                Naparnik.LOG.info("SELFTEST PASS {} at tick {}", test.name, time);
+                return true;
+            }
+            if (time > test.deadline) {
+                Naparnik.LOG.error("SELFTEST FAIL {}: {}", test.name, test.state.get());
+                failures++;
+                return true;
+            }
+            return false;
+        });
+        if (CASES.isEmpty()) {
+            Naparnik.LOG.info("SELFTEST DONE failures={}", failures);
+            server.halt(false);
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private static void check(String name, boolean ok) {
+        if (ok) {
+            Naparnik.LOG.info("SELFTEST PASS {}", name);
+        } else {
+            Naparnik.LOG.error("SELFTEST FAIL {}", name);
+            failures++;
+        }
+    }
+
+    /** Every case gets its own stretch of land, loaded for good. Returns the player's feet position. */
+    private static BlockPos arena() {
+        int x = 1000 + slot++ * 160;
+        for (int cx = -3; cx <= 3; cx++) {
+            for (int cz = -3; cz <= 3; cz++) {
+                level.setChunkForced((x >> 4) + cx, cz, true);
+                level.getChunk((x >> 4) + cx, cz);
+            }
+        }
+        ground = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, 0);
+        return new BlockPos(x, ground, 0);
+    }
+
+    private static ServerPlayer player(BlockPos pos, String name) {
+        ServerPlayer player = playerFactory.apply(level, name);
+        player.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, 0.0F, 0.0F); // facing south, +z
+        return player;
+    }
+
+    private static CompanionEntity hire(ServerPlayer player) {
+        CompanionEntity companion = Companions.hire(player, null);
+        if (companion == null) {
+            throw new IllegalStateException("not hired");
+        }
+        return companion;
+    }
+
+    private static void fill(BlockPos from, BlockPos to, BlockState state) {
+        for (BlockPos pos : BlockPos.betweenClosed(from, to)) {
+            level.setBlock(pos, state, Block.UPDATE_CLIENTS);
+        }
+    }
+
+    private static int count(CompanionEntity companion, Item item) {
+        return companion.hands().count(stack -> stack.is(item));
+    }
+
+    private static String describe(CompanionEntity companion) {
+        StringBuilder bag = new StringBuilder();
+        for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+            ItemStack stack = companion.storage().getItem(i);
+            if (!stack.isEmpty()) {
+                bag.append(stack).append(' ');
+            }
+        }
+        return companion.order() + " pos=" + companion.blockPosition().toShortString() + " anchor=" + companion.anchor().toShortString()
+                + " dir=" + companion.workDirection() + " hp=" + companion.getHealth() + " downed=" + companion.isDowned() + " removed="
+                + companion.isRemoved() + " target=" + companion.getTarget() + " hand=" + companion.getMainHandItem() + " bag=" + bag;
+    }
+
+    private static void tree(BlockPos base) {
+        level.setBlock(base.below(), Blocks.DIRT.defaultBlockState(), Block.UPDATE_ALL);
+        fill(base.offset(-2, 3, -2), base.offset(2, 4, 2), Blocks.OAK_LEAVES.defaultBlockState());
+        fill(base.offset(-1, 5, -1), base.offset(1, 5, 1), Blocks.OAK_LEAVES.defaultBlockState());
+        fill(base, base.above(4), Blocks.OAK_LOG.defaultBlockState());
+    }
+
+    // ------------------------------------------------------------------ cases
+
+    private static void prepare() {
+        phrases();
+        mining();
+        stairs();
+        chopping();
+        farming();
+        building(Action.BUILD_HOUSE, "house", 3200);
+        building(Action.BUILD_TOWER, "tower", 3200);
+        bridge();
+        fighting();
+        shooting();
+        archery();
+        knockout();
+        travelling();
+        unloading();
+        helping();
+        lostAndFound();
+        bagAndMenu();
+    }
+
+    private static void phrases() {
+        check("phrase dig", ChatEar.understand("Патрик, копай!") == Action.MINE);
+        check("phrase diamonds", ChatEar.understand("копай алмазы") == Action.DIAMONDS);
+        check("phrase chop", ChatEar.understand("руби деревья") == Action.CHOP);
+        check("phrase house", ChatEar.understand("построй дом") == Action.BUILD_HOUSE);
+        check("phrase tower", ChatEar.understand("Построй башню") == Action.BUILD_TOWER);
+        check("phrase bridge", ChatEar.understand("построй мост") == Action.BUILD_BRIDGE);
+        check("phrase home", ChatEar.understand("Дом здесь") == Action.SET_HOME);
+        check("phrase follow", ChatEar.understand("пошли за мной") == Action.FOLLOW);
+        check("phrase come", ChatEar.understand("иди ко мне") == Action.CALL);
+        check("phrase hunt", ChatEar.understand("охоться") == Action.HUNT);
+        check("phrase stay", ChatEar.understand("стой тут") == Action.STAY);
+        check("phrase nothing", ChatEar.understand("я нашёл алмазы") == null);
+    }
+
+    /** A hill of stone with ores inside and one lava pocket right in the way. */
+    private static void mining() {
+        BlockPos feet = arena();
+        fill(feet.offset(-12, 0, 3), feet.offset(12, 8, 40), Blocks.STONE.defaultBlockState());
+        level.setBlock(feet.offset(1, 1, 12), Blocks.IRON_ORE.defaultBlockState(), 2);
+        level.setBlock(feet.offset(2, 2, 12), Blocks.IRON_ORE.defaultBlockState(), 2);
+        BlockPos hidden = feet.offset(-3, 1, 14);
+        level.setBlock(hidden, Blocks.DIAMOND_ORE.defaultBlockState(), 2);
+        level.setBlock(feet.offset(-1, 1, 15), Blocks.COAL_ORE.defaultBlockState(), 2);
+        level.setBlock(feet.offset(1, 0, 20), Blocks.LAVA.defaultBlockState(), 2);
+        ServerPlayer player = player(feet, "miner");
+        CompanionEntity companion = hire(player);
+        companion.storage().addItem(new ItemStack(Items.IRON_PICKAXE));
+        companion.teleportTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 2.5D);
+        Actions.perform(companion, player, Action.MINE);
+        CASES.add(new Case("mine a tunnel with ores, torches and lava", 2600, () -> companion.anchor().getZ() - feet.getZ() > 26
+                && count(companion, Items.RAW_IRON) == 2 && level.getBlockState(hidden).is(Blocks.DIAMOND_ORE) && count(companion, Items.COAL) >= 1 && count(companion, Items.COBBLESTONE) > 20
+                && level.getBlockStates(new net.minecraft.world.phys.AABB(feet).inflate(6, 3, 30)).anyMatch(s -> s.is(Blocks.TORCH))
+                && !companion.isDowned(), () -> describe(companion)));
+    }
+
+    /** Stairs down until the bedrock of the flat world makes him give up. */
+    private static void stairs() {
+        BlockPos feet = arena();
+        fill(feet.offset(-10, -1, -10), feet.offset(20, 24, 40), Blocks.STONE.defaultBlockState());
+        BlockPos top = feet.above(25);
+        ServerPlayer player = player(top, "digger");
+        CompanionEntity companion = hire(player);
+        companion.teleportTo(top.getX() + 0.5D, top.getY(), top.getZ() + 1.5D);
+        Actions.perform(companion, player, Action.DIAMONDS);
+        CASES.add(new Case("dig stairs down", 2400, () -> companion.getY() < top.getY() - 14 && !companion.isDowned(), () -> describe(companion)));
+    }
+
+    private static void chopping() {
+        BlockPos feet = arena();
+        tree(feet.offset(5, 0, 5));
+        tree(feet.offset(-6, 0, 7));
+        BlockPos cabin = feet.offset(10, 0, -4);
+        fill(cabin, cabin.offset(3, 3, 0), Blocks.OAK_LOG.defaultBlockState());
+        ServerPlayer player = player(feet, "lumberjack");
+        CompanionEntity companion = hire(player);
+        companion.storage().addItem(new ItemStack(Items.OAK_SAPLING, 2));
+        Actions.perform(companion, player, Action.CHOP);
+        CASES.add(new Case("chop and replant, keep the log cabin", 1600, () -> companion.order() == Order.FOLLOW
+                && count(companion, Items.OAK_LOG) >= 10 && level.getBlockState(feet.offset(5, 0, 5)).is(BlockTags.SAPLINGS)
+                && level.getBlockState(cabin).is(Blocks.OAK_LOG) && level.getBlockState(cabin.offset(3, 3, 0)).is(Blocks.OAK_LOG),
+                () -> describe(companion)));
+    }
+
+    private static void farming() {
+        BlockPos feet = arena();
+        BlockPos field = feet.offset(3, 0, 3);
+        for (int x = 0; x < 4; x++) {
+            for (int z = 0; z < 4; z++) {
+                level.setBlock(field.offset(x, -1, z), Blocks.FARMLAND.defaultBlockState(), 2);
+                level.setBlock(field.offset(x, 0, z), ((CropBlock) Blocks.WHEAT).getStateForAge(7), 2);
+            }
+        }
+        level.setBlock(feet.offset(0, 0, 6), Blocks.SEA_LANTERN.defaultBlockState(), 2);
+        ServerPlayer player = player(feet, "farmer");
+        CompanionEntity companion = hire(player);
+        Actions.perform(companion, player, Action.FARM);
+        CASES.add(new Case("harvest and sow again", 1200, () -> {
+            int young = 0;
+            for (int x = 0; x < 4; x++) {
+                for (int z = 0; z < 4; z++) {
+                    BlockState state = level.getBlockState(field.offset(x, 0, z));
+                    young += state.is(Blocks.WHEAT) && !((CropBlock) Blocks.WHEAT).isMaxAge(state) ? 1 : 0;
+                }
+            }
+            return young >= 15 && count(companion, Items.WHEAT) >= 15 && companion.order() == Order.FARM;
+        }, () -> describe(companion)));
+    }
+
+    /** Starts with too little wood on purpose: he has to fetch the rest from the chest and the trees. */
+    private static void building(Action action, String name, int deadline) {
+        BlockPos feet = arena();
+        ServerPlayer player = player(feet, name);
+        CompanionEntity companion = hire(player);
+        companion.storage().addItem(new ItemStack(Items.OAK_LOG, 40));
+        companion.storage().addItem(new ItemStack(Items.GLASS_PANE, 16));
+        BlockPos chest = feet.offset(-9, 0, -5);
+        level.setBlock(chest, Blocks.CHEST.defaultBlockState(), 3);
+        ((ChestBlockEntity) level.getBlockEntity(chest)).setItem(0, new ItemStack(Items.OAK_LOG, 64));
+        companion.setHome(chest.north());
+        for (int i = 0; i < 4; i++) {
+            tree(feet.offset(-12 + i * 7, 0, -12));
+        }
+        Actions.perform(companion, player, action);
+        List<dev.naparnik.job.Blueprint.Step> steps = companion.blueprint().steps();
+        CASES.add(new Case("build a " + name, deadline, () -> companion.order() == Order.FOLLOW && missing(steps).isEmpty()
+                && steps.stream().filter(s -> s.part() == dev.naparnik.job.Blueprint.Part.DOOR_LOWER || s.part() == dev.naparnik.job.Blueprint.Part.LADDER)
+                .allMatch(s -> !level.getBlockState(s.pos()).isAir()),
+                () -> describe(companion) + " missing " + missing(steps)));
+    }
+
+    private static List<String> missing(List<dev.naparnik.job.Blueprint.Step> steps) {
+        return steps.stream().filter(step -> switch (step.part()) {
+            case FLOOR, WALL, PILLAR, ROOF, RIDGE, WINDOW -> level.getBlockState(step.pos()).canBeReplaced();
+            default -> false;
+        }).map(step -> step.part() + "@" + step.pos().toShortString()).toList();
+    }
+
+    private static void bridge() {
+        BlockPos feet = arena();
+        fill(feet.offset(-4, 0, -4), feet.offset(4, 3, 0), Blocks.STONE.defaultBlockState());
+        BlockPos top = feet.above(4);
+        ServerPlayer player = player(top, "bridge");
+        CompanionEntity companion = hire(player);
+        companion.storage().addItem(new ItemStack(Items.COBBLESTONE, 64));
+        companion.storage().addItem(new ItemStack(Items.COBBLESTONE, 64));
+        Actions.perform(companion, player, Action.BUILD_BRIDGE);
+        List<dev.naparnik.job.Blueprint.Step> steps = companion.blueprint().steps();
+        CASES.add(new Case("build a bridge", 2400, () -> companion.order() == Order.FOLLOW && missing(steps).isEmpty(),
+                () -> describe(companion) + " missing " + missing(steps)));
+    }
+
+    private static Mob enemy(EntityType<? extends Mob> type, BlockPos pos) {
+        Mob mob = type.create(level);
+        mob.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, 0.0F, 0.0F);
+        mob.setPersistenceRequired();
+        level.addFreshEntity(mob);
+        return mob;
+    }
+
+    private static void fighting() {
+        BlockPos feet = arena();
+        ServerPlayer player = player(feet, "fighter");
+        CompanionEntity companion = hire(player);
+        Mob zombie = enemy(EntityType.ZOMBIE, feet.offset(8, 0, 4));
+        Mob cow = enemy(EntityType.COW, feet.offset(4, 0, -4));
+        CASES.add(new Case("beat a zombie, spare the cow", 900, () -> !zombie.isAlive() && cow.isAlive() && !companion.isDowned(), () -> describe(companion)));
+        check("no friendly fire", !companion.hurt(level.damageSources().playerAttack(player), 5.0F)
+                && CommonEvents.isFriendlyFire(player, level.damageSources().mobAttack(companion)));
+    }
+
+    private static void shooting() {
+        BlockPos feet = arena();
+        CompanionEntity companion = hire(player(feet, "gunner"));
+        companion.storage().addItem(new ItemStack(gun.get()));
+        companion.storage().addItem(new ItemStack(ammo.get(), 30));
+        Mob zombie = enemy(EntityType.ZOMBIE, feet.offset(14, 0, 4));
+        CASES.add(new Case("shoot with the TaCZ API", 900, () -> {
+            IGunOperator.Fake operator = (IGunOperator.Fake) IGunOperator.fromLivingEntity(companion);
+            return !zombie.isAlive() && operator.shots >= 4 && operator.reloads >= 1;
+        }, () -> describe(companion)));
+    }
+
+    private static void archery() {
+        BlockPos feet = arena();
+        CompanionEntity companion = hire(player(feet, "archer"));
+        companion.storage().addItem(new ItemStack(Items.BOW));
+        companion.storage().addItem(new ItemStack(Items.ARROW, 32));
+        Mob zombie = enemy(EntityType.ZOMBIE, feet.offset(13, 0, 3));
+        CASES.add(new Case("use a bow", 1200, () -> !zombie.isAlive() && count(companion, Items.ARROW) < 32, () -> describe(companion)));
+    }
+
+    private static void knockout() {
+        BlockPos feet = arena();
+        CompanionEntity companion = hire(player(feet, "patient"));
+        companion.hurt(level.damageSources().generic(), 1000.0F);
+        check("knocked out instead of dead", companion.isDowned() && companion.isAlive() && !companion.isRemoved());
+        CASES.add(new Case("comes round and eats", 1200, () -> !companion.isDowned() && companion.isAlive() && companion.getHealth() > 16.0F
+                && count(companion, Items.BREAD) < 16, () -> describe(companion)));
+    }
+
+    private static void travelling() {
+        BlockPos feet = arena();
+        ServerPlayer player = player(feet, "traveller");
+        CompanionEntity companion = hire(player);
+        companion.storage().addItem(new ItemStack(Items.EMERALD, 7));
+        ServerLevel nether = level.getServer().getLevel(Level.NETHER);
+        BlockPos spot = new BlockPos(0, 64, 0);
+        for (BlockPos pos : BlockPos.betweenClosed(spot.offset(-4, -1, -4), spot.offset(4, 3, 4))) {
+            nether.setBlock(pos, pos.getY() < 64 ? Blocks.NETHERRACK.defaultBlockState() : Blocks.AIR.defaultBlockState(), 2);
+        }
+        nether.setChunkForced(0, 0, true);
+        nether.setChunkForced(-1, -1, true);
+        nether.setChunkForced(-1, 0, true);
+        nether.setChunkForced(0, -1, true);
+        player.setServerLevel(nether);
+        player.moveTo(0.5D, 64.0D, 0.5D, 0.0F, 0.0F);
+        int came = Companions.callAll(player);
+        CASES.add(new Case("follow into the Nether with the bag", 300, () -> {
+            List<CompanionEntity> found = Companions.loaded(player);
+            return came == 1 && companion.isRemoved() && found.size() == 1 && found.get(0).level() == nether
+                    && found.get(0).tickCount > 40 && count(found.get(0), Items.EMERALD) == 7 && found.get(0).skin() == 0;
+        }, () -> "came=" + came + " " + Companions.loaded(player).stream().map(SelfTest::describe).toList()));
+    }
+
+    private static void unloading() {
+        BlockPos feet = arena();
+        BlockPos chest = feet.offset(8, 0, 8);
+        level.setBlock(chest, Blocks.BARREL.defaultBlockState(), 3);
+        ServerPlayer player = player(feet, "porter");
+        CompanionEntity companion = hire(player);
+        companion.setHome(chest.north());
+        companion.storage().addItem(new ItemStack(Items.COBBLESTONE, 64));
+        companion.storage().addItem(new ItemStack(Items.DIAMOND, 3));
+        Actions.perform(companion, player, Action.DEPOSIT);
+        CASES.add(new Case("unload at home", 600, () -> count(companion, Items.DIAMOND) == 0 && count(companion, Items.COBBLESTONE) == 0
+                && count(companion, Items.BREAD) > 0 && companion.order() == Order.FOLLOW
+                && ((net.minecraft.world.Container) level.getBlockEntity(chest)).countItem(Items.DIAMOND) == 3, () -> describe(companion)));
+    }
+
+    private static void helping() {
+        BlockPos feet = arena();
+        BlockPos ore = feet.offset(5, 0, 2);
+        level.setBlock(ore, Blocks.COAL_ORE.defaultBlockState(), 2);
+        level.setBlock(ore.above(), Blocks.COAL_ORE.defaultBlockState(), 2);
+        ServerPlayer player = player(feet, "owner");
+        CompanionEntity companion = hire(player);
+        CommonEvents.onBlockBroken(player, Blocks.COAL_ORE.defaultBlockState());
+        level.addFreshEntity(new ItemEntity(level, feet.getX() - 2, feet.getY(), feet.getZ() + 2, new ItemStack(Items.GOLD_INGOT, 5)));
+        CASES.add(new Case("help the owner and pick up loot", 900, () -> count(companion, Items.COAL) >= 2 && count(companion, Items.GOLD_INGOT) == 5
+                && level.getBlockState(ore).isAir() && companion.order() == Order.FOLLOW, () -> describe(companion)));
+    }
+
+    /** The entity vanishes with its chunk; calling must bring him back, and the stale copy must remove itself. */
+    private static void lostAndFound() {
+        BlockPos feet = arena();
+        ServerPlayer player = player(feet, "caller");
+        CompanionEntity companion = hire(player);
+        companion.storage().addItem(new ItemStack(Items.EMERALD, 5));
+        net.minecraft.nbt.CompoundTag stale = companion.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+        companion.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        int came = Companions.callAll(player);
+        CompanionEntity copy = Naparnik.companionType.get().create(level);
+        copy.load(stale);
+        copy.setUUID(UUID.randomUUID());
+        level.addFreshEntity(copy);
+        CASES.add(new Case("called from an unloaded chunk without duplicates", 400, () -> time > 200 && came == 1 && copy.isRemoved()
+                && Companions.loaded(player).size() == 1 && count(Companions.loaded(player).get(0), Items.EMERALD) == 5,
+                () -> "came=" + came + " copy removed=" + copy.isRemoved()));
+    }
+
+    private static void bagAndMenu() {
+        BlockPos feet = arena();
+        ServerPlayer player = player(feet, "clerk");
+        CompanionEntity companion = hire(player);
+        CompanionMenu menu = new CompanionMenu(1, player.getInventory(), companion);
+        player.getInventory().setItem(9, new ItemStack(Items.IRON_HELMET));
+        player.getInventory().setItem(10, new ItemStack(Items.DIAMOND, 12));
+        menu.quickMoveStack(player, 33);
+        menu.quickMoveStack(player, 34);
+        check("menu moves armour and items", menu.slots.get(0).getItem().is(Items.IRON_HELMET) && count(companion, Items.DIAMOND) == 12
+                && player.getInventory().getItem(9).isEmpty() && player.getInventory().getItem(10).isEmpty());
+        menu.clickMenuButton(player, Action.STAY.ordinal());
+        check("menu button gives orders", companion.order() == Order.STAY);
+        Actions.hand(companion, player, stack -> stack.is(Items.DIAMOND), 64);
+        check("hands items over", player.getInventory().countItem(Items.DIAMOND) == 12);
+        check("second is Dexter, third is Sherlock, no fourth", hire(player).getName().getString().equals("Декстер")
+                && hire(player).skin() == 2 && Companions.hire(player, null) == null);
+        check("sorts blocks", ItemSense.isBuildingBlock(new ItemStack(Items.COBBLESTONE)) && !ItemSense.isBuildingBlock(new ItemStack(Items.DIAMOND_BLOCK))
+                && !ItemSense.isBuildingBlock(new ItemStack(Items.SAND)) && !ItemSense.isBuildingBlock(new ItemStack(Items.TNT)));
+    }
+}

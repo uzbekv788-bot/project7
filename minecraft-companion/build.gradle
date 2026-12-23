@@ -13,6 +13,11 @@ subprojects {
     sourceSets.main {
         java.srcDir rootProject.file('common/src/main/java')
         resources.srcDir rootProject.file('common/src/main/resources')
+        // ./gradlew runServer -Pselftest makes companions work on a test server and checks the results
+        if (rootProject.hasProperty('selftest')) {
+            java.srcDir rootProject.file('selftest/common')
+            java.srcDir rootProject.file("selftest/${project.name.startsWith('neoforge') ? 'neoforge' : 'forge'}")
+        }
     }
 
     tasks.withType(JavaCompile).configureEach {

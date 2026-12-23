@@ -48,6 +48,11 @@ public class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity, Play
     }
 
     @Override
+    protected boolean shouldShowName(CompanionEntity companion) {
+        return !CompanionScreen.drawingPreview && super.shouldShowName(companion);
+    }
+
+    @Override
     public ResourceLocation getTextureLocation(CompanionEntity companion) {
         return SKINS[Math.floorMod(companion.skin(), SKINS.length)];
     }

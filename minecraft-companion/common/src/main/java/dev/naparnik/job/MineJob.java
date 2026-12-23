@@ -8,11 +8,14 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Mining. Digs a two-block-high tunnel (or stairs down to the requested depth), collects every ore that comes into
@@ -28,6 +31,7 @@ public final class MineJob implements Job {
     private final Level level;
     private final boolean helper;
     private final Map<BlockPos, Integer> skipped = new HashMap<>();
+    private final Set<BlockPos> vein = new HashSet<>();
 
     private BlockPos cell;
     @Nullable
@@ -37,6 +41,8 @@ public final class MineJob implements Job {
     private int leg;
     private int blockedTurns;
     private int nextScan;
+    /** He has just filled lava in the tunnel itself with rubble. */
+    private boolean plugged;
 
     public MineJob(CompanionEntity companion, boolean helper) {
         this.companion = companion;
@@ -87,7 +93,7 @@ public final class MineJob implements Job {
             double distance = pos.distSqr(center);
             Integer until = skipped.get(pos);
             if (distance < bestDistance && (until == null || companion.tickCount > until)
-                    && BlockSense.isExposed(level, pos) && hands.canHarvest(state)) {
+                    && (vein.contains(pos) || BlockSense.isExposed(level, pos)) && hands.canHarvest(state)) {
                 bestDistance = distance;
                 best = pos.immutable();
             }
@@ -127,8 +133,21 @@ public final class MineJob implements Job {
         Hands.Dig result = hands.dig(next);
         if (result == Hands.Dig.DONE) {
             hands.sealLava(next);
+            if (next.equals(target)) {
+                rememberVein(target);
+            }
         } else if (result == Hands.Dig.FAILED) {
             skipOre();
+        }
+    }
+
+    /** Veins often continue diagonally, so he also checks around the ore he has just taken. */
+    private void rememberVein(BlockPos mined) {
+        vein.remove(mined);
+        for (BlockPos pos : BlockPos.betweenClosed(mined.offset(-1, -1, -1), mined.offset(1, 1, 1))) {
+            if (BlockSense.isOre(level.getBlockState(pos))) {
+                vein.add(pos.immutable());
+            }
         }
     }
 
@@ -158,19 +177,18 @@ public final class MineJob implements Job {
         BlockPos next = cell.relative(direction);
         if (descend) {
             next = next.below();
-            if (!clear(next.above(2))) {
-                return !turnedTooOften();
-            }
-            if (hands.digging()) {
-                return true;
-            }
         }
-        for (BlockPos part : new BlockPos[]{next.above(), next}) {
-            if (!clear(part)) {
-                return !turnedTooOften();
-            }
-            if (hands.digging()) {
-                return true;
+        // Stairs need one more free block above to step down.
+        for (int height = descend ? 2 : 1; height >= 0; height--) {
+            switch (clear(next.above(height))) {
+                case WORKING -> {
+                    return true;
+                }
+                case BLOCKED -> {
+                    return !turnedTooOften();
+                }
+                default -> {
+                }
             }
         }
         if (!BlockSense.isFloor(level, next.below()) && !hands.placeFiller(next.below())) {
@@ -181,38 +199,43 @@ public final class MineJob implements Job {
         return true;
     }
 
-    /**
-     * Works on clearing one block of the tunnel. Returns false after turning away from something he must not or
-     * cannot remove. While the block is still being dug, {@link Hands#digging()} stays true.
-     */
-    private boolean clear(BlockPos pos) {
+    private enum Clearing { OPEN, WORKING, BLOCKED }
+
+    /** Works on one block of the tunnel. BLOCKED means he has turned away from something he must not remove. */
+    private Clearing clear(BlockPos pos) {
         if (BlockSense.isOpen(level, pos)) {
-            return true;
+            return Clearing.OPEN;
         }
         BlockState state = level.getBlockState(pos);
         if (BlockSense.isLava(level, pos)) {
             if (hands.placeFiller(pos)) {
-                return true;
+                plugged = true;
+                return Clearing.WORKING;
             }
             turn();
-            return false;
+            return Clearing.BLOCKED;
         }
-        if (!state.getFluidState().isEmpty() || !BlockSense.isNatural(state)) {
+        if (!state.getFluidState().isEmpty() || !BlockSense.isNatural(state) && !isRubble(state)) {
             turn();
-            return false;
+            return Clearing.BLOCKED;
         }
         Hands.Dig result = hands.dig(pos);
         if (result == Hands.Dig.FAILED) {
             companion.say("no_pickaxe", 200);
             blockedTurns = 99;
-            return false;
+            return Clearing.BLOCKED;
         }
         if (result == Hands.Dig.DONE && !hands.sealLava(pos)) {
             companion.say("lava", 200);
             turn();
-            return false;
+            return Clearing.BLOCKED;
         }
-        return true;
+        return Clearing.WORKING;
+    }
+
+    /** Cobblestone he plugged lava with ends up in his own way, so he may take it out again. */
+    private boolean isRubble(BlockState state) {
+        return plugged && (state.is(Blocks.COBBLESTONE) || state.is(Blocks.COBBLED_DEEPSLATE));
     }
 
     private void advance(BlockPos next, boolean descend) {
@@ -223,6 +246,7 @@ public final class MineJob implements Job {
             hands.placeTorch(cell);
         }
         moveCell(next);
+        plugged = false;
         blockedTurns = 0;
         steps++;
         // A snake of parallel tunnels: 40 forward, 4 aside, 40 back, 4 aside...

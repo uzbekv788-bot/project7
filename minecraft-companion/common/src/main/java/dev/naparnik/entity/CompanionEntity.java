@@ -55,7 +55,7 @@ import java.util.UUID;
 /** The companion himself: state, survival, inventory and speech. Behaviour lives in goals and jobs. */
 public class CompanionEntity extends PlatformCompanion {
     public static final int STORAGE_SIZE = 27;
-    public static final int SKINS = 6;
+    public static final int SKINS = 7;
     public static final int MAX_LEVEL = 20;
     private static final int DOWNED_TICKS = 400;
     private static final int XP_PER_LEVEL = 60;

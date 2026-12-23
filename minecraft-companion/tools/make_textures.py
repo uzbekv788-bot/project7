@@ -49,7 +49,7 @@ def skin(index, tone, hair, eyes, jacket, shirt, pants, shoes, accent, style):
                 img.putpixel((x, 8 + y), shade(hair, rng.uniform(0.85, 1.05)))
             if y < 4 or (y < 6 and x < 3):
                 img.putpixel((16 + x, 8 + y), shade(hair, rng.uniform(0.85, 1.05)))
-    fringe = {0: "22212222", 1: "21111112", 2: "33222111", 3: "11111111", 4: "21111112"}[style]
+    fringe = {0: "22212222", 1: "21111112", 2: "33222111", 3: "11111111", 4: "21111112", 5: "22111122"}[style]
     for x, depth in enumerate(fringe):
         for y in range(int(depth)):
             img.putpixel((8 + x, 8 + y), shade(hair, rng.uniform(0.9, 1.08)))
@@ -111,7 +111,7 @@ def skin(index, tone, hair, eyes, jacket, shirt, pants, shoes, accent, style):
     img.save(OUT / "entity" / f"companion_{index}.png")
 
 
-def suit(index, tone, hair, eyes, coat, vest, shirt, pants, shoes, curls, stubble, scarf=None, long_coat=False):
+def suit(index, tone, hair, eyes, coat, vest, shirt, pants, shoes, curls, stubble, scarf=None, long_coat=False, pinstripe=False):
     """A man in a suit: open jacket, buttoned waistcoat, open shirt collar."""
     skin(index, tone, hair, eyes, coat, shirt, pants, shoes, coat, 4)
     rng = random.Random(index + 70)
@@ -131,7 +131,7 @@ def suit(index, tone, hair, eyes, coat, vest, shirt, pants, shoes, curls, stubbl
     rect(img, x0 + 2, y0 + 1, 1, 2, shade(coat, 1.25))
     rect(img, x0 + 5, y0 + 1, 1, 2, shade(coat, 1.25))
     for y in (5, 7, 9):
-        img.putpixel((x0 + 3, y0 + y), shade(vest, 0.55))
+        img.putpixel((x0 + 3, y0 + y), (150, 138, 122, 255) if sum(vest) < 200 else shade(vest, 0.55))
     rect(img, x0, y0 + 8, 2, 1, shade(coat, 0.75))                   # pockets
     rect(img, x0 + 6, y0 + 8, 2, 1, shade(coat, 0.75))
     for x in range(8):                                               # plain back, no belt
@@ -173,19 +173,57 @@ def suit(index, tone, hair, eyes, coat, vest, shirt, pants, shoes, curls, stubbl
     if long_coat:                                                    # coat tails over the legs
         for u, v in ((0, 32), (0, 48)):
             band(img, u, v, 4, 12, 4, 0, 6, coat, rng)
+    if pinstripe:                                                    # thin light stripes on jacket, sleeves and trousers
+        areas = [(16, 20, 4, 12), (20, 20, 2, 12), (26, 20, 6, 12), (32, 20, 8, 12), (40, 20, 16, 9), (32, 52, 16, 9),
+                 (0, 20, 16, 9), (16, 52, 16, 9)]
+        for ax, ay, aw, ah in areas:
+            for x in range(ax, ax + aw):
+                if x % 2 == 0:
+                    for y in range(ay, ay + ah):
+                        img.putpixel((x, y), shade(img.getpixel((x, y)), 1.22))
     img.save(OUT / "entity" / f"companion_{index}.png")
 
 
-# 0: in the manner of Patrick Jane from "The Mentalist": blond curls, grey three-piece suit, light blue shirt, no tie
-suit(0, (236, 194, 160), (206, 164, 94), (72, 134, 150), (92, 96, 108), (112, 116, 128), (176, 202, 226), (86, 90, 102),
-     (122, 78, 46), curls=True, stubble=True)
-# 1: in the manner of Sherlock Holmes: dark curls, long dark coat, blue scarf
-suit(1, (238, 206, 182), (50, 36, 32), (104, 146, 160), (44, 46, 58), (60, 58, 66), (226, 226, 232), (40, 42, 50), (28, 26, 28),
+def henley(index, tone, hair, eyes, top, pants, shoes, gloves):
+    """A long-sleeved shirt with a buttoned neck, cargo trousers and gloves."""
+    skin(index, tone, hair, eyes, top, top, pants, shoes, top, 5)
+    rng = random.Random(index + 170)
+    img = Image.open(OUT / "entity" / f"companion_{index}.png").convert("RGBA")
+    for x in range(8):                                               # one-piece front, ribbed like a thermal shirt
+        for y in range(12):
+            img.putpixel((20 + x, 20 + y), shade(top, (1.05 if x % 2 else 0.95) * rng.uniform(0.96, 1.03)))
+    band(img, 16, 16, 8, 12, 4, 10, 2, shade(top, 0.8), rng)
+    rect(img, 23, 20, 2, 1, tone)                                    # round neck, button placket
+    rect(img, 23, 21, 2, 4, shade(top, 0.8))
+    for y in (21, 23):
+        img.putpixel((23, y), (206, 196, 172, 255))
+    for x in (22, 25):
+        img.putpixel((x, 20), shade(top, 0.75))
+    for u, v in ((40, 16), (32, 48)):                                # full sleeves and gloves
+        band(img, u, v, 4, 12, 4, 0, 9, top, rng)
+        band(img, u, v, 4, 12, 4, 8, 1, shade(top, 0.75), rng)
+        band(img, u, v, 4, 12, 4, 9, 3, gloves, rng)
+        rect(img, u + 8, v, 4, 4, shade(gloves, 0.8))
+    for u, v in ((0, 16), (16, 48)):                                 # cargo pockets on the outer side
+        rect(img, u + (0 if u == 0 else 8), v + 8, 4, 3, shade(pants, 0.78))
+    for x in (13, 14):
+        img.putpixel((x, 14), shade(tone, 0.68))
+    img.save(OUT / "entity" / f"companion_{index}.png")
+
+
+# 0: in the manner of Patrick Jane from "The Mentalist": wavy dark-blond hair, charcoal pinstripe three-piece suit,
+#    open-necked light shirt, no tie
+suit(0, (232, 184, 148), (178, 132, 76), (96, 124, 128), (62, 64, 70), (40, 37, 38), (208, 220, 240), (58, 60, 66),
+     (70, 44, 30), curls=True, stubble=True, pinstripe=True)
+# 1: in the manner of Dexter Morgan from "Dexter": olive henley shirt, black gloves, short auburn hair
+henley(1, (226, 176, 140), (104, 60, 36), (104, 112, 66), (92, 94, 66), (70, 62, 50), (38, 32, 28), (30, 30, 34))
+# 2: in the manner of Sherlock Holmes: dark curls, long dark coat, blue scarf
+suit(2, (238, 206, 182), (50, 36, 32), (104, 146, 160), (44, 46, 58), (60, 58, 66), (226, 226, 232), (40, 42, 50), (28, 26, 28),
      curls=True, stubble=False, scarf=(56, 82, 128), long_coat=True)
-skin(2, (224, 178, 142), (92, 60, 36), (58, 96, 150), (58, 92, 74), (226, 222, 210), (62, 72, 98), (66, 48, 36), (170, 112, 54), 0)
-skin(3, (212, 162, 124), (52, 38, 30), (72, 92, 60), (150, 74, 48), (214, 206, 190), (74, 66, 60), (44, 38, 36), (226, 176, 48), 1)
-skin(4, (236, 194, 162), (198, 152, 82), (70, 120, 120), (54, 78, 128), (236, 236, 236), (88, 82, 74), (58, 44, 38), (190, 64, 58), 2)
-skin(5, (164, 114, 82), (30, 24, 24), (60, 40, 28), (72, 74, 82), (120, 134, 92), (96, 92, 68), (40, 36, 34), (178, 48, 44), 3)
+skin(3, (224, 178, 142), (92, 60, 36), (58, 96, 150), (58, 92, 74), (226, 222, 210), (62, 72, 98), (66, 48, 36), (170, 112, 54), 0)
+skin(4, (212, 162, 124), (52, 38, 30), (72, 92, 60), (150, 74, 48), (214, 206, 190), (74, 66, 60), (44, 38, 36), (226, 176, 48), 1)
+skin(5, (236, 194, 162), (198, 152, 82), (70, 120, 120), (54, 78, 128), (236, 236, 236), (88, 82, 74), (58, 44, 38), (190, 64, 58), 2)
+skin(6, (164, 114, 82), (30, 24, 24), (60, 40, 28), (72, 74, 82), (120, 134, 92), (96, 92, 68), (40, 36, 34), (178, 48, 44), 3)
 
 
 def icon(name, rows, palette):

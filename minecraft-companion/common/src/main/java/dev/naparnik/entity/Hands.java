@@ -168,10 +168,6 @@ public final class Hands {
         }
     }
 
-    public boolean digging() {
-        return digPos != null;
-    }
-
     public void stopDigging() {
         if (digPos != null && companion.level() instanceof ServerLevel level) {
             level.destroyBlockProgress(companion.getId(), digPos, -1);

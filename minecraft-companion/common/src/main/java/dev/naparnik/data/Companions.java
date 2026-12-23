@@ -31,6 +31,8 @@ import java.util.UUID;
  */
 public final class Companions {
     private static final double CATCH_UP_DISTANCE = 40.0D;
+    /** The first companions are named after the characters on skins 0, 1 and 2. */
+    private static final String[] HEROES = {"Патрик", "Декстер", "Шерлок"};
     private static final String[] NAMES = {"Лёха", "Саня", "Димон", "Макс", "Кирюха", "Тимур", "Артём", "Вован", "Серый", "Рус", "Никитос", "Егор"};
 
     /** Companions currently in a loaded chunk, by companion id. */
@@ -135,10 +137,11 @@ public final class Companions {
             spot = player.blockPosition();
         }
         companion.moveTo(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D, player.getYRot() + 180.0F, 0.0F);
-        boolean first = count(player) == 0; // the first one looks like Patrick Jane, the rest are random
-        companion.setSkin(first ? 0 : player.getRandom().nextInt(CompanionEntity.SKINS));
-        companion.setCustomName(Component.literal(name != null ? name
-                : first ? "Патрик" : NAMES[player.getRandom().nextInt(NAMES.length)]));
+        int number = count(player);
+        boolean hero = number < HEROES.length;
+        companion.setSkin(hero ? number : player.getRandom().nextInt(CompanionEntity.SKINS));
+        String ownName = hero ? HEROES[number] : NAMES[player.getRandom().nextInt(NAMES.length)];
+        companion.setCustomName(Component.literal(name != null ? name : ownName));
         companion.setCustomNameVisible(true);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         companion.storage().addItem(new ItemStack(Items.STONE_PICKAXE));

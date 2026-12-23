@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +47,10 @@ public final class BuildJob implements Job {
     private final Level level;
     @Nullable
     private final Blueprint blueprint;
-    private final List<Step> steps;
+    private List<Step> steps;
+    /** Spots that were occupied by somebody; tried once more at the end. */
+    private List<Step> postponed = new ArrayList<>();
+    private boolean secondPass;
 
     private int index;
     private int nextAction;
@@ -95,6 +99,13 @@ public final class BuildJob implements Job {
             next();
         }
         if (index < steps.size()) {
+            return true;
+        }
+        if (!postponed.isEmpty() && !secondPass) {
+            secondPass = true;
+            steps = postponed;
+            postponed = new ArrayList<>();
+            index = 0;
             return true;
         }
         companion.say("build_done", 0);
@@ -172,7 +183,8 @@ public final class BuildJob implements Job {
         if (!hands.place(pos, result)) {
             standAside();
             if (++blockedTime > 40) {
-                next(); // someone refuses to move; the hole is easy to finish by hand
+                postponed.add(step); // someone refuses to move, come back later
+                next();
             }
             return true;
         }

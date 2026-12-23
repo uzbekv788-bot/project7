@@ -24,6 +24,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     private static final Action[] SETTINGS = {Action.STANCE, Action.PICKUP, Action.TORCHES, Action.SKIN};
     private static final int LABEL = 0x404040;
 
+    /** The name is already in the title, so the renderer leaves it out of the small portrait. */
+    static boolean drawingPreview;
+
     private final List<Button> settings = new ArrayList<>();
     private boolean choosingBuilding;
 
@@ -116,7 +119,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         sunken(graphics, leftPos + 28, topPos + 17, 48, 72, 0xFF101418);
         CompanionEntity companion = menu.companion();
         if (companion != null) {
+            drawingPreview = true;
             ClientCompat.renderEntity(graphics, leftPos + 29, topPos + 18, leftPos + 75, topPos + 88, 30, mouseX, mouseY, companion);
+            drawingPreview = false;
         }
     }
 
