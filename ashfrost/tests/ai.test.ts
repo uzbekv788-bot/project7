@@ -127,3 +127,14 @@ it("rate limiter blocks, then recovers", () => {
   t = 1001;
   expect(l("a").ok).toBe(true);
 });
+
+it("a Gemini key lent by Netlify does not count as the owner's", async () => {
+  const { isConfigured, resolveProvider } = await import("@/lib/ai/providers");
+  vi.stubEnv("GROQ_API_KEY", "own"); vi.stubEnv("GEMINI_API_KEY", "lent"); vi.stubEnv("GOOGLE_GEMINI_BASE_URL", "https://site.example/.netlify/ai");
+  expect(isConfigured("gemini")).toBe(false);
+  expect(resolveProvider()).toBe("groq");
+  expect(() => resolveProvider("gemini")).toThrow();
+  vi.stubEnv("GOOGLE_GEMINI_BASE_URL", ""); vi.stubEnv("GEMINI_API_KEY", "own");
+  expect(isConfigured("gemini")).toBe(true);
+  vi.unstubAllEnvs();
+});

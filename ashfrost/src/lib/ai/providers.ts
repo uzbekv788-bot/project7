@@ -9,7 +9,12 @@ export const MODELS: Record<Provider, () => string> = {
   groq: () => env("GROQ_MODEL") ?? "openai/gpt-oss-120b",
   gemini: () => env("GEMINI_MODEL") ?? "gemini-3.1-flash-lite",
 };
-const keyFor = (p: Provider) => env(p === "groq" ? "GROQ_API_KEY" : "GEMINI_API_KEY");
+/**
+ * Netlify fills in its own Gemini key and base URL when the owner has not set a key.
+ * That key fails against Google directly and spends the owner's Netlify credits, so it does not count.
+ */
+const lentByNetlify = () => Boolean(env("GOOGLE_GEMINI_BASE_URL")) || env("GEMINI_API_KEY") === env("NETLIFY_AI_GATEWAY_KEY");
+const keyFor = (p: Provider) => (p === "groq" ? env("GROQ_API_KEY") : lentByNetlify() ? undefined : env("GEMINI_API_KEY"));
 
 export const isConfigured = (p: Provider) => Boolean(keyFor(p));
 
