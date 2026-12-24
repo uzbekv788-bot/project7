@@ -7,11 +7,13 @@ import dev.naparnik.Naparnik;
 import dev.naparnik.data.Companions;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.CompanionMenu;
+import dev.naparnik.entity.Voice;
 import dev.naparnik.item.ContractItem;
 import dev.naparnik.item.WhistleItem;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.inventory.MenuType;
@@ -60,7 +62,13 @@ public final class NaparnikForge {
                     output.accept(Naparnik.whistleItem.get());
                 }).build());
 
+        DeferredRegister<SoundEvent> sounds = DeferredRegister.create(Registries.SOUND_EVENT, Naparnik.MOD_ID);
+        for (Voice voice : Voice.values()) {
+            Naparnik.voices.put(voice, sounds.register(voice.key, () -> SoundEvent.createVariableRangeEvent(Compat.id(voice.key))));
+        }
+
         entities.register(modBus);
+        sounds.register(modBus);
         menus.register(modBus);
         items.register(modBus);
         tabs.register(modBus);

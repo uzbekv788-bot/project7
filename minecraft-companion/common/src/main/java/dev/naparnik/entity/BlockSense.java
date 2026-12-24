@@ -32,7 +32,11 @@ public final class BlockSense {
         if (state.is(Compat.ORES) || state.is(Blocks.ANCIENT_DEBRIS)) {
             return true;
         }
-        return BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath().endsWith("_ore");
+        return path(state).endsWith("_ore");
+    }
+
+    public static String path(BlockState state) {
+        return BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
     }
 
     public static boolean isNatural(BlockState state) {

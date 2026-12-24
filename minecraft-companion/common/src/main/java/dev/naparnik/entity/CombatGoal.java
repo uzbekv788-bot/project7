@@ -10,9 +10,11 @@ import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
@@ -28,6 +30,10 @@ final class CombatGoal extends Goal {
     private int meleeCooldown;
     private int unseen;
     private int pathTimer;
+    private int fled;
+    private int holdingFire;
+    /** Until then he fights hand to hand whatever he carries. */
+    private int bladeUntil;
 
     CombatGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -52,6 +58,7 @@ final class CombatGoal extends Goal {
         meleeCooldown = 0;
         unseen = 0;
         pathTimer = 0;
+        fled = 0;
         chooseWeapon();
     }
 
@@ -76,7 +83,7 @@ final class CombatGoal extends Goal {
         if (pathTimer > 0) {
             pathTimer--;
         }
-        if (companion.tickCount % 20 == 0 && !companion.isUsingItem()) {
+        if (companion.tickCount % 20 == 0 && !isDrawingBow()) {
             chooseWeapon();
         }
         boolean visible = companion.getSensing().hasLineOfSight(target);
@@ -88,6 +95,12 @@ final class CombatGoal extends Goal {
         double distance = companion.distanceTo(target);
         if (target instanceof Creeper creeper && creeper.getSwellDir() > 0 && distance < 5.0D) {
             retreat(target);
+            return;
+        }
+        if (weapon == Weapon.MELEE && distance < 7.0D && companion.getHealth() < companion.getMaxHealth() * 0.3F && fled < 80) {
+            fled++;
+            lowerShield();
+            retreat(target); // catch a breath and eat, then come back
             return;
         }
         if (weapon == Weapon.MELEE) {
@@ -103,7 +116,16 @@ final class CombatGoal extends Goal {
             pathTimer = 8;
             companion.getNavigation().moveTo(target, SPEED);
         }
-        if (distance <= reach + 0.6D && meleeCooldown == 0) {
+        boolean ready = distance <= reach + 0.6D && meleeCooldown == 0;
+        boolean threatened = distance < reach + 1.5D && meleeCooldown > 3 || target instanceof RangedAttackMob && distance > reach + 0.6D;
+        if (threatened && !ready && companion.getOffhandItem().getItem() instanceof ShieldItem) {
+            if (!companion.isUsingItem()) {
+                companion.startUsingItem(InteractionHand.OFF_HAND);
+            }
+        } else {
+            lowerShield();
+        }
+        if (ready) {
             meleeCooldown = 13;
             companion.swing(InteractionHand.MAIN_HAND);
             if (companion.doHurtTarget(target)) {
@@ -117,9 +139,27 @@ final class CombatGoal extends Goal {
         }
     }
 
+    private void lowerShield() {
+        if (companion.isUsingItem() && companion.getUsedItemHand() == InteractionHand.OFF_HAND) {
+            companion.stopUsingItem();
+        }
+    }
+
+    private boolean isDrawingBow() {
+        return companion.isUsingItem() && companion.getUsedItemHand() == InteractionHand.MAIN_HAND;
+    }
+
     private void fightFromAfar(LivingEntity target, double distance, boolean visible) {
-        double range = weapon == Weapon.GUN ? 26.0D : 15.0D;
-        boolean clear = visible && !isFriendInTheWay(target);
+        double range = weapon == Weapon.GUN ? companion.gun().range() : 15.0D;
+        boolean blocked = visible && isFriendInTheWay(target);
+        if (blocked && distance < 7.0D && ++holdingFire > 10) {
+            bladeUntil = companion.tickCount + 80; // it is right next to the owner: no shooting, sword out
+            companion.gun().setAiming(false);
+            chooseWeapon();
+            return;
+        }
+        boolean clear = visible && !blocked;
+        holdingFire = clear ? 0 : holdingFire;
         if (!clear || distance > range) {
             companion.gun().setAiming(false);
             if (companion.isUsingItem()) {
@@ -193,14 +233,15 @@ final class CombatGoal extends Goal {
 
     private void chooseWeapon() {
         LivingEntity target = companion.getTarget();
-        boolean hunting = target instanceof Animal && !(target instanceof Enemy); // do not waste ammo on dinner
-        int gun = hunting ? -2 : companion.gun().findUsableGun();
+        boolean bladeOnly = target instanceof Animal && !(target instanceof Enemy) // do not waste ammo on dinner
+                || companion.tickCount < bladeUntil;
+        int gun = bladeOnly || target == null ? -2 : companion.gun().findUsableGun(target);
         if (gun != -2) {
             hold(Weapon.GUN, gun);
             return;
         }
         boolean close = target != null && companion.distanceToSqr(target) < 16.0D;
-        if (!hunting && !close && companion.hands().findSlot(ItemSense::isArrow) >= 0) {
+        if (!bladeOnly && !close && companion.hands().findSlot(ItemSense::isArrow) >= 0) {
             int bow = ItemSense.isBow(companion.getMainHandItem()) ? -1 : companion.hands().findSlot(ItemSense::isBow);
             if (bow >= 0 || ItemSense.isBow(companion.getMainHandItem())) {
                 hold(Weapon.BOW, bow);
@@ -229,6 +270,9 @@ final class CombatGoal extends Goal {
     }
 
     private void hold(Weapon weapon, int slot) {
+        if (weapon != Weapon.MELEE && !isDrawingBow()) {
+            companion.stopUsingItem(); // lowers the shield
+        }
         this.weapon = weapon;
         if (slot >= 0) {
             companion.wield(slot);

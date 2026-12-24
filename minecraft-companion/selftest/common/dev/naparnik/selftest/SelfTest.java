@@ -1,6 +1,5 @@
 package dev.naparnik.selftest;
 
-import com.tacz.guns.api.entity.IGunOperator;
 import dev.naparnik.ChatEar;
 import dev.naparnik.CommonEvents;
 import dev.naparnik.Naparnik;
@@ -44,8 +43,9 @@ public final class SelfTest {
 
     /** Makes a fake player that is known to the level, so companions can find their owner. */
     public static BiFunction<ServerLevel, String, ServerPlayer> playerFactory;
-    public static Supplier<Item> gun;
-    public static Supplier<Item> ammo;
+
+    /** setThrower() takes a UUID in 1.20 and an entity in 1.21. */
+    public static java.util.function.BiConsumer<ItemEntity, ServerPlayer> thrower;
 
     private static final List<Case> CASES = new ArrayList<>();
     private static ServerLevel level;
@@ -61,6 +61,7 @@ public final class SelfTest {
         time++;
         if (time == 20) {
             level = server.overworld();
+            GunRange.registries = server.registryAccess();
             server.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, server);
             server.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, server);
             level.setDayTime(18000); // night, so that zombies do not burn
@@ -187,6 +188,12 @@ public final class SelfTest {
         unloading();
         helping();
         lostAndFound();
+        discovery();
+        cave();
+        sleeping();
+        fightingTogether();
+        caring();
+        smelting();
         bagAndMenu();
     }
 
@@ -202,6 +209,7 @@ public final class SelfTest {
         check("phrase come", ChatEar.understand("иди ко мне") == Action.CALL);
         check("phrase hunt", ChatEar.understand("охоться") == Action.HUNT);
         check("phrase stay", ChatEar.understand("стой тут") == Action.STAY);
+        check("speech matches the language file", java.util.Arrays.stream(dev.naparnik.entity.Voice.values()).allMatch(v -> Naparnik.voices.get(v).get() != null));
         check("phrase nothing", ChatEar.understand("я нашёл алмазы") == null);
     }
 
@@ -342,15 +350,38 @@ public final class SelfTest {
     }
 
     private static void shooting() {
+        for (String gun : GunRange.GUNS) {
+            BlockPos feet = arena();
+            ServerPlayer owner = player(feet, gun);
+            CompanionEntity companion = hire(owner);
+            companion.setOrder(Order.STAY);
+            owner.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() - 15.5D); // out of the line of fire
+            companion.storage().addItem(GunRange.gun(gun));
+            companion.storage().addItem(GunRange.ammo(gun));
+            Mob zombie = enemy(EntityType.ZOMBIE, feet.offset(gun.equals("rpg7") ? 20 : 14, 0, 4));
+            if (gun.equals("rpg7")) {
+                zombie.setNoAi(true);
+                CommonEvents.onDamage(zombie, level.damageSources().playerAttack((ServerPlayer) companion.owner()));
+            }
+            if (gun.equals(GunRange.GUNS.get(0))) {
+                rescue();
+            }
+            CASES.add(new Case("shoot with a gun: " + gun, 900, () -> !zombie.isAlive() && GunRange.used(companion, gun)
+                    && !companion.isDowned(), () -> describe(companion) + " kind=" + dev.naparnik.entity.GunBridge.kind(companion.getMainHandItem()) + " zombie=" + zombie.getHealth()));
+        }
+    }
+
+    /** The zombie hugs the owner: he must not shoot, and must not just watch either. */
+    private static void rescue() {
         BlockPos feet = arena();
-        CompanionEntity companion = hire(player(feet, "gunner"));
-        companion.storage().addItem(new ItemStack(gun.get()));
-        companion.storage().addItem(new ItemStack(ammo.get(), 30));
-        Mob zombie = enemy(EntityType.ZOMBIE, feet.offset(14, 0, 4));
-        CASES.add(new Case("shoot with the TaCZ API", 900, () -> {
-            IGunOperator.Fake operator = (IGunOperator.Fake) IGunOperator.fromLivingEntity(companion);
-            return !zombie.isAlive() && operator.shots >= 4 && operator.reloads >= 1;
-        }, () -> describe(companion)));
+        ServerPlayer player = player(feet, "hugged");
+        CompanionEntity companion = hire(player);
+        companion.storage().addItem(GunRange.gun(GunRange.GUNS.get(0)));
+        companion.storage().addItem(GunRange.ammo(GunRange.GUNS.get(0)));
+        companion.teleportTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() - 4.5D);
+        Mob zombie = enemy(EntityType.ZOMBIE, feet.south());
+        zombie.setNoAi(true);
+        CASES.add(new Case("save the owner from a hug", 600, () -> !zombie.isAlive() && player.getHealth() == player.getMaxHealth(), () -> describe(companion)));
     }
 
     private static void archery() {
@@ -456,9 +487,144 @@ public final class SelfTest {
         check("menu button gives orders", companion.order() == Order.STAY);
         Actions.hand(companion, player, stack -> stack.is(Items.DIAMOND), 64);
         check("hands items over", player.getInventory().countItem(Items.DIAMOND) == 12);
-        check("second is Dexter, third is Sherlock, no fourth", hire(player).getName().getString().equals("Декстер")
-                && hire(player).skin() == 2 && Companions.hire(player, null) == null);
+        check("only one companion", Companions.hire(player, null) == null);
+        ChatEar.hear(player, "Патрик, стань Декстером");
+        check("becomes Dexter", companion.skin() == 1 && companion.getName().getString().equals("Декстер"));
+        ChatEar.hear(player, "не ори");
+        check("stops shouting", !companion.shouts());
+        ChatEar.hear(player, "не дерись");
+        check("stops fighting", companion.stance() == dev.naparnik.entity.Stance.PASSIVE);
         check("sorts blocks", ItemSense.isBuildingBlock(new ItemStack(Items.COBBLESTONE)) && !ItemSense.isBuildingBlock(new ItemStack(Items.DIAMOND_BLOCK))
                 && !ItemSense.isBuildingBlock(new ItemStack(Items.SAND)) && !ItemSense.isBuildingBlock(new ItemStack(Items.TNT)));
+    }
+
+    /** Diamonds in a rock face: he must call the owner. The same ore walled in: he must not know about it. */
+    private static void discovery() {
+        BlockPos feet = arena();
+        fill(feet.offset(-8, 0, 10), feet.offset(8, 6, 16), Blocks.STONE.defaultBlockState());
+        level.setBlock(feet.offset(2, 1, 10), Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState(), 2);
+        ServerPlayer player = player(feet, "lisbon");
+        CompanionEntity companion = hire(player);
+        companion.teleportTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 4.5D);
+        CASES.add(new Case("call the owner for diamonds", 500, () -> companion.scout().last() != null
+                && companion.scout().last().kind() == dev.naparnik.entity.Scout.Kind.TREASURE && companion.scout().pending() == null
+                && companion.order() == Order.FOLLOW, () -> describe(companion) + " last=" + companion.scout().last()));
+
+        BlockPos other = arena();
+        fill(other.offset(-8, 0, 10), other.offset(8, 6, 16), Blocks.STONE.defaultBlockState());
+        level.setBlock(other.offset(2, 1, 12), Blocks.DIAMOND_ORE.defaultBlockState(), 2);
+        CompanionEntity honest = hire(player(other, "honest"));
+        honest.teleportTo(other.getX() + 0.5D, other.getY(), other.getZ() + 4.5D);
+        CASES.add(new Case("does not see through walls", 500, () -> time > 300 && honest.scout().last() == null, () -> "last=" + honest.scout().last()));
+    }
+
+    /** A narrow tunnel that opens into a hall. Only the hall is worth a shout. */
+    private static void cave() {
+        BlockPos feet = arena();
+        fill(feet.offset(-16, 0, -20), feet.offset(16, 24, 46), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(0, 0, -16), feet.offset(1, 2, 16), Blocks.AIR.defaultBlockState());
+        fill(feet.offset(-13, 0, 16), feet.offset(13, 16, 42), Blocks.AIR.defaultBlockState());
+        ServerPlayer player = player(feet.offset(0, 0, -14), "caver");
+        CompanionEntity companion = hire(player);
+        companion.teleportTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() - 11.5D);
+        boolean[] quiet = {false};
+        boolean[] explored = {false};
+        CASES.add(new Case("look around while the owner is busy", 1100, () -> {
+            explored[0] |= time > 320 && companion.distanceTo(player) > 6.5F && companion.order() == Order.FOLLOW;
+            return explored[0] && time > 500 && companion.distanceTo(player) < 6.0F;
+        }, () -> describe(companion) + " explored=" + explored[0]));
+        CASES.add(new Case("call the owner to a huge cave", 700, () -> {
+            if (time == 200) {
+                quiet[0] = companion.scout().last() == null;
+                companion.setOrder(Order.MINE); // so that he does not run back to the owner
+                companion.setOrder(Order.FOLLOW);
+                player.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 15.5D);
+            }
+            return quiet[0] && companion.scout().last() != null && companion.scout().last().kind() == dev.naparnik.entity.Scout.Kind.CAVE;
+        }, () -> describe(companion) + " quiet=" + quiet[0] + " last=" + companion.scout().last()));
+    }
+
+    private static void sleeping() {
+        for (boolean spareBed : new boolean[]{false, true}) {
+            BlockPos feet = arena();
+            BlockPos head = bed(feet.offset(4, 0, 4));
+            if (spareBed) {
+                bed(feet.offset(7, 0, 4));
+            }
+            ServerPlayer player = player(feet, spareBed ? "guest" : "camper");
+            CompanionEntity companion = hire(player);
+            boolean[] slept = {false};
+            CASES.add(new Case(spareBed ? "sleep in a spare bed" : "sleep in his own bed and pack it", 700, () -> {
+                if (time == 60) {
+                    player.startSleeping(head);
+                }
+                if (time > 60 && !slept[0] && companion.isSleeping()) {
+                    slept[0] = companion.distanceTo(player) < 9.0F;
+                    player.stopSleeping();
+                }
+                return slept[0] && !companion.isNapping() && !companion.isSleeping() && companion.getPose() == net.minecraft.world.entity.Pose.STANDING
+                        && count(companion, Items.RED_BED) == 1;
+            }, () -> describe(companion) + " slept=" + slept[0] + " pose=" + companion.getPose() + " napping=" + companion.isNapping()));
+        }
+    }
+
+    private static BlockPos bed(BlockPos foot) {
+        BlockState bed = Blocks.BLUE_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING, net.minecraft.core.Direction.SOUTH);
+        level.setBlock(foot, bed, 18);
+        level.setBlock(foot.south(), bed.setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD), 18);
+        return foot.south();
+    }
+
+    /** In the calm stance he attacks nobody by himself, but joins the owner, even against a golem. Never a pet. */
+    private static void fightingTogether() {
+        BlockPos feet = arena();
+        ServerPlayer player = player(feet, "boss");
+        CompanionEntity companion = hire(player);
+        companion.setStance(dev.naparnik.entity.Stance.DEFENSIVE);
+        companion.storage().addItem(new ItemStack(Items.SHIELD));
+        Mob cow = enemy(EntityType.COW, feet.offset(6, 0, 4));
+        Mob golem = enemy(EntityType.IRON_GOLEM, feet.offset(-7, 0, 6));
+        golem.setNoAi(true);
+        Mob named = enemy(EntityType.PIG, feet.offset(3, 0, -5));
+        named.setCustomName(net.minecraft.network.chat.Component.literal("Хрюша"));
+        CommonEvents.onDamage(named, level.damageSources().playerAttack(player));
+        check("spares named animals", companion.getTarget() == null);
+        CommonEvents.onDamage(cow, level.damageSources().playerAttack(player));
+        check("joins the attack at once", companion.getTarget() == cow);
+        CASES.add(new Case("attack what the owner attacks", 900, () -> {
+            if (!cow.isAlive() && companion.getTarget() != golem && golem.getHealth() == golem.getMaxHealth()) {
+                CommonEvents.onDamage(golem, level.damageSources().playerAttack(player));
+            }
+            return !cow.isAlive() && golem.getHealth() < golem.getMaxHealth() && named.isAlive() && companion.getOffhandItem().is(Items.SHIELD);
+        }, () -> describe(companion) + " golem=" + golem.getHealth()));
+    }
+
+    private static void caring() {
+        BlockPos feet = arena();
+        ServerPlayer player = player(feet, "hungry");
+        CompanionEntity companion = hire(player);
+        player.getFoodData().setFoodLevel(4);
+        CASES.add(new Case("feed the hungry owner", 300, () -> player.getInventory().countItem(Items.BREAD) == 4, () -> describe(companion)));
+        ItemEntity gift = new ItemEntity(level, companion.getX() + 1, companion.getY(), companion.getZ(), new ItemStack(Items.DIAMOND_SWORD));
+        thrower.accept(gift, player);
+        level.addFreshEntity(gift);
+        CASES.add(new Case("take a gift at once", 70, () -> count(companion, Items.DIAMOND_SWORD) == 1 || companion.getMainHandItem().is(Items.DIAMOND_SWORD), () -> describe(companion)));
+    }
+
+    private static void smelting() {
+        BlockPos feet = arena();
+        BlockPos furnace = feet.offset(6, 0, 6);
+        level.setBlock(furnace, Blocks.FURNACE.defaultBlockState(), 3);
+        level.setBlock(furnace.east(2), Blocks.BARREL.defaultBlockState(), 3);
+        ServerPlayer player = player(feet, "smelter");
+        CompanionEntity companion = hire(player);
+        companion.setHome(furnace.north());
+        companion.storage().addItem(new ItemStack(Items.RAW_IRON, 2));
+        companion.storage().addItem(new ItemStack(Items.COAL, 12));
+        Actions.perform(companion, player, Action.DEPOSIT);
+        CASES.add(new Case("smelt ore at home", 1200, () -> {
+            net.minecraft.world.Container container = (net.minecraft.world.Container) level.getBlockEntity(furnace);
+            return container.countItem(Items.IRON_INGOT) == 2 && count(companion, Items.RAW_IRON) == 0;
+        }, () -> describe(companion)));
     }
 }

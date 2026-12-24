@@ -22,6 +22,7 @@ public final class Actions {
         if (!companion.isOwner(player) || companion.isDowned()) {
             return;
         }
+        companion.wakeUp();
         Direction ahead = player.getDirection();
         switch (action) {
             case FOLLOW -> order(companion, Order.FOLLOW, "follow");
@@ -59,7 +60,11 @@ public final class Actions {
             }
             case PICKUP -> companion.setPicksUpItems(!companion.picksUpItems());
             case TORCHES -> companion.setPlacesTorches(!companion.placesTorches());
-            case SKIN -> companion.setSkin((companion.skin() + 1) % CompanionEntity.SKINS);
+            case SHOUT -> {
+                companion.setShouts(!companion.shouts());
+                companion.say(companion.shouts() ? "shout_on" : "shout_off", 0);
+            }
+            case SKIN -> companion.changeSkin((companion.skin() + 1) % CompanionEntity.SKINS);
             case STATUS -> status(companion);
         }
     }

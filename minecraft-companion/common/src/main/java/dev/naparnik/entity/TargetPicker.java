@@ -3,6 +3,7 @@ package dev.naparnik.entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.animal.AbstractGolem;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.Chicken;
@@ -21,7 +22,7 @@ import java.util.Comparator;
 
 /** Decides whom to fight: first whoever hurts the owner, then whoever hurts him, then monsters nearby. */
 final class TargetPicker {
-    private static final double SIGHT = 18.0D;
+    private static final double SIGHT = 22.0D;
     private static final double GIVE_UP = 40.0D;
 
     private TargetPicker() {
@@ -45,18 +46,19 @@ final class TargetPicker {
                 return;
             }
         }
+        // Fight together: what the owner is attacking goes before his own quarrels.
+        if (owner != null && owner.distanceToSqr(companion) < GIVE_UP * GIVE_UP) {
+            LivingEntity prey = owner.getLastHurtMob();
+            if (prey != null && owner.tickCount - owner.getLastHurtMobTimestamp() < 100 && assist(companion, prey)) {
+                return;
+            }
+        }
         if (current != null) {
             return;
         }
         LivingEntity mine = companion.getLastHurtByMob();
         if (mine != null && companion.tickCount - companion.getLastHurtByMobTimestamp() < 100 && tryTarget(companion, mine)) {
             return;
-        }
-        if (owner != null && owner.distanceToSqr(companion) < GIVE_UP * GIVE_UP) {
-            LivingEntity prey = owner.getLastHurtMob();
-            if (prey != null && owner.tickCount - owner.getLastHurtMobTimestamp() < 100 && tryTarget(companion, prey)) {
-                return;
-            }
         }
         if (companion.stance() == Stance.AGGRESSIVE) {
             LivingEntity monster = nearest(companion, SIGHT, true);
@@ -68,6 +70,16 @@ final class TargetPicker {
         if (companion.order() == Order.HUNT) {
             companion.setTarget(nearest(companion, 28.0D, false));
         }
+    }
+
+    /** The owner attacks somebody: join in. Golems are fair game too if the owner started it. */
+    static boolean assist(CompanionEntity companion, LivingEntity prey) {
+        boolean pet = prey instanceof OwnableEntity tame && tame.getOwnerUUID() != null || prey instanceof Animal && prey.hasCustomName();
+        if (companion.stance() == Stance.PASSIVE || pet) {
+            return false;
+        }
+        companion.setOrderedTarget(prey);
+        return tryTarget(companion, prey);
     }
 
     private static boolean tryTarget(CompanionEntity companion, LivingEntity candidate) {
@@ -101,7 +113,7 @@ final class TargetPicker {
     /** People, villagers, golems, pets and named animals are never targets. */
     static boolean isAllowed(CompanionEntity companion, LivingEntity target) {
         return !(target instanceof Player) && !(target instanceof AbstractVillager) && !(target instanceof ArmorStand)
-                && !(target instanceof AbstractGolem && !(target instanceof Enemy)) && !(target instanceof CompanionEntity)
+                && !(target instanceof AbstractGolem && !(target instanceof Enemy) && target != companion.orderedTarget()) && !(target instanceof CompanionEntity)
                 && !companion.isFriend(target) && target.canBeSeenAsEnemy();
     }
 }

@@ -1,5 +1,6 @@
 package dev.naparnik.entity;
 
+import dev.naparnik.Naparnik;
 import dev.naparnik.data.Companions;
 import dev.naparnik.job.Blueprint;
 import dev.naparnik.job.HelpKind;
@@ -17,6 +18,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -43,6 +45,7 @@ import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
@@ -55,7 +58,9 @@ import java.util.UUID;
 /** The companion himself: state, survival, inventory and speech. Behaviour lives in goals and jobs. */
 public class CompanionEntity extends PlatformCompanion {
     public static final int STORAGE_SIZE = 27;
-    public static final int SKINS = 7;
+    /** Names that come with the looks; the first three are Patrick Jane, Dexter Morgan and Sherlock Holmes. */
+    private static final String[] SKIN_NAMES = {"Патрик", "Декстер", "Шерлок", "Лёха", "Макс", "Саня", "Тимур"};
+    public static final int SKINS = SKIN_NAMES.length;
     public static final int MAX_LEVEL = 20;
     private static final int DOWNED_TICKS = 400;
     private static final int XP_PER_LEVEL = 60;
@@ -63,6 +68,9 @@ public class CompanionEntity extends PlatformCompanion {
     private final SimpleContainer storage = new SimpleContainer(STORAGE_SIZE);
     private final Hands hands = new Hands(this);
     private final GunHandler gun = new GunHandler(this);
+    private final Scout scout = new Scout(this);
+    private final Care care = new Care(this);
+    private final Beds beds = new Beds(this);
     private final Map<String, Integer> speechCooldown = new HashMap<>();
 
     /** Stable identity: the entity UUID changes when he is re-created near the owner, this one does not. */
@@ -89,6 +97,12 @@ public class CompanionEntity extends PlatformCompanion {
     @Nullable
     private HelpKind helpKind;
     private int helpUntil;
+    /** Whom the owner is attacking. */
+    @Nullable
+    private LivingEntity orderedTarget;
+    private boolean napping;
+    private boolean exploring;
+    private int quietUntil;
 
     public CompanionEntity(EntityType<? extends CompanionEntity> type, Level level) {
         super(type, level);
@@ -119,9 +133,12 @@ public class CompanionEntity extends PlatformCompanion {
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(1, new OpenDoorGoal(this, true));
         goalSelector.addGoal(2, new CombatGoal(this));
-        goalSelector.addGoal(3, new PickupGoal(this));
-        goalSelector.addGoal(4, new WorkGoal(this));
-        goalSelector.addGoal(5, new FollowOwnerGoal(this));
+        goalSelector.addGoal(2, new NapGoal(this));
+        goalSelector.addGoal(3, new CallOwnerGoal(this));
+        goalSelector.addGoal(4, new PickupGoal(this));
+        goalSelector.addGoal(5, new WorkGoal(this));
+        goalSelector.addGoal(6, new FollowOwnerGoal(this));
+        goalSelector.addGoal(7, new ExploreGoal(this));
         goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 8.0F));
         goalSelector.addGoal(9, new RandomLookAroundGoal(this));
     }
@@ -138,6 +155,50 @@ public class CompanionEntity extends PlatformCompanion {
 
     public GunHandler gun() {
         return gun;
+    }
+
+    public Scout scout() {
+        return scout;
+    }
+
+    boolean isExploring() {
+        return exploring;
+    }
+
+    void setExploring(boolean exploring) {
+        this.exploring = exploring;
+    }
+
+    Beds beds() {
+        return beds;
+    }
+
+    @Nullable
+    LivingEntity orderedTarget() {
+        return orderedTarget;
+    }
+
+    void setOrderedTarget(LivingEntity target) {
+        orderedTarget = target;
+    }
+
+    /** The owner has just hit somebody: join in at once. */
+    public void assist(LivingEntity prey) {
+        if (!isDowned() && !isNapping() && distanceToSqr(prey) < 1600.0D) {
+            TargetPicker.assist(this, prey);
+        }
+    }
+
+    public static String skinName(int skin) {
+        return SKIN_NAMES[Math.floorMod(skin, SKINS)];
+    }
+
+    /** Changes his looks, and his name too unless the owner has given him another one. */
+    public void changeSkin(int skin) {
+        if (getName().getString().equals(skinName(skin()))) {
+            setCustomName(Component.literal(skinName(skin)));
+        }
+        setSkin(skin);
     }
 
     public UUID companionId() {
@@ -303,6 +364,9 @@ public class CompanionEntity extends PlatformCompanion {
             TargetPicker.update(this);
         }
         gun.tick();
+        scout.tick();
+        care.tick();
+        copySneaking();
         tickRecovery();
         if (tickCount % 40 == 0) {
             wearBestArmor();
@@ -328,11 +392,69 @@ public class CompanionEntity extends PlatformCompanion {
         if (!level().isClientSide && isDowned()) {
             tickDowned();
         }
+        if (!level().isClientSide && isNapping()) {
+            tickNap();
+        } else if (!level().isClientSide && tickCount % 40 == 0) {
+            beds.pack(); // in case the game was closed at night
+        }
+    }
+
+    // ------------------------------------------------------------------ sleeping
+
+    public boolean isNapping() {
+        return napping;
+    }
+
+    /** Lies down in the bed whose head is at {@code bed}, or right where he stands. */
+    void fallAsleep(@Nullable BlockPos bed) {
+        getNavigation().stop();
+        napping = true;
+        if (bed != null) {
+            startSleeping(bed);
+        } else {
+            setPose(Pose.SLEEPING);
+        }
+    }
+
+    private void tickNap() {
+        Player owner = owner();
+        if (owner != null && owner.isSleeping() && getTarget() == null) {
+            return;
+        }
+        boolean morning = owner != null && level().isDay();
+        wakeUp();
+        if (morning) {
+            heal(getMaxHealth());
+            say("good_morning", 200);
+        }
+    }
+
+    public void wakeUp() {
+        if (!napping) {
+            return;
+        }
+        napping = false;
+        if (isSleeping()) {
+            stopSleeping();
+        }
+        setPose(Pose.STANDING);
+        beds.pack();
+    }
+
+    /** Ducks when the owner sneaks. */
+    private void copySneaking() {
+        Player owner = owner();
+        boolean sneak = owner != null && owner.isShiftKeyDown() && order() == Order.FOLLOW && getTarget() == null && distanceToSqr(owner) < 256.0D;
+        if (sneak && getPose() == Pose.STANDING) {
+            setPose(Pose.CROUCHING);
+        } else if (!sneak && getPose() == Pose.CROUCHING) {
+            setPose(Pose.STANDING);
+        }
     }
 
     @Override
     protected boolean isImmobile() {
-        return super.isImmobile() || isDowned();
+        return super.isImmobile() || isDowned() || isNapping();
     }
 
     private void tickDowned() {
@@ -433,7 +555,9 @@ public class CompanionEntity extends PlatformCompanion {
         }
         if (!level().getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(7.0D),
                 creeper -> creeper.isAlive() && creeper.hasLineOfSight(owner)).isEmpty()) {
-            say("creeper", 600);
+            if (say("creeper", 600)) {
+                shout(Voice.NEAR);
+            }
         }
     }
 
@@ -454,6 +578,9 @@ public class CompanionEntity extends PlatformCompanion {
                 continue;
             }
             take(item, taken);
+            if (isGift(item)) {
+                admire(before);
+            }
             if (rest.isEmpty()) {
                 item.discard();
             } else {
@@ -464,8 +591,25 @@ public class CompanionEntity extends PlatformCompanion {
 
     public boolean wantsItem(ItemEntity item) {
         // While walking with the owner let them grab their own loot first.
-        int patience = order() == Order.FOLLOW ? 100 : 10;
+        int patience = isGift(item) ? 0 : order() == Order.FOLLOW ? 100 : 10;
         return item.isAlive() && !item.hasPickUpDelay() && item.tickCount >= patience && storage.canAddItem(item.getItem());
+    }
+
+    /** The owner tossed it to him. */
+    private boolean isGift(ItemEntity item) {
+        return isOwner(item.getOwner()) && item.tickCount < 200 && distanceToSqr(item) < 9.0D;
+    }
+
+    private void admire(ItemStack gift) {
+        if (GunBridge.isGun(gift)) {
+            say("got_gun", 100);
+        } else if (GunBridge.isAmmo(gift)) {
+            say("got_ammo", 200);
+        } else if (ItemSense.isMeleeWeapon(gift) || ItemSense.isBow(gift) || ItemSense.armorSlot(gift) != null || ItemSense.isPickaxe(gift)) {
+            say("got_gear", 200);
+        } else {
+            say("got_item", 600);
+        }
     }
 
     /** Puts a stack away, dropping on the ground whatever does not fit. */
@@ -497,6 +641,10 @@ public class CompanionEntity extends PlatformCompanion {
     }
 
     private void wearBestArmor() {
+        int shield = getOffhandItem().isEmpty() ? hands.findSlot(stack -> stack.getItem() instanceof ShieldItem) : -1;
+        if (shield >= 0) {
+            setItemInHand(InteractionHand.OFF_HAND, storage.removeItemNoUpdate(shield));
+        }
         for (int i = 0; i < storage.getContainerSize(); i++) {
             ItemStack stack = storage.getItem(i);
             EquipmentSlot slot = ItemSense.armorSlot(stack);
@@ -569,6 +717,7 @@ public class CompanionEntity extends PlatformCompanion {
             return false;
         }
         restTicks = 0;
+        wakeUp();
         return super.hurt(source, amount);
     }
 
@@ -588,6 +737,7 @@ public class CompanionEntity extends PlatformCompanion {
 
     /** Instead of dying he falls unconscious for a while; nothing is lost. */
     private void goDown() {
+        wakeUp();
         setHealth(1.0F);
         clearFire();
         removeAllEffects();
@@ -603,6 +753,7 @@ public class CompanionEntity extends PlatformCompanion {
             mob.setTarget(null);
         }
         say("downed", 0);
+        shout(Voice.FAR);
         if (isInLava() || isInWater() || getY() < level().getMinBuildHeight()) {
             Companions.rescue(this);
         }
@@ -669,6 +820,7 @@ public class CompanionEntity extends PlatformCompanion {
             revive(share);
             return InteractionResult.CONSUME;
         }
+        wakeUp();
         if (food && getHealth() < getMaxHealth()) {
             ItemStack bite = held.copy();
             bite.setCount(1);
@@ -696,15 +848,25 @@ public class CompanionEntity extends PlatformCompanion {
 
     // ------------------------------------------------------------------ speech
 
-    /** Says a random variant of a phrase to the owner, at most once per cooldown. */
-    public void say(String key, int cooldownTicks, Object... args) {
+    /** Calls the owner out loud, so that they hear where he is. */
+    public void shout(Voice voice) {
+        if (!shouts() || tickCount < quietUntil) {
+            return;
+        }
+        quietUntil = tickCount + 50;
+        level().playSound(null, getX(), getEyeY(), getZ(), Naparnik.voices.get(voice).get(), SoundSource.NEUTRAL, voice.volume, 1.0F);
+        say(voice.key, 0);
+    }
+
+    /** Says a random variant of a phrase to the owner, at most once per cooldown. Returns false while it is on cooldown. */
+    public boolean say(String key, int cooldownTicks, Object... args) {
         Integer until = speechCooldown.get(key);
         if (until != null && tickCount < until) {
-            return;
+            return false;
         }
         speechCooldown.put(key, tickCount + cooldownTicks);
         if (level().getServer() == null || ownerId() == null) {
-            return;
+            return true;
         }
         ServerPlayer owner = level().getServer().getPlayerList().getPlayer(ownerId());
         if (owner != null) {
@@ -712,6 +874,7 @@ public class CompanionEntity extends PlatformCompanion {
             owner.sendSystemMessage(Component.literal("<").append(getDisplayName().copy().withStyle(ChatFormatting.GREEN)).append("> ")
                     .append(Component.translatable("naparnik.say." + key + "." + variant, args)));
         }
+        return true;
     }
 
     // ------------------------------------------------------------------ saving
@@ -732,6 +895,10 @@ public class CompanionEntity extends PlatformCompanion {
         tag.putInt("Downed", isDowned() ? Math.max(1, downedTicks) : 0);
         tag.putBoolean("PickUp", picksUpItems());
         tag.putBoolean("Torches", placesTorches());
+        tag.putBoolean("Shouts", shouts());
+        if (beds.own() != null) {
+            tag.putLong("OwnBed", beds.own().asLong());
+        }
         tag.putInt("TargetY", targetY);
         tag.putInt("Direction", workDirection.get2DDataValue());
         tag.putLong("Anchor", anchor.asLong());
@@ -778,6 +945,9 @@ public class CompanionEntity extends PlatformCompanion {
         setPose(downedTicks > 0 ? Pose.SLEEPING : Pose.STANDING);
         setPicksUpItems(!tag.contains("PickUp") || tag.getBoolean("PickUp"));
         setPlacesTorches(!tag.contains("Torches") || tag.getBoolean("Torches"));
+        setShouts(!tag.contains("Shouts") || tag.getBoolean("Shouts"));
+        beds.setOwn(tag.contains("OwnBed") ? BlockPos.of(tag.getLong("OwnBed")) : null);
+        clearSleepingPos();
         targetY = tag.contains("TargetY") ? tag.getInt("TargetY") : Integer.MIN_VALUE;
         workDirection = Direction.from2DDataValue(tag.getInt("Direction"));
         anchor = BlockPos.of(tag.getLong("Anchor"));

@@ -63,6 +63,11 @@ public final class CommonEvents {
     public static void onDamage(LivingEntity victim, DamageSource source) {
         if (source.getEntity() instanceof ServerPlayer player && player != victim) {
             player.setLastHurtMob(victim);
+            for (CompanionEntity companion : Companions.loaded(player)) {
+                if (companion.level() == victim.level()) {
+                    companion.assist(victim);
+                }
+            }
         }
     }
 }

@@ -1,0 +1,32 @@
+{
+  "shout_far": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.shout",
+    "sounds": [
+      {
+        "name": "minecraft:entity.villager.celebrate",
+        "type": "event"
+      }
+    ]
+  },
+  "shout_near": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.shout",
+    "sounds": [
+      {
+        "name": "minecraft:entity.villager.yes",
+        "type": "event"
+      }
+    ]
+  },
+  "shout_ask": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.shout",
+    "sounds": [
+      {
+        "name": "minecraft:entity.villager.ambient",
+        "type": "event"
+      }
+    ]
+  }
+}

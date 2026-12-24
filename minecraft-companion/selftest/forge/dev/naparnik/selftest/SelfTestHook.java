@@ -23,6 +23,7 @@ public final class SelfTestHook {
                 level.addNewPlayer(player);
                 return player;
             };
+            SelfTest.thrower = (item, player) -> item.setThrower(player.getUUID());
             SelfTest.tick(event.getServer());
         }
     }
@@ -31,14 +32,7 @@ public final class SelfTestHook {
     public static final class Registration {
         @SubscribeEvent
         public static void onRegister(RegisterEvent event) {
-            event.register(Registries.ITEM, helper -> {
-                FakeGunItem gun = new FakeGunItem();
-                FakeAmmoItem ammo = new FakeAmmoItem();
-                helper.register(dev.naparnik.platform.Compat.id("test_gun"), gun);
-                helper.register(dev.naparnik.platform.Compat.id("test_ammo"), ammo);
-                SelfTest.gun = () -> gun;
-                SelfTest.ammo = () -> ammo;
-            });
+            event.register(Registries.ITEM, helper -> GunRange.register(helper::register));
         }
     }
 }

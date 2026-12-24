@@ -8,12 +8,14 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.BedItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.DiggerItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
@@ -106,9 +108,13 @@ public final class ItemSense {
     /** Things he keeps for himself when unloading into a chest or handing loot over. */
     public static boolean isPersonal(ItemStack stack, CompanionEntity companion) {
         return stack.getItem() instanceof DiggerItem || stack.getItem() instanceof SwordItem || isBow(stack) || isArrow(stack)
-                || armorSlot(stack) != null || stack.is(Items.TORCH)
+                || armorSlot(stack) != null || stack.is(Items.TORCH) || stack.getItem() instanceof BedItem || stack.getItem() instanceof ShieldItem
                 || (Compat.foodValue(stack, companion) > 0 && isSafeFood(stack))
                 || GunBridge.isGun(stack) || GunBridge.isAmmo(stack);
+    }
+
+    public static boolean isRawOre(ItemStack stack) {
+        return stack.is(Items.RAW_IRON) || stack.is(Items.RAW_GOLD) || stack.is(Items.RAW_COPPER) || stack.is(Items.ANCIENT_DEBRIS);
     }
 
     public static boolean isPickaxe(ItemStack stack) {

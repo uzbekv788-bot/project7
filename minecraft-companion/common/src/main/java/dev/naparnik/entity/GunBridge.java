@@ -5,6 +5,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 
 import java.lang.reflect.Method;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -29,6 +30,9 @@ public final class GunBridge {
     private static Method bulletInBarrel;
     private static Method ammoOfGun;
     private static Method ammoBoxOfGun;
+    private static Method gunId;
+    private static Method gunIndex;
+    private static Method gunType;
     private static boolean broken;
 
     static {
@@ -52,6 +56,7 @@ public final class GunBridge {
             ammoOfGun = ammoClass.getMethod("isAmmoOfGun", ItemStack.class, ItemStack.class);
             ammoBoxOfGun = ammoBoxClass.getMethod("isAmmoBoxOfGun", ItemStack.class, ItemStack.class);
             present = true;
+            findKinds();
             Naparnik.LOG.info("TaCZ found: the companion can use guns");
         } catch (ClassNotFoundException e) {
             Naparnik.LOG.info("TaCZ is not installed: the companion will fight with ordinary weapons");
@@ -62,6 +67,33 @@ public final class GunBridge {
     }
 
     private GunBridge() {
+    }
+
+    /** Only a refinement: without it every gun is treated like a rifle. */
+    private static void findKinds() {
+        try {
+            gunId = gunClass.getMethod("getGunId", ItemStack.class);
+            gunIndex = Class.forName("com.tacz.guns.api.TimelessAPI").getMethod("getCommonGunIndex", gunId.getReturnType());
+            gunType = Class.forName("com.tacz.guns.resource.index.CommonGunIndex").getMethod("getType");
+        } catch (ReflectiveOperationException | LinkageError e) {
+            gunType = null;
+            Naparnik.LOG.info("TaCZ gun types are not available: {}", e.toString());
+        }
+    }
+
+    public static GunKind kind(ItemStack gun) {
+        if (gunType != null && isGun(gun)) {
+            try {
+                Optional<?> index = (Optional<?>) gunIndex.invoke(null, gunId.invoke(gun.getItem(), gun));
+                if (index.isPresent()) {
+                    return GunKind.byType((String) gunType.invoke(index.get()));
+                }
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                gunType = null;
+                Naparnik.LOG.warn("Cannot read TaCZ gun types", e);
+            }
+        }
+        return GunKind.RIFLE;
     }
 
     public static boolean isGun(ItemStack stack) {

@@ -34,6 +34,7 @@ public abstract class PlatformCompanion extends PathfinderMob {
     private static final EntityDataAccessor<Boolean> AIMING = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> PICK_UP = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> TORCHES = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> SHOUTS = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.BOOLEAN);
 
     @Nullable
     private LazyOptional<IItemHandler> bag;
@@ -54,6 +55,7 @@ public abstract class PlatformCompanion extends PathfinderMob {
         entityData.define(AIMING, false);
         entityData.define(PICK_UP, true);
         entityData.define(TORCHES, true);
+        entityData.define(SHOUTS, true);
     }
 
     @Override
@@ -165,5 +167,14 @@ public abstract class PlatformCompanion extends PathfinderMob {
 
     public void setPlacesTorches(boolean value) {
         entityData.set(TORCHES, value);
+    }
+
+    /** Whether he calls the owner out loud when he finds something. */
+    public boolean shouts() {
+        return entityData.get(SHOUTS);
+    }
+
+    public void setShouts(boolean value) {
+        entityData.set(SHOUTS, value);
     }
 }

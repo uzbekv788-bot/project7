@@ -7,7 +7,6 @@ import net.minecraft.world.phys.Vec3;
 
 /** Drives one TaCZ gun: drawing, aiming, short bursts, bolting and reloading. */
 public final class GunHandler {
-    private static final int BURST_TICKS = 14;
     private static final int PAUSE_TICKS = 8;
 
     private final CompanionEntity companion;
@@ -50,17 +49,47 @@ public final class GunHandler {
         }
     }
 
-    /** Slot of a gun that can be fired: -1 for the one in hand, -2 if there is none. */
-    public int findUsableGun() {
-        if (isUsable(companion.getMainHandItem())) {
-            return -1;
-        }
-        for (int i = 0; i < companion.storage().getContainerSize(); i++) {
-            if (isUsable(companion.storage().getItem(i))) {
-                return i;
+    /** Slot of the best gun for this target: -1 for the one in hand, -2 if there is none he could fire. */
+    int findUsableGun(LivingEntity target) {
+        double distance = companion.distanceTo(target);
+        ItemStack held = companion.getMainHandItem();
+        int best = -2;
+        double bestScore = 0.0D;
+        if (isUsable(held)) {
+            double score = score(held, distance, target);
+            if (score > 0.0D) {
+                if (GunBridge.isReloading(companion)) {
+                    return -1;
+                }
+                best = -1;
+                bestScore = score + 1.5D; // drawing another gun takes time
             }
         }
-        return -2;
+        for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+            ItemStack stack = companion.storage().getItem(i);
+            if (isUsable(stack)) {
+                double score = score(stack, distance, target);
+                if (score > bestScore) {
+                    best = i;
+                    bestScore = score;
+                }
+            }
+        }
+        return best;
+    }
+
+    private double score(ItemStack gun, double distance, LivingEntity target) {
+        GunKind kind = GunBridge.kind(gun);
+        if (kind == GunKind.LAUNCHER && !companion.level().getEntitiesOfClass(LivingEntity.class,
+                target.getBoundingBox().inflate(8.0D), companion::isFriend).isEmpty()) {
+            return -1.0D; // the blast would hit somebody he is protecting
+        }
+        double score = kind.score(distance);
+        return score < 0.0D ? score : score + (GunBridge.isLoaded(gun) ? 1.0D : 0.0D);
+    }
+
+    double range() {
+        return GunBridge.kind(companion.getMainHandItem()).range;
     }
 
     private boolean isUsable(ItemStack stack) {
@@ -87,14 +116,17 @@ public final class GunHandler {
     void fireAt(LivingEntity target) {
         setAiming(true);
         burst++;
-        if (burst > BURST_TICKS) {
-            if (burst > BURST_TICKS + PAUSE_TICKS) {
+        int burstTicks = GunBridge.kind(companion.getMainHandItem()).burst;
+        if (burst > burstTicks) {
+            if (burst > burstTicks + PAUSE_TICKS) {
                 burst = 0;
             }
             return;
         }
         Vec3 eye = companion.getEyePosition();
-        Vec3 aim = target.position().add(0.0D, target.getBbHeight() * 0.7D, 0.0D)
+        // An experienced shooter goes for the head.
+        double height = companion.companionLevel() >= 5 ? 0.88D : 0.7D;
+        Vec3 aim = target.position().add(0.0D, target.getBbHeight() * height, 0.0D)
                 .add(target.getDeltaMovement().multiply(1.0D, 0.0D, 1.0D));
         Vec3 way = aim.subtract(eye);
         float yaw = (float) (Mth.atan2(way.z, way.x) * Mth.RAD_TO_DEG) - 90.0F;

@@ -33,29 +33,24 @@ public final class ClientShow {
             case 60 -> server(minecraft, player -> {
                 ServerLevel level = player.serverLevel();
                 level.setDayTime(5000);
+                level.getServer().setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
                 player.teleportTo(level, 1634.5D, level.getMinBuildHeight() + 5, -9.5D, -22.0F, 2.0F);
             });
             case 140 -> server(minecraft, player -> {
-                for (int i = 0; i < 3; i++) {
-                    CompanionEntity companion = Companions.hire(player, null);
-                    if (companion != null) {
-                        Actions.perform(companion, player, Action.STAY);
-                        companion.teleportTo(player.getX() - 1.2D + i * 1.9D, player.getY(), player.getZ() + 4.0D);
-                        if (i == 2) {
-                            companion.storage().addItem(new ItemStack(Items.IRON_CHESTPLATE));
-                            companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
-                        }
-                        companion.storage().addItem(new ItemStack(Items.DIAMOND, 5));
-                        companion.storage().addItem(new ItemStack(Items.RAW_IRON, 23));
-                    }
-                }
+                CompanionEntity companion = Companions.hire(player, null);
+                Actions.perform(companion, player, Action.STAY);
+                companion.teleportTo(player.getX() + 1.0D, player.getY(), player.getZ() + 3.0D);
+                companion.storage().addItem(new ItemStack(Items.IRON_CHESTPLATE));
+                companion.setItemSlot(EquipmentSlot.MAINHAND, GunRange.gun("ak47"));
+                companion.storage().addItem(GunRange.ammo("ak47"));
+                companion.storage().addItem(new ItemStack(Items.RAW_IRON, 23));
             });
             case 230 -> shot(minecraft, "squad");
             case 240 -> server(minecraft, player -> Compat.openMenu(player, Companions.loaded(player).get(0)));
             case 280 -> shot(minecraft, "menu");
-            case 285 -> press(minecraft, 11);
+            case 285 -> press(minecraft, 12);
             case 310 -> shot(minecraft, "menu_build");
-            case 315 -> press(minecraft, 5); // tower, bridge or wall: the order must reach the server
+            case 315 -> press(minecraft, 6); // tower, bridge or wall: the order must reach the server
             case 345 -> {
                 Companions.loaded(minecraft.getSingleplayerServer().getPlayerList().getPlayers().get(0)).stream().findFirst()
                         .ifPresent(c -> dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT order after click: {} {}", c.order(), c.blueprint()));
@@ -63,13 +58,50 @@ public final class ClientShow {
             }
             case 350 -> server(minecraft, player -> player.teleportTo(player.serverLevel(), 1808.5D, player.serverLevel().getMinBuildHeight() + 9, -9.5D, 30.0F, 5.0F));
             case 430 -> shot(minecraft, "tower");
-            case 450 -> {
+            // The diamond arena of the self-test: he must shout and glow.
+            case 440 -> server(minecraft, player -> {
+                double x = arena("lisbon", 0.5D);
+                player.teleportTo(player.serverLevel(), x, player.serverLevel().getMinBuildHeight() + 4, 0.5D, -10.0F, 5.0F);
+                Companions.callAll(player);
+                CompanionEntity companion = Companions.loaded(player).get(0);
+                companion.teleportTo(x + 0.5D, player.getY(), 4.5D);
+                Actions.perform(companion, player, Action.FOLLOW);
+            });
+            case 480, 500, 520 -> shot(minecraft, "call" + time);
+            case 640 -> server(minecraft, player -> {
+                double x = arena("camper", 2.5D);
+                player.teleportTo(player.serverLevel(), x, player.serverLevel().getMinBuildHeight() + 4, 3.5D, -60.0F, 25.0F);
+                player.serverLevel().setDayTime(14000);
+            });
+            case 700 -> server(minecraft, player -> {
+                CompanionEntity companion = Companions.loaded(player).get(0);
+                dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT sleep: {}", player.startSleepInBed(net.minecraft.core.BlockPos.containing(arena("camper", 4.5D), player.getY(), 5.5D)).left().map(Object::toString).orElse("ok"));
+            });
+            case 760 -> {
+                minecraft.setScreen(null);
+                minecraft.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK);
+            }
+            case 770 -> shot(minecraft, "sleep");
+            case 900 -> {
+                minecraft.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+                CompanionEntity companion = Companions.loaded(minecraft.getSingleplayerServer().getPlayerList().getPlayers().get(0)).get(0);
+                dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT morning: time={} napping={} pose={} bed={}", companion.level().getDayTime() % 24000,
+                        companion.isNapping(), companion.getPose(), companion.hands().count(stack -> stack.is(Items.RED_BED)));
                 dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
                 minecraft.stop();
             }
             default -> {
             }
         }
+    }
+
+    /** Arena positions follow from the order of the cases in SelfTest. */
+    private static double arena(String name, double offset) {
+        // The world may come from a run with another set of guns.
+        String arenas = System.getenv("GUN_ARENAS");
+        int guns = arenas == null ? GunRange.GUNS.size() : Integer.parseInt(arenas);
+        int slot = name.equals("lisbon") ? 15 + guns : 18 + guns;
+        return 1000 + slot * 160 + offset;
     }
 
     private static void press(Minecraft minecraft, int index) {

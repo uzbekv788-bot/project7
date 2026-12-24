@@ -8,8 +8,10 @@ import dev.naparnik.entity.Order;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
@@ -58,6 +60,7 @@ public final class DepositJob implements Job {
     }
 
     private boolean unload(BlockPos home) {
+        smelt(home);
         List<Container> chests = findChests(companion.level(), home);
         boolean stored = false;
         boolean building = companion.resumeOrder() == Order.BUILD;
@@ -78,6 +81,30 @@ public final class DepositJob implements Job {
             companion.storage().setItem(i, stack);
         }
         return stored;
+    }
+
+    /** Puts raw ore and coal into the furnaces at home and takes out what is ready. */
+    private void smelt(BlockPos home) {
+        Level level = companion.level();
+        for (BlockPos pos : BlockPos.betweenClosed(home.offset(-CHEST_RADIUS, -3, -CHEST_RADIUS), home.offset(CHEST_RADIUS, 3, CHEST_RADIUS))) {
+            BlockState state = level.getBlockState(pos);
+            if (!state.is(Blocks.FURNACE) && !state.is(Blocks.BLAST_FURNACE) || !(level.getBlockEntity(pos) instanceof Container furnace)) {
+                continue;
+            }
+            companion.stash(furnace.removeItem(2, 64));
+            load(furnace, 0, ItemSense::isRawOre, 64);
+            if (!furnace.getItem(0).isEmpty()) {
+                load(furnace, 1, stack -> stack.is(Items.COAL) || stack.is(Items.CHARCOAL), 8);
+            }
+            furnace.setChanged();
+        }
+    }
+
+    private void load(Container furnace, int slot, Predicate<ItemStack> filter, int amount) {
+        int from = furnace.getItem(slot).isEmpty() ? companion.hands().findSlot(filter) : -1;
+        if (from >= 0) {
+            furnace.setItem(slot, companion.storage().removeItem(from, amount));
+        }
     }
 
     private static List<Container> findChests(Level level, BlockPos home) {

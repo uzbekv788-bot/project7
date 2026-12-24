@@ -6,6 +6,7 @@ import dev.naparnik.entity.Actions;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.GunBridge;
 import dev.naparnik.entity.ItemSense;
+import dev.naparnik.entity.Stance;
 import dev.naparnik.platform.Compat;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -24,6 +25,8 @@ import java.util.function.Predicate;
 public final class ChatEar {
     /** Checked in order: put the specific phrases before the general ones. Every stem of a key must be present. */
     private static final Map<String, Action> PHRASES = new LinkedHashMap<>();
+
+    private static final String[] HERO_NAMES = {"patrick", "dexter", "sherlock"};
 
     static {
         put(Action.SET_HOME, "дом здесь", "дом тут", "наша база", "здесь база", "тут база", "home here", "set home");
@@ -79,6 +82,10 @@ public final class ChatEar {
             Actions.hand(addressed.get(0), player, wanted, 64);
             return;
         }
+        String ownName = normalize(addressed.get(0).getName().getString());
+        if (setHabits(addressed.get(0), text.startsWith(ownName) ? text.substring(ownName.length()) : text)) {
+            return;
+        }
         Action action = understand(text);
         if (action == Action.CALL) {
             Companions.callAll(player);
@@ -89,6 +96,41 @@ public final class ChatEar {
         } else {
             smallTalk(addressed.get(0), text);
         }
+    }
+
+    /** Fighting style, shouting and looks: "в атаку", "не дерись", "не ори", "стань Декстером". */
+    private static boolean setHabits(CompanionEntity companion, String text) {
+        boolean not = containsWordPart(text, "не") || containsWordPart(text, "хватит") || text.contains("don't");
+        if (text.contains("тише") || not && (containsWordPart(text, "ори") || containsWordPart(text, "орать") || text.contains("крич") || text.contains("shout"))) {
+            companion.setShouts(false);
+            companion.say("shout_off", 0);
+        } else if (containsWordPart(text, "ори") || text.contains("кричи") || text.contains("shout")) {
+            companion.setShouts(true);
+            companion.say("shout_on", 0);
+        } else if (not && (text.contains("дерись") || text.contains("атак") || text.contains("fight"))) {
+            setStance(companion, Stance.PASSIVE);
+        } else if (text.contains("атак") || text.contains("в бой") || text.contains("attack")) {
+            setStance(companion, Stance.AGGRESSIVE);
+        } else if (text.contains("защищай") || text.contains("defend")) {
+            setStance(companion, Stance.DEFENSIVE);
+        } else if (text.contains("стань") || containsWordPart(text, "будь") || text.contains("become")) {
+            for (int skin = 0; skin < CompanionEntity.SKINS; skin++) {
+                if (text.contains(normalize(CompanionEntity.skinName(skin))) || skin < HERO_NAMES.length && text.contains(HERO_NAMES[skin])) {
+                    companion.changeSkin(skin);
+                    companion.say("new_look", 0);
+                    return true;
+                }
+            }
+            return false;
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    private static void setStance(CompanionEntity companion, Stance stance) {
+        companion.setStance(stance);
+        companion.say("stance_" + stance.name().toLowerCase(Locale.ROOT), 0);
     }
 
     @Nullable

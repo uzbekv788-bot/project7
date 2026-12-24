@@ -24,8 +24,9 @@ final class FollowOwnerGoal extends Goal {
     @Override
     public boolean canUse() {
         owner = companion.owner();
+        double start = companion.isExploring() ? ExploreGoal.LEASH : START;
         return owner != null && !owner.isSpectator() && companion.order() == Order.FOLLOW && !companion.isDowned()
-                && !companion.isPassenger() && companion.distanceToSqr(owner) > START * START;
+                && !companion.isPassenger() && companion.distanceToSqr(owner) > start * start;
     }
 
     @Override
@@ -51,6 +52,9 @@ final class FollowOwnerGoal extends Goal {
         double distance = companion.distanceTo(owner);
         // Goals tick every other game tick: about six seconds of hanging back means the way is blocked.
         lagging = distance > 10.0D ? lagging + 1 : 0;
+        if (lagging == 30) {
+            companion.shout(Voice.ASK);
+        }
         if (lagging > 60 || distance > 28.0D) {
             lagging = 0;
             Companions.teleportNear(companion, owner);

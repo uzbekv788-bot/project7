@@ -14,7 +14,9 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
 /** Draws the companion as a player with one of several skins. */
 public class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity, PlayerModel<CompanionEntity>> {
@@ -39,7 +41,16 @@ public class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity, Play
         boolean drawing = companion.isUsingItem() && ItemSense.isBow(held);
         model.rightArmPose = held.isEmpty() ? ArmPose.EMPTY : gun || drawing ? ArmPose.BOW_AND_ARROW : ArmPose.ITEM;
         model.leftArmPose = companion.getOffhandItem().isEmpty() || gun ? ArmPose.EMPTY : ArmPose.ITEM;
+        if (companion.isUsingItem() && companion.getUsedItemHand() == InteractionHand.OFF_HAND) {
+            model.leftArmPose = ArmPose.BLOCK;
+        }
+        model.crouching = companion.isCrouching();
         super.render(companion, yaw, partialTick, pose, buffers, light);
+    }
+
+    @Override
+    public Vec3 getRenderOffset(CompanionEntity companion, float partialTick) {
+        return companion.isCrouching() ? new Vec3(0.0D, -0.125D, 0.0D) : super.getRenderOffset(companion, partialTick);
     }
 
     @Override

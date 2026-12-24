@@ -21,7 +21,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     private static final Action[] MAIN = {Action.FOLLOW, Action.STAY, Action.MINE, Action.DIAMONDS, Action.CHOP, Action.FARM,
             Action.HUNT, null, Action.SET_HOME, Action.DEPOSIT, Action.GIVE_ALL, Action.STATUS};
     private static final Action[] BUILDINGS = {Action.BUILD_HOUSE, Action.BUILD_TOWER, Action.BUILD_BRIDGE, Action.BUILD_WALL};
-    private static final Action[] SETTINGS = {Action.STANCE, Action.PICKUP, Action.TORCHES, Action.SKIN};
+    private static final Action[] SETTINGS = {Action.STANCE, Action.PICKUP, Action.TORCHES, Action.SHOUT, Action.SKIN};
     private static final int LABEL = 0x404040;
 
     /** The name is already in the title, so the renderer leaves it out of the small portrait. */
@@ -45,7 +45,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         super.init();
         settings.clear();
         for (int i = 0; i < SETTINGS.length; i++) {
-            Button button = button(SETTINGS[i], 246, 17 + i * 18, 54);
+            Button button = button(SETTINGS[i], 246, 17 + i * 15, 54);
             settings.add(addRenderableWidget(button));
         }
         int x = 176;
@@ -69,7 +69,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, action.ordinal());
             }
-        }).bounds(leftPos + x, topPos + y, width, choosingBuilding || x == 246 ? 16 : 14)
+        }).bounds(leftPos + x, topPos + y, width, choosingBuilding && x != 246 ? 16 : 14)
                 .tooltip(Tooltip.create(Component.translatable(action.key() + ".tip"))).build();
     }
 
@@ -90,6 +90,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         settings.get(0).setMessage(Component.translatable(companion.stance().key()));
         settings.get(1).setMessage(onOff(Action.PICKUP, companion.picksUpItems()));
         settings.get(2).setMessage(onOff(Action.TORCHES, companion.placesTorches()));
+        settings.get(3).setMessage(onOff(Action.SHOUT, companion.shouts()));
     }
 
     private static Component onOff(Action action, boolean on) {
