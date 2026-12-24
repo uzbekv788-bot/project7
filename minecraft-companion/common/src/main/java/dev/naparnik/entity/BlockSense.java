@@ -69,6 +69,19 @@ public final class BlockSense {
         return state.isFaceSturdy(level, pos, Direction.UP) && !state.is(Blocks.MAGMA_BLOCK) && !state.is(BlockTags.CAMPFIRES);
     }
 
+    public static boolean isSwimming(net.minecraft.world.entity.Entity entity) {
+        return entity.level().getFluidState(entity.blockPosition()).is(net.minecraft.tags.FluidTags.WATER);
+    }
+
+    public static boolean isDiving(net.minecraft.world.entity.Entity entity) {
+        return entity.level().getFluidState(BlockPos.containing(entity.getEyePosition())).is(net.minecraft.tags.FluidTags.WATER);
+    }
+
+    /** Water without anything solid in it. */
+    public static boolean isOpenWater(BlockGetter level, BlockPos pos) {
+        return level.getFluidState(pos).getType().isSame(Fluids.WATER) && level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
+    }
+
     public static boolean isLava(BlockGetter level, BlockPos pos) {
         return level.getFluidState(pos).getType().isSame(Fluids.LAVA);
     }

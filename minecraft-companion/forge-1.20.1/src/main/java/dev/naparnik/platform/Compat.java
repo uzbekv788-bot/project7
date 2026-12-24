@@ -59,6 +59,12 @@ public final class Compat {
         return food == null ? 0 : food.getNutrition();
     }
 
+    /** Water is a way like any other for him, not something to walk around. */
+    public static void likeWater(net.minecraft.world.entity.Mob mob) {
+        mob.setPathfindingMalus(net.minecraft.world.level.pathfinder.BlockPathTypes.WATER, 1.0F);
+        mob.setPathfindingMalus(net.minecraft.world.level.pathfinder.BlockPathTypes.WATER_BORDER, 0.0F);
+    }
+
     public static double attackDamage(ItemStack stack) {
         double damage = 0.0D;
         for (AttributeModifier modifier : stack.getAttributeModifiers(EquipmentSlot.MAINHAND).get(Attributes.ATTACK_DAMAGE)) {

@@ -13,14 +13,18 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -30,10 +34,15 @@ import java.util.UUID;
  * re-created next to the owner from its last snapshot; the generation number makes the stale copy delete itself.
  */
 public final class Companions {
-    private static final double CATCH_UP_DISTANCE = 40.0D;
+    private static final double CATCH_UP_DISTANCE = 64.0D;
 
     /** Companions currently in a loaded chunk, by companion id. */
     private static final Map<UUID, CompanionEntity> LIVE = new HashMap<>();
+
+    /** Where the owners have walked lately, oldest first. */
+    private static final Map<UUID, ArrayDeque<BlockPos>> FOOTSTEPS = new HashMap<>();
+    /** When the owner last called: whoever calls twice does not want to wait. */
+    private static final Map<UUID, Integer> CALLS = new HashMap<>();
 
     private Companions() {
     }
@@ -82,6 +91,8 @@ public final class Companions {
 
     public static void onServerStopped() {
         LIVE.clear();
+        FOOTSTEPS.clear();
+        CALLS.clear();
     }
 
     @Nullable
@@ -165,7 +176,80 @@ public final class Companions {
 
     // ------------------------------------------------------------------ staying together
 
+    public static void rememberFootstep(Player player) {
+        ArrayDeque<BlockPos> steps = FOOTSTEPS.computeIfAbsent(player.getUUID(), id -> new ArrayDeque<>());
+        BlockPos pos = player.blockPosition();
+        BlockPos last = steps.peekLast();
+        if (last != null && last.distSqr(pos) > 400.0D) {
+            steps.clear(); // teleported, or went through a portal
+        } else if (last != null && last.distSqr(pos) < 4.0D || !player.onGround() && !player.isInWater()) {
+            return;
+        }
+        steps.addLast(pos);
+        if (steps.size() > 64) {
+            steps.removeFirst();
+        }
+    }
+
+    /** Where to go from here to follow the owner's footsteps, or null if they do not pass nearby. */
+    @Nullable
+    public static BlockPos nextFootstep(Player player, BlockPos from) {
+        ArrayDeque<BlockPos> steps = FOOTSTEPS.get(player.getUUID());
+        if (steps == null) {
+            return null;
+        }
+        BlockPos next = null;
+        int ahead = 0;
+        for (BlockPos step : steps) {
+            if (step.distSqr(from) < 16.0D) {
+                next = step;
+                ahead = 0;
+            } else if (next != null && ++ahead <= 3) {
+                next = step;
+            }
+        }
+        return next;
+    }
+
+    /** A place on the owner's own trail a little way back, so that he comes running instead of popping up in front of them. */
+    @Nullable
+    private static BlockPos arrivalSpot(Player player) {
+        ArrayDeque<BlockPos> steps = FOOTSTEPS.get(player.getUUID());
+        if (steps != null) {
+            Iterator<BlockPos> newestFirst = steps.descendingIterator();
+            while (newestFirst.hasNext()) {
+                BlockPos step = newestFirst.next();
+                double distance = Math.sqrt(step.distSqr(player.blockPosition()));
+                if (distance > 40.0D) {
+                    break;
+                }
+                if (distance > 10.0D && !isInView(player, step)) {
+                    BlockPos spot = findSpot(player.level(), step);
+                    if (spot != null) {
+                        return spot;
+                    }
+                }
+            }
+        }
+        return findSpot(player.level(), player.blockPosition());
+    }
+
+    private static boolean isInView(Player player, BlockPos pos) {
+        return Vec3.atCenterOf(pos).subtract(player.getEyePosition()).normalize().dot(player.getViewVector(1.0F)) > 0.3D;
+    }
+
+    /** The last resort when he cannot find or make a way to the owner. */
+    public static void catchUp(CompanionEntity companion, Player owner) {
+        BlockPos spot = arrivalSpot(owner);
+        if (spot != null) {
+            settle(companion, spot);
+        }
+    }
+
     public static void tick(MinecraftServer server) {
+        if (server.getTickCount() % 5 == 0) {
+            server.getPlayerList().getPlayers().forEach(Companions::rememberFootstep);
+        }
         if (server.getTickCount() % 20 != 0) {
             return;
         }
@@ -186,11 +270,16 @@ public final class Companions {
         }
     }
 
-    /** Calls every companion to the player, wherever they are. Returns how many came. */
+    /** Calls every companion to the player: he runs if he is near, a second call brings him at once. Returns how many came. */
     public static int callAll(ServerPlayer player) {
         int came = 0;
+        int now = player.server.getTickCount();
+        Integer lastCall = CALLS.put(player.getUUID(), now);
+        boolean hurry = lastCall != null && now - lastCall < 300;
         for (CompanionStore.Entry entry : store(player.server).ownedBy(player.getUUID())) {
-            CompanionEntity companion = bring(player, entry, true);
+            CompanionEntity near = live(entry);
+            boolean onFoot = !hurry && near != null && !near.isDowned() && near.level() == player.level() && near.distanceTo(player) < 48.0F;
+            CompanionEntity companion = onFoot ? near : bring(player, entry, true);
             if (companion != null) {
                 companion.wakeUp();
                 if (companion.order() != Order.FOLLOW) {
@@ -209,7 +298,7 @@ public final class Companions {
     @Nullable
     private static CompanionEntity bring(ServerPlayer player, CompanionStore.Entry entry, boolean force) {
         ServerLevel level = player.serverLevel();
-        BlockPos spot = findSpot(level, player.blockPosition());
+        BlockPos spot = force ? findSpot(level, player.blockPosition()) : arrivalSpot(player);
         if (spot == null) {
             if (!force) {
                 return null;

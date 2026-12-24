@@ -12,6 +12,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -129,6 +130,7 @@ public final class Hands {
             SoundType sound = state.getSoundType();
             level.playSound(null, pos, sound.getHitSound(), SoundSource.NEUTRAL, 0.25F, sound.getPitch() * 0.5F);
         }
+        companion.usedTool();
         ItemStack tool = companion.getMainHandItem();
         float speed = tool.getDestroySpeed(state);
         int efficiency = Compat.efficiency(tool, level);
@@ -185,6 +187,28 @@ public final class Hands {
             return true;
         }
         return state.is(BlockTags.MINEABLE_WITH_PICKAXE) && Crafter.craftPickaxe(companion, state);
+    }
+
+    /** Slot of the best blade in the bag, or -1 if the one in his hand is as good. A sword always beats an axe. */
+    int bestBlade() {
+        int best = -1;
+        double bestScore = bladeScore(companion.getMainHandItem());
+        for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+            double score = bladeScore(companion.storage().getItem(i));
+            if (score > bestScore) {
+                bestScore = score;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    private static double bladeScore(ItemStack stack) {
+        if (stack.isEmpty() || GunBridge.isGun(stack)) {
+            return 0.0D;
+        }
+        double damage = Compat.attackDamage(stack);
+        return stack.getItem() instanceof SwordItem ? damage + 200.0D : ItemSense.isMeleeWeapon(stack) ? damage + 100.0D : damage;
     }
 
     private boolean wieldToolFor(BlockState state) {

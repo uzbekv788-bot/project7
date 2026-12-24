@@ -78,6 +78,26 @@ public final class GunHandler {
         return best;
     }
 
+    /** The gun to carry around when nobody is near: same slot numbers as above. */
+    int findSidearm() {
+        if (isUsable(companion.getMainHandItem())) {
+            return -1;
+        }
+        int best = -2;
+        double bestScore = 0.0D;
+        for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+            ItemStack stack = companion.storage().getItem(i);
+            if (isUsable(stack)) {
+                double score = Math.max(0.1D, GunBridge.kind(stack).score(10.0D));
+                if (score > bestScore) {
+                    best = i;
+                    bestScore = score;
+                }
+            }
+        }
+        return best;
+    }
+
     private double score(ItemStack gun, double distance, LivingEntity target) {
         GunKind kind = GunBridge.kind(gun);
         if (kind == GunKind.LAUNCHER && !companion.level().getEntitiesOfClass(LivingEntity.class,

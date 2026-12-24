@@ -1,6 +1,7 @@
 package dev.naparnik.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.GunBridge;
 import dev.naparnik.entity.ItemSense;
@@ -14,6 +15,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -56,6 +58,14 @@ public class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity, Play
     @Override
     protected void scale(CompanionEntity companion, PoseStack pose, float partialTick) {
         pose.scale(0.9375F, 0.9375F, 0.9375F);
+        float swim = companion.getSwimAmount(partialTick);
+        if (swim > 0.0F) { // the same as for players, only mirrored because the model is already upside down here
+            float pitch = companion.isInWater() ? 90.0F + companion.getXRot() : 90.0F;
+            pose.mulPose(Axis.XP.rotationDegrees(Mth.lerp(swim, 0.0F, pitch)));
+            if (companion.isVisuallySwimming()) {
+                pose.translate(0.0F, 1.0F, 0.3F);
+            }
+        }
     }
 
     @Override

@@ -35,7 +35,6 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
@@ -49,6 +48,8 @@ import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
+
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -103,6 +104,10 @@ public class CompanionEntity extends PlatformCompanion {
     private boolean napping;
     private boolean exploring;
     private int quietUntil;
+    private int lastToolUse = -1000;
+    /** Where he is heading during a running jump, when the path has no say. */
+    @Nullable
+    private Vec3 steering;
 
     public CompanionEntity(EntityType<? extends CompanionEntity> type, Level level) {
         super(type, level);
@@ -115,6 +120,7 @@ public class CompanionEntity extends PlatformCompanion {
             ground.setCanOpenDoors(true);
             ground.setCanFloat(true);
         }
+        Compat.likeWater(this);
         storage.addListener(c -> gun.onInventoryChanged());
     }
 
@@ -130,7 +136,7 @@ public class CompanionEntity extends PlatformCompanion {
 
     @Override
     protected void registerGoals() {
-        goalSelector.addGoal(0, new FloatGoal(this));
+        goalSelector.addGoal(0, new SwimGoal(this));
         goalSelector.addGoal(1, new OpenDoorGoal(this, true));
         goalSelector.addGoal(2, new CombatGoal(this));
         goalSelector.addGoal(2, new NapGoal(this));
@@ -359,6 +365,9 @@ public class CompanionEntity extends PlatformCompanion {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        if (steering != null) {
+            getMoveControl().setWantedPosition(steering.x, steering.y, steering.z, 0.95D);
+        }
         tickRide();
         if (tickCount % 10 == 0) {
             TargetPicker.update(this);
@@ -368,6 +377,12 @@ public class CompanionEntity extends PlatformCompanion {
         care.tick();
         copySneaking();
         tickRecovery();
+        if (tickCount % 10 == 0) {
+            armHimself();
+        }
+        if (tickCount % 5 == 0 && owner() != null) {
+            Companions.rememberFootstep(owner());
+        }
         if (tickCount % 40 == 0) {
             wearBestArmor();
             lightTheWay();
@@ -439,6 +454,28 @@ public class CompanionEntity extends PlatformCompanion {
         }
         setPose(Pose.STANDING);
         beds.pack();
+    }
+
+    // ------------------------------------------------------------------ swimming
+
+    /** {@link SwimGoal} decides when he lies down to swim; the vanilla rules are for players who hold a key. */
+    @Override
+    public void updateSwimming() {
+        if (!level().isClientSide && isSwimming() && !isInWater()) {
+            setSwimming(false);
+            if (getPose() == Pose.SWIMMING) {
+                setPose(Pose.STANDING);
+            }
+        }
+    }
+
+    /** Mobs barely move in water, he swims as fast as a player. */
+    @Override
+    public void travel(Vec3 input) {
+        if (!level().isClientSide && isInWater() && !isPassenger() && input.z > 0.0D && !isImmobile()) {
+            moveRelative(0.02F, new Vec3(0.0D, 0.0D, 1.0D));
+        }
+        super.travel(input);
     }
 
     /** Ducks when the owner sneaks. */
@@ -651,6 +688,34 @@ public class CompanionEntity extends PlatformCompanion {
         } else if (!GunBridge.isAmmo(stack) && !GunBridge.isGun(getMainHandItem())) {
             setItemInHand(InteractionHand.OFF_HAND, getMainHandItem());
             setItemInHand(InteractionHand.MAIN_HAND, stack);
+        }
+    }
+
+    void steer(@Nullable Vec3 target) {
+        steering = target;
+    }
+
+    @Nullable
+    Vec3 steering() {
+        return steering;
+    }
+
+    void usedTool() {
+        lastToolUse = tickCount;
+    }
+
+    /** Tools are for work only: a moment later he has his gun or sword in hand again, like a player walking around. */
+    private void armHimself() {
+        if (getTarget() != null || isUsingItem() || isDowned() || isNapping() || tickCount - lastToolUse < 40) {
+            return;
+        }
+        freeOffhand();
+        int slot = gun.findSidearm();
+        if (slot == -2) {
+            slot = hands.bestBlade();
+        }
+        if (slot >= 0) {
+            wield(slot);
         }
     }
 

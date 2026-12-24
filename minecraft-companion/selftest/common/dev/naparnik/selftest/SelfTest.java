@@ -172,6 +172,13 @@ public final class SelfTest {
     // ------------------------------------------------------------------ cases
 
     private static void prepare() {
+        if ("move".equals(System.getenv("SELFTEST_ONLY"))) {
+            swimming();
+            keepingUp();
+            leftAlone();
+            weaponInHand();
+            return;
+        }
         phrases();
         mining();
         stairs();
@@ -195,6 +202,151 @@ public final class SelfTest {
         caring();
         smelting();
         bagAndMenu();
+        swimming();
+        keepingUp();
+        leftAlone();
+        weaponInHand();
+    }
+
+    /** Remembers the longest single-tick move, which gives a teleport away. */
+    private static final class Track {
+        final CompanionEntity companion;
+        net.minecraft.world.phys.Vec3 last;
+        double jump;
+        boolean swam;
+        double lowest = 999;
+        int hops;
+
+        Track(CompanionEntity companion) {
+            this.companion = companion;
+        }
+
+        boolean follow() {
+            jump = last == null ? 0.0D : Math.max(jump, companion.position().distanceTo(last));
+            hops += !companion.onGround() && companion.isSprinting() && !companion.isInWater() ? 1 : 0;
+            last = companion.position();
+            swam |= companion.getPose() == net.minecraft.world.entity.Pose.SWIMMING;
+            lowest = Math.min(lowest, last.y);
+            return jump < 1.5D;
+        }
+
+        String state(ServerPlayer owner) {
+            return describe(companion) + " far=" + companion.distanceTo(owner) + " jump=" + jump + " swam=" + swam + " lowest=" + lowest + " hops=" + hops
+                    + " y=" + companion.getY() + " pose=" + companion.getPose() + " motion=" + companion.getDeltaMovement();
+        }
+    }
+
+    /** A follower on top of a block of stone, so that chasms and pools can be cut into it. */
+    private static void follow(String name, int seconds, BlockPos start, BlockPos goal, java.util.function.Consumer<CompanionEntity> setup,
+                               java.util.function.BiPredicate<Track, ServerPlayer> done) {
+        ServerPlayer owner = player(goal, name.replace(' ', '_'));
+        owner.setOnGround(true);
+        CompanionEntity companion = hire(owner);
+        companion.teleportTo(start.getX() + 0.5D, start.getY(), start.getZ() + 0.5D);
+        setup.accept(companion);
+        Track track = new Track(companion);
+        CASES.add(new Case(name, 30 + seconds * 20, () -> {
+            if (!track.follow()) {
+                throw new IllegalStateException("teleported: " + track.state(owner));
+            }
+            boolean ok = time > 40 && done.test(track, owner);
+            if (ok) {
+                Naparnik.LOG.info("SELFTEST {} took {} ticks, {}", name, time - 30, track.state(owner));
+            }
+            return ok;
+        }, () -> track.state(owner)));
+    }
+
+    private static void swimming() {
+        BlockPos feet = arena();
+        fill(feet.offset(-12, 0, 0), feet.offset(12, 7, 40), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(-11, 1, 6), feet.offset(11, 7, 34), Blocks.WATER.defaultBlockState());
+        follow("swim across a lake", 7, feet.offset(0, 8, 3), feet.offset(0, 8, 37), c -> {
+        }, (track, owner) -> track.swam && !track.companion.getMainHandItem().is(Items.STONE_PICKAXE) && track.companion.distanceTo(owner) < 5.0F && track.companion.onGround()
+                && track.companion.getPose() == net.minecraft.world.entity.Pose.STANDING);
+
+        feet = arena(); // a quay three blocks high right in front of him, steps only at the side
+        fill(feet.offset(-12, 0, 0), feet.offset(12, 7, 40), Blocks.OAK_PLANKS.defaultBlockState());
+        fill(feet.offset(-11, 1, 6), feet.offset(11, 7, 34), Blocks.WATER.defaultBlockState());
+        fill(feet.offset(-12, 8, 35), feet.offset(12, 10, 40), Blocks.OAK_PLANKS.defaultBlockState());
+        for (int i = 0; i < 3; i++) {
+            fill(feet.offset(9, 8 + i, 35 + i), feet.offset(12, 10, 35 + i), Blocks.AIR.defaultBlockState());
+        }
+        follow("swim to the steps of a quay", 40, feet.offset(0, 8, 3), feet.offset(0, 11, 36), c -> {
+        }, (track, owner) -> track.companion.distanceTo(owner) < 5.0F && track.companion.onGround());
+
+        feet = arena();
+        fill(feet.offset(-12, 0, 0), feet.offset(12, 7, 40), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(-11, 1, 6), feet.offset(11, 7, 34), Blocks.WATER.defaultBlockState());
+        double surface = feet.getY() + 8.0D;
+        boolean[] dived = {false};
+        follow("dive after the owner and come up for air", 60, feet.offset(0, 8, 3), feet.offset(0, 2, 22), c -> {
+        }, (track, owner) -> {
+            dived[0] |= track.lowest < surface - 4.0D && track.companion.distanceTo(owner) < 5.0F;
+            return dived[0] && track.companion.getHealth() == track.companion.getMaxHealth() && track.companion.getY() > surface - 1.8D && time > 300;
+        });
+    }
+
+    /** The owner leaves for another dimension while he is in the water. */
+    private static void leftAlone() {
+        BlockPos feet = arena();
+        fill(feet.offset(-5, 0, -5), feet.offset(5, 4, 5), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(-4, 1, -4), feet.offset(4, 4, 4), Blocks.WATER.defaultBlockState());
+        ServerPlayer owner = player(feet.offset(0, 5, -5), "leaver");
+        CompanionEntity companion = hire(owner);
+        companion.teleportTo(feet.getX() + 0.5D, feet.getY() + 4, feet.getZ() + 0.5D);
+        CASES.add(new Case("stay afloat when the owner is gone", 700, () -> {
+            if (time == 34) {
+                level.players().remove(owner);
+            }
+            return time > 600 && companion.isAlive() && companion.getHealth() == companion.getMaxHealth() && companion.owner() == null;
+        }, () -> describe(companion) + " owner=" + companion.owner()));
+    }
+
+    private static void keepingUp() {
+        BlockPos feet = arena();
+        follow("run after the owner", 9, feet.offset(0, 0, 0), feet.offset(0, 0, 44), c -> {
+        }, (track, owner) -> track.companion.distanceTo(owner) < 5.0F && track.hops > 10);
+
+        feet = arena();
+        fill(feet.offset(-10, 0, 0), feet.offset(10, 9, 30), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(-10, 0, 10), feet.offset(10, 9, 15), Blocks.AIR.defaultBlockState());
+        fill(feet.offset(-10, 0, 10), feet.offset(10, 0, 15), Blocks.LAVA.defaultBlockState());
+        fill(feet.offset(-11, 0, 9), feet.offset(-11, 1, 16), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(11, 0, 9), feet.offset(11, 1, 16), Blocks.STONE.defaultBlockState());
+        follow("bridge a chasm", 40, feet.offset(0, 10, 4), feet.offset(0, 10, 22), c -> c.storage().addItem(new ItemStack(Items.COBBLESTONE, 32)),
+                (track, owner) -> track.companion.distanceTo(owner) < 5.0F);
+
+        feet = arena();
+        fill(feet.offset(-6, 0, -6), feet.offset(6, 6, 20), Blocks.STONE.defaultBlockState());
+        fill(feet, feet.above(), Blocks.AIR.defaultBlockState());
+        fill(feet.offset(0, 0, 9), feet.offset(1, 2, 12), Blocks.AIR.defaultBlockState());
+        follow("dig himself out", 50, feet, feet.offset(0, 0, 11), c -> {
+        }, (track, owner) -> track.companion.distanceTo(owner) < 5.0F && track.companion.hasLineOfSight(owner));
+
+        feet = arena();
+        fill(feet.offset(8, 0, 8), feet.offset(8, 6, 8), Blocks.OBSIDIAN.defaultBlockState());
+        follow("climb up to the owner", 50, feet, feet.offset(8, 7, 8), c -> c.storage().addItem(new ItemStack(Items.DIRT, 32)),
+                (track, owner) -> track.companion.distanceTo(owner) < 4.0F);
+    }
+
+    private static void weaponInHand() {
+        BlockPos feet = arena();
+        CompanionEntity gunner = hire(player(feet, "gunner"));
+        String glock = GunRange.GUNS.get(0);
+        gunner.storage().addItem(GunRange.gun(glock));
+        gunner.storage().addItem(GunRange.ammo(glock));
+        CASES.add(new Case("carry a gun in his hand", 120, () -> dev.naparnik.entity.GunBridge.isGun(gunner.getMainHandItem()), () -> describe(gunner)));
+
+        BlockPos other = arena();
+        CompanionEntity worker = hire(player(other, "worker"));
+        level.setBlock(other.offset(3, 0, 3), Blocks.COAL_ORE.defaultBlockState(), 2);
+        CommonEvents.onBlockBroken((ServerPlayer) worker.owner(), Blocks.COAL_ORE.defaultBlockState());
+        boolean[] dug = {false};
+        CASES.add(new Case("pickaxe for work, sword afterwards", 500, () -> {
+            dug[0] |= worker.getMainHandItem().is(Items.STONE_PICKAXE);
+            return dug[0] && count(worker, Items.COAL) > 0 && worker.getMainHandItem().is(Items.STONE_SWORD);
+        }, () -> describe(worker) + " dug=" + dug[0]));
     }
 
     private static void phrases() {

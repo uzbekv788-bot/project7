@@ -29,6 +29,10 @@ public final class ClientShow {
             return;
         }
         time++;
+        if ("move".equals(System.getenv("SELFTEST_ONLY"))) {
+            swim(minecraft);
+            return;
+        }
         switch (time) {
             case 60 -> server(minecraft, player -> {
                 ServerLevel level = player.serverLevel();
@@ -87,6 +91,38 @@ public final class ClientShow {
                 CompanionEntity companion = Companions.loaded(minecraft.getSingleplayerServer().getPlayerList().getPlayers().get(0)).get(0);
                 dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT morning: time={} napping={} pose={} bed={}", companion.level().getDayTime() % 24000,
                         companion.isNapping(), companion.getPose(), companion.hands().count(stack -> stack.is(Items.RED_BED)));
+                dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
+                minecraft.stop();
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** The lake of the self-test: he swims to the player, then waits in the water beside them. */
+    private static void swim(Minecraft minecraft) {
+        switch (time) {
+            case 60 -> server(minecraft, player -> {
+                ServerLevel level = player.serverLevel();
+                level.setDayTime(5000);
+                level.getServer().setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
+                player.teleportTo(level, 1003.5D, level.getMinBuildHeight() + 12.2D, 5.5D, 25.0F, 30.0F);
+            });
+            case 140 -> server(minecraft, player -> {
+                CompanionEntity companion = Companions.hire(player, null);
+                companion.teleportTo(999.5D, player.getY() - 1.5D, 24.5D);
+            });
+            case 160, 170, 180, 190, 200, 210, 220, 240 -> {
+                shot(minecraft, "swim" + time);
+                server(minecraft, player -> dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT swim {} {}", player.server.getTickCount(),
+                        Companions.loaded(player).get(0).position()));
+            }
+            case 270 -> server(minecraft, player -> {
+                player.teleportTo(player.serverLevel(), 1003.5D, player.getY() - 1.5D, 10.5D, 0.0F, 0.0F);
+                Companions.loaded(player).get(0).teleportTo(1002.5D, player.getY(), 13.5D);
+            });
+            case 310 -> shot(minecraft, "tread");
+            case 320 -> {
                 dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
                 minecraft.stop();
             }

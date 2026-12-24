@@ -249,25 +249,11 @@ final class CombatGoal extends Goal {
                 return;
             }
         }
-        int best = bestBlade();
+        int best = companion.hands().bestBlade();
         if (best == -1 && !ItemSense.isMeleeWeapon(companion.getMainHandItem()) && Crafter.craftSword(companion)) {
-            best = bestBlade();
+            best = companion.hands().bestBlade();
         }
         hold(Weapon.MELEE, best);
-    }
-
-    private int bestBlade() {
-        int best = -1;
-        double bestDamage = Compat.attackDamage(companion.getMainHandItem());
-        for (int i = 0; i < companion.storage().getContainerSize(); i++) {
-            ItemStack stack = companion.storage().getItem(i);
-            double damage = GunBridge.isGun(stack) ? 0.0D : Compat.attackDamage(stack);
-            if (damage > bestDamage) {
-                bestDamage = damage;
-                best = i;
-            }
-        }
-        return best;
     }
 
     private void hold(Weapon weapon, int slot) {
