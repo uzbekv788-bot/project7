@@ -62,7 +62,8 @@ final class Trailblazer {
         if (digging != null) {
             BlockPos pos = digging;
             digging = null;
-            if (companion.isInWater() && !isFree(level, pos) && companion.hands().distanceTo(pos, false) < Hands.REACH && companion.hands().obstacleTo(pos) == null) {
+            boolean bobbing = !companion.onGround() && !level.getFluidState(feet.below()).isEmpty(); // out of a shallow stream for a moment
+            if ((companion.isInWater() || bobbing) && !isFree(level, pos) && companion.hands().distanceTo(pos, false) < Hands.REACH && companion.hands().obstacleTo(pos) == null) {
                 doing = "still at " + pos.toShortString();
                 clear(level, pos);
                 return;

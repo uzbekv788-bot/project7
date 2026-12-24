@@ -179,5 +179,85 @@
         "attenuation_distance": 16
       }
     ]
+  },
+  "line_comeon": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.line",
+    "sounds": [
+      {
+        "name": "naparnik:comeon1",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "line_great": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.line",
+    "sounds": [
+      {
+        "name": "naparnik:great1",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "line_go": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.line",
+    "sounds": [
+      {
+        "name": "naparnik:go1",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "line_annoying": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.line",
+    "sounds": [
+      {
+        "name": "naparnik:annoying1",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "line_nose": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.line",
+    "sounds": [
+      {
+        "name": "naparnik:nose1",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "line_maybe": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.line",
+    "sounds": [
+      {
+        "name": "naparnik:maybe1",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "line_why": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.line",
+    "sounds": [
+      {
+        "name": "naparnik:why1",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "line_seen": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.line",
+    "sounds": [
+      {
+        "name": "naparnik:seen1",
+        "attenuation_distance": 16
+      }
+    ]
   }
 }

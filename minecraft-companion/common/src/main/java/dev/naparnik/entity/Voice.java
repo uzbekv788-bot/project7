@@ -7,27 +7,43 @@ public enum Voice {
 
     // Lines: how long they take and how long he does not repeat them, in ticks. Answers to the owner may be repeated at once.
     /** The owner has come from afar. */
-    FINALLY("line_finally", 28, 400),
-    HI("line_hi", 48, 0),
-    MY_NAME("line_name", 28, 24000),
-    THANKS("line_thanks", 16, 60),
+    FINALLY("line_finally", 23, 400),
+    HI("line_hi", 46, 0),
+    MY_NAME("line_name", 25, 24000),
+    THANKS("line_thanks", 12, 60),
     /** He had warned about it. */
-    THOUGHT_SO("line_thought", 20, 1200),
+    THOUGHT_SO("line_thought", 16, 1200),
     /** In the middle of a fight, or over a beaten monster. */
-    BOYS("line_boys", 34, 0),
+    BOYS("line_boys", 32, 0),
     /** Helps himself from a chest. */
-    IF_I_MAY("line_may", 34, 6000),
-    POINT_TAKEN("line_point", 18, 0),
+    IF_I_MAY("line_may", 38, 6000),
+    POINT_TAKEN("line_point", 16, 0),
     /** To a beaten monster. */
-    THANKS_FOR_TIME("line_time", 20, 0),
+    THANKS_FOR_TIME("line_time", 15, 0),
     /** The owner has hit him. */
-    HUG_OR_HIT("line_hug", 57, 200),
+    HUG_OR_HIT("line_hug", 59, 200),
     /** An explosion, or a crowd all at once. */
-    OUT_OF_ORDER(3.0F, "line_order", 73, 6000, true),
-    /** Told to wait, or asked for something that does not work. */
-    OKAY_WELL("line_okay", 35, 0),
+    OUT_OF_ORDER(3.0F, "line_order", 54, 6000, true),
+    /** Told to wait. */
+    OKAY_BYE("line_okay", 42, 0),
     /** Gladly does what the owner asks. */
-    NO_PROBLEM("line_problem", 14, 0);
+    NO_PROBLEM("line_problem", 14, 0),
+    /** A whole list of ores! He goes, but does not feel like it. */
+    COME_ON("line_comeon", 11, 0),
+    /** Sent off on his own. */
+    GREAT_TIME("line_great", 24, 0),
+    /** The owner has been standing around for a long time. */
+    CAN_WE_GO("line_go", 9, 6000),
+    /** Over a monster that has given him trouble for a while. */
+    ANNOYING("line_annoying", 47, 1800),
+    /** Has beaten somebody at arm's length. */
+    TWEAKED("line_nose", 24, 1200),
+    /** The owner asks for something that does not work. */
+    MAYBE_NOT("line_maybe", 18, 0),
+    /** The owner has changed their mind about the list. */
+    WHY_NOT("line_why", 19, 0),
+    /** He has lost the owner. */
+    SEEN_LISBON("line_seen", 38, 1200);
 
     /** Sound volume; every whole unit carries 16 blocks. */
     public final float volume;

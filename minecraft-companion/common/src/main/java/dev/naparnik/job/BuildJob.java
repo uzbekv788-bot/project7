@@ -87,7 +87,7 @@ public final class BuildJob implements Job {
             wayBack = new Trek(companion);
             if (blocksInBag() < Math.min(32, stepsLeft())) {
                 companion.say("need_blocks", 0, stepsLeft());
-                companion.wit().quip(Voice.OKAY_WELL);
+                companion.wit().quip(Voice.MAYBE_NOT);
                 waitUntil = companion.tickCount + 400;
             }
             return true;

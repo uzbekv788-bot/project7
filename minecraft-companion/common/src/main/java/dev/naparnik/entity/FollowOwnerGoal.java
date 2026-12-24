@@ -220,7 +220,9 @@ final class FollowOwnerGoal extends Goal {
     private void makeWay(double distance) {
         if (blocked == BLOCKED + 1) {
             companion.getNavigation().stop();
-            companion.shout(Voice.ASK);
+            if (!companion.wit().quip(Voice.SEEN_LISBON)) {
+                companion.shout(Voice.ASK);
+            }
         }
         if (blocked > LOST) {
             blocked = 0;

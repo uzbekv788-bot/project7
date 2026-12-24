@@ -44,7 +44,7 @@ public final class Actions {
             case PROSPECT -> {
                 companion.startProspecting(ahead);
                 companion.say("prospect", 0);
-                companion.wit().answer(Voice.POINT_TAKEN);
+                companion.wit().answer(Voice.GREAT_TIME);
             }
             case COLLECT -> collect(companion, player);
             case CLEAR_LIST -> {
@@ -53,7 +53,7 @@ public final class Actions {
                 }
                 companion.wishes().clear();
                 companion.syncOreList();
-                companion.wit().answer(Voice.OKAY_WELL);
+                companion.wit().answer(Voice.WHY_NOT);
             }
             case PHRASE -> companion.wit().recite();
             case BUILD_HOUSE -> build(companion, player, Blueprint.Type.HOUSE, 3, ahead);
@@ -69,7 +69,7 @@ public final class Actions {
             case DEPOSIT -> {
                 if (companion.homeHere() == null) {
                     companion.say("no_home", 0);
-                    companion.wit().answer(Voice.OKAY_WELL);
+                    companion.wit().answer(Voice.MAYBE_NOT);
                 } else {
                     companion.goDeposit();
                     companion.wit().answer(Voice.POINT_TAKEN);
@@ -101,7 +101,7 @@ public final class Actions {
             }
             case SKIN -> companion.changeSkin((companion.skin() + 1) % CompanionEntity.SKINS);
             case STATUS -> {
-                companion.wit().answer(Voice.OKAY_WELL);
+                companion.wit().answer(Voice.NO_PROBLEM);
                 status(companion);
             }
         }
@@ -112,7 +112,8 @@ public final class Actions {
         companion.say(phrase, 0);
         companion.wit().answer(switch (order) {
             case FOLLOW -> Voice.NO_PROBLEM;
-            case STAY -> Voice.OKAY_WELL;
+            case STAY -> Voice.OKAY_BYE;
+            case HUNT -> Voice.GREAT_TIME;
             default -> Voice.POINT_TAKEN;
         });
     }
@@ -120,12 +121,12 @@ public final class Actions {
     private static void leadHome(CompanionEntity companion, ServerPlayer player) {
         if (!companion.hasHome()) {
             companion.say("no_home", 0);
-            companion.wit().answer(Voice.OKAY_WELL);
+            companion.wit().answer(Voice.MAYBE_NOT);
             return;
         }
         if (companion.homeHere() != null && companion.homeHere().closerThan(player.blockPosition(), 8.0D)) {
             companion.say("home_here", 0);
-            companion.wit().answer(Voice.OKAY_WELL);
+            companion.wit().answer(Voice.MAYBE_NOT);
             return;
         }
         order(companion, Order.LEAD, "lead");
@@ -139,7 +140,7 @@ public final class Actions {
             companion.startErrand(player.getDirection(), OreList.endless(kind, amount));
         }
         companion.say("fetch", 0, Component.translatable(kind.key()));
-        companion.wit().answer(Voice.POINT_TAKEN);
+        companion.wit().answer(Voice.GREAT_TIME);
     }
 
     /** Off for everything on the list. He does not come back before he has got it all. */
@@ -148,7 +149,7 @@ public final class Actions {
         boolean here = companion.level().dimension() == Level.OVERWORLD;
         if (list.isEmpty() || !here) {
             companion.say(here ? "list_empty" : "list_elsewhere", 0);
-            companion.wit().answer(Voice.OKAY_WELL);
+            companion.wit().answer(Voice.MAYBE_NOT);
             return;
         }
         if (list.isDone()) {
@@ -156,7 +157,7 @@ public final class Actions {
         }
         companion.startErrand(player.getDirection(), list);
         companion.say("list_go", 0, list.describe());
-        companion.wit().answer(Voice.POINT_TAKEN);
+        companion.wit().answer(Voice.COME_ON);
     }
 
     /** Buttons of the list: one more or one less of an ore. Their numbers come after those of all actions. */
@@ -192,7 +193,7 @@ public final class Actions {
             }
         }
         companion.say(given > 0 ? "take_it" : "nothing", 0);
-        companion.wit().answer(given > 0 ? Voice.POINT_TAKEN : Voice.OKAY_WELL);
+        companion.wit().answer(given > 0 ? Voice.POINT_TAKEN : Voice.MAYBE_NOT);
     }
 
     /** The owner used up a stack while building: pass them the same block. */

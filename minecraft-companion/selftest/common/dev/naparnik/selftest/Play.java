@@ -55,6 +55,8 @@ final class Play {
     private final Zombie guide;
     private final Random random;
     private final ArrayDeque<Step> script = new ArrayDeque<>();
+    private final Map<String, Runnable> events = new java.util.HashMap<>();
+    private final Set<dev.naparnik.entity.Voice> heard = java.util.EnumSet.noneOf(dev.naparnik.entity.Voice.class);
     private final ArrayDeque<Vec3> track = new ArrayDeque<>();
     private final Set<BlockPos> diamonds = new HashSet<>();
     private final Set<BlockPos> refused = new HashSet<>();
@@ -66,6 +68,7 @@ final class Play {
     private int since;
     private int pressedAt = -1;
     private int saidBefore;
+    private int saidLines;
     private Action pressed;
     private Order lastOrder;
     private boolean pressing;
@@ -104,8 +107,110 @@ final class Play {
         return this;
     }
 
+    /** Something happens at the beginning of this part. */
+    private Play when(String what, Mood mood, int length, Runnable event) {
+        events.put(what, event);
+        return then(what, null, mood, length, () -> false);
+    }
+
+    private Mob attacker(EntityType<? extends Mob> type, int near, int far) {
+        Mob mob = type.create(level);
+        BlockPos spot = spotNear(near, far);
+        spot = spot == null ? owner.blockPosition().south(2) : spot;
+        mob.moveTo(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D, 0.0F, 0.0F);
+        mob.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET)); // the sun is shining
+        mob.setPersistenceRequired();
+        level.addFreshEntity(mob);
+        mob.setTarget(owner);
+        return mob;
+    }
+
+    /** An ordinary afternoon in which there is an occasion for every line he has, with all the minutes between them. */
+    private void everyLine() {
+        BooleanSupplier never = () -> false;
+        then("meets him", null, Mood.STILL, 100, never);
+        then("no home yet", Action.LEAD_HOME, Mood.STILL, 80, never);
+        then("how is he", Action.STATUS, Mood.STILL, 80, never);
+        then("stay", Action.STAY, Mood.STILL, 100, never);
+        then("goes off alone", null, Mood.OWN_BUSINESS, 900, never);
+        when("a villager comes along", Mood.STILL, 500, () -> {
+            Mob villager = EntityType.VILLAGER.create(level);
+            villager.moveTo(pat.getX() + 1.0D, pat.getY(), pat.getZ() + 1.0D, 0.0F, 0.0F);
+            level.addFreshEntity(villager);
+        });
+        then("call", Action.CALL, Mood.STILL, 200, never);
+        when("hits him", Mood.STILL, 120, () -> pat.hurt(level.damageSources().playerAttack(owner), 1.0F));
+        when("gives him a sword", Mood.STILL, 100, () -> {
+            dev.naparnik.entity.CompanionMenu menu = new dev.naparnik.entity.CompanionMenu(1, owner.getInventory(), pat);
+            owner.getInventory().setItem(9, new ItemStack(Items.IRON_SWORD));
+            menu.quickMoveStack(owner, 6 + CompanionEntity.STORAGE_SIZE);
+            menu.removed(owner);
+            for (int i = 0; i < pat.storage().getContainerSize(); i++) { // from now on the old way
+                if (GunBridge.isGun(pat.storage().getItem(i)) || GunBridge.isAmmo(pat.storage().getItem(i))) {
+                    pat.storage().setItem(i, ItemStack.EMPTY);
+                }
+            }
+            if (GunBridge.isGun(pat.getMainHandItem())) {
+                pat.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            }
+        });
+        then("the list", Action.COLLECT, Mood.STILL, 100, never);
+        then("no list after all", Action.CLEAR_LIST, Mood.STILL, 80, never);
+        then("diamonds", Action.DIAMONDS, Mood.STILL, 100, never);
+        then("follow", Action.FOLLOW, Mood.STILL, 100, never);
+        then("mine", Action.MINE, Mood.STILL, 60, never);
+        then("follow again", Action.FOLLOW, Mood.STILL, 200, never);
+        for (int i = 0; i < 4; i++) {
+            when("zombie " + i, Mood.STILL, 500, () -> attacker(EntityType.ZOMBIE, 5, 9));
+        }
+        when("a tough one", Mood.STILL, 1100, () -> {
+            Mob tough = attacker(EntityType.HUSK, 5, 9);
+            tough.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(110.0D);
+            tough.setHealth(110.0F);
+            tough.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        });
+        when("one behind the owner", Mood.STILL, 1300, () -> {
+            Mob mob = attacker(EntityType.HUSK, 9, 12);
+            owner.setYRot((float) Math.toDegrees(Math.atan2(mob.getZ() - owner.getZ(), mob.getX() - owner.getX())) + 90.0F); // the other way
+            owner.setYHeadRot(owner.getYRot());
+        });
+        when("a crowd", Mood.STILL, 1400, () -> {
+            for (int i = 0; i < 5; i++) {
+                attacker(EntityType.HUSK, 6, 11);
+            }
+        });
+        when("a chest full of blocks", Mood.STILL, 40, () -> {
+            BlockPos chest = owner.blockPosition().offset(2, 0, 2);
+            level.setBlock(chest, Blocks.CHEST.defaultBlockState(), 3);
+            for (int i = 0; i < 9; i++) {
+                ((net.minecraft.world.Container) level.getBlockEntity(chest)).setItem(i, new ItemStack(Items.COBBLESTONE, 64));
+            }
+            pat.setHome(chest.north());
+        });
+        then("tower", Action.BUILD_TOWER, Mood.STILL, 1500, () -> pat.order() != Order.BUILD);
+        then("follow after the tower", Action.FOLLOW, Mood.STILL, 100, never);
+        then("stands around", null, Mood.STILL, 3200, () -> heard.contains(dev.naparnik.entity.Voice.CAN_WE_GO));
+        then("mine alone", Action.MINE, Mood.OWN_BUSINESS, 500, never);
+        when("he finds diamonds", Mood.OWN_BUSINESS, 160, () -> {
+            for (BlockPos pos : BlockPos.betweenClosed(pat.blockPosition().offset(-3, 0, -3), pat.blockPosition().offset(3, 1, 3))) {
+                if (level.getBlockState(pos).is(BlockTags.BASE_STONE_OVERWORLD) || level.getBlockState(pos).is(BlockTags.DIRT)) {
+                    level.setBlock(pos.immutable(), Blocks.DIAMOND_ORE.defaultBlockState(), 3);
+                }
+            }
+        });
+        then("goes to see him", null, Mood.WITH_HIM, 900, () -> heard.contains(dev.naparnik.entity.Voice.FINALLY));
+        when("the last word", Mood.STILL, 40, () -> {
+            List<dev.naparnik.entity.Voice> missing = java.util.Arrays.stream(dev.naparnik.entity.Voice.values()).filter(line -> line.isLine() && !heard.contains(line)).toList();
+            note("heard " + heard.size() + " lines, missing " + missing);
+        });
+    }
+
     void writeScript() {
         BooleanSupplier never = () -> false;
+        if ("voice".equals(System.getenv("PLAY_SCRIPT"))) {
+            everyLine();
+            return;
+        }
         if ("home".equals(System.getenv("PLAY_SCRIPT"))) {
             then("this is home", Action.SET_HOME, Mood.STILL, 40, never);
             then("walk off", null, Mood.OWN_BUSINESS, 900, never);
@@ -266,6 +371,9 @@ final class Play {
         walked = 0;
         before = items();
         note("== " + where());
+        if (events.containsKey(step.name)) {
+            events.get(step.name).run();
+        }
         if (step.press != null) {
             press(step.press);
         }
@@ -297,6 +405,13 @@ final class Play {
     }
 
     private void watch() {
+        if (pat.wit().said() != saidLines) {
+            saidLines = pat.wit().said();
+            if (saidLines > 0 && pat.wit().last() != null) {
+                heard.add(pat.wit().last());
+                note("SAYS " + pat.wit().last());
+            }
+        }
         if (pressedAt >= 0 && age - pressedAt == 12) {
             if (pat.wit().said() == saidBefore) {
                 fault("no answer", pressed + " " + where());

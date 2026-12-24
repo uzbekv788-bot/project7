@@ -445,7 +445,10 @@ public final class SelfTest {
         ServerPlayer owner = player(feet, "listener");
         CompanionEntity companion = hire(owner);
         companion.setStance(dev.naparnik.entity.Stance.PASSIVE);
-        Runnable later = () -> companion.tickCount += 7000;
+        Runnable later = () -> {
+            companion.tickCount += 7000;
+            owner.moveTo(feet.getX() + (owner.getX() < feet.getX() + 1 ? 4.0D : 0.5D), feet.getY(), feet.getZ() + 0.5D, 0.0F, 0.0F); // not bored yet
+        };
         List<Mob> crowd = new ArrayList<>();
         java.util.function.BiConsumer<EntityType<? extends Mob>, BlockPos> threat = (type, pos) -> {
             Mob mob = enemy(type, pos);
@@ -462,8 +465,8 @@ public final class SelfTest {
                 new Beat("introduces himself", () -> { }, Voice.MY_NAME),
                 new Beat("is hit by the owner", () -> companion.hurt(level.damageSources().playerAttack(owner), 1.0F), Voice.HUG_OR_HIT),
                 new Beat("does not repeat himself", () -> companion.hurt(level.damageSources().playerAttack(owner), 1.0F), null),
-                new Beat("is told to stay", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_WELL),
-                new Beat("has no home to lead to", () -> Actions.perform(companion, owner, Action.LEAD_HOME), Voice.OKAY_WELL),
+                new Beat("is told to stay", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_BYE),
+                new Beat("has no home to lead to", () -> Actions.perform(companion, owner, Action.LEAD_HOME), Voice.MAYBE_NOT),
                 new Beat("gets bread", () -> {
                     ItemEntity bread = new ItemEntity(level, companion.getX() + 0.5D, companion.getY(), companion.getZ(), new ItemStack(Items.BREAD));
                     thrower.accept(bread, owner);
@@ -479,12 +482,12 @@ public final class SelfTest {
                 new Beat("answers mine", () -> Actions.perform(companion, owner, Action.MINE), Voice.POINT_TAKEN),
                 new Beat("answers mine again", () -> Actions.perform(companion, owner, Action.MINE), Voice.POINT_TAKEN),
                 new Beat("answers in the middle of a sentence", () -> {
-                    companion.shoutNow(Voice.OKAY_WELL);
+                    companion.shoutNow(Voice.OKAY_BYE);
                     Actions.perform(companion, owner, Action.FOLLOW);
                 }, Voice.NO_PROBLEM),
-                new Beat("answers stay again", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_WELL),
+                new Beat("answers stay again", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_BYE),
                 new Beat("answers a chat order", () -> ChatEar.hear(owner, "за мной"), Voice.NO_PROBLEM),
-                new Beat("answers a question", () -> Actions.perform(companion, owner, Action.STATUS), Voice.OKAY_WELL),
+                new Beat("answers a question", () -> Actions.perform(companion, owner, Action.STATUS), Voice.NO_PROBLEM),
                 new Beat("is called", () -> Companions.callAll(owner), Voice.HI),
                 new Beat("is called again", () -> Companions.callAll(owner), Voice.HI),
                 new Beat("meets a crowd", () -> {
@@ -550,8 +553,39 @@ public final class SelfTest {
                     villager[0] = enemy(EntityType.VILLAGER, companion.blockPosition().offset(2, 0, 0));
                     villager[0].setNoAi(true);
                 }, Voice.MY_NAME),
-                new Beat("finishes the sentence before he shouts", () -> {
+                new Beat("asks the villager about the owner", () -> {
+                    companion.setOrder(Order.STAY);
+                    companion.tickCount += 7000;
+                    owner.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 34.5D, 0.0F, 0.0F);
+                }, Voice.SEEN_LISBON),
+                new Beat("is given a list", () -> {
                     villager[0].discard();
+                    later.run();
+                    companion.wishes().want(dev.naparnik.job.OreKind.COAL, 4);
+                    Actions.perform(companion, owner, Action.COLLECT);
+                }, Voice.COME_ON),
+                new Beat("has the list taken away", () -> Actions.perform(companion, owner, Action.CLEAR_LIST), Voice.WHY_NOT),
+                new Beat("has no list", () -> Actions.perform(companion, owner, Action.COLLECT), Voice.MAYBE_NOT),
+                new Beat("is sent for diamonds", () -> Actions.perform(companion, owner, Action.DIAMONDS), Voice.GREAT_TIME),
+                new Beat("is sent hunting", () -> Actions.perform(companion, owner, Action.HUNT), Voice.GREAT_TIME),
+                new Beat("wants to go on", () -> {
+                    companion.setOrder(Order.FOLLOW);
+                    companion.tickCount += 7000;
+                }, Voice.CAN_WE_GO),
+                new Beat("has fought the same one for a long time", () -> {
+                    later.run();
+                    threat.accept(EntityType.HUSK, companion.blockPosition().offset(0, 0, 2));
+                    companion.setTarget(crowd.get(0));
+                    companion.wit().tick();
+                    companion.tickCount += 300;
+                    slay.run();
+                }, Voice.ANNOYING),
+                new Beat("has beaten one with his sword", () -> {
+                    companion.tickCount += 500;
+                    threat.accept(EntityType.HUSK, companion.blockPosition().offset(0, 0, 2));
+                    slay.run();
+                }, Voice.TWEAKED),
+                new Beat("finishes the sentence before he shouts", () -> {
                     later.run();
                     companion.hurt(level.damageSources().playerAttack(owner), 1.0F);
                     companion.shout(Voice.FAR);

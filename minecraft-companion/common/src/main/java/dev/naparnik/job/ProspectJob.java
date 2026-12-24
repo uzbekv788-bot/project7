@@ -170,7 +170,7 @@ public final class ProspectJob implements Job {
         }
         if (isRunningOutOfPickaxes()) { // and no trees anywhere to make one
             companion.say("no_pickaxe", 0);
-            companion.wit().say(Voice.OKAY_WELL);
+            companion.wit().say(Voice.MAYBE_NOT);
             companion.setOrder(Order.FOLLOW);
             return;
         }

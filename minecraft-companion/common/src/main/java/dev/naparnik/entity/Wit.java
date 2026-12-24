@@ -27,6 +27,10 @@ public final class Wit {
     /** The one whose voice it is. */
     private static final int SKIN = 0;
     private static final int CROWD = 4;
+    /** Fighting the same one for so long is no fun any more. */
+    private static final int LONG_FIGHT = 160;
+    /** The owner has been in the same place for so long that he would like to go on. */
+    private static final int BORED = 1800;
     /** Between two merry remarks in a fight. */
     private static final int CHEER_GAP = 400;
     /** After so long he says hello again when the owner opens his bag. */
@@ -40,8 +44,16 @@ public final class Wit {
     private LivingEntity warnedAbout;
     private int warnedUntil;
     private boolean won;
+    private int wonAt;
     /** The owner has killed somebody who was after him. */
     private boolean saved;
+    /** The last one he has beaten was a nuisance, or has got to know his sword. */
+    private boolean annoyed;
+    private boolean struck;
+    @Nullable
+    private LivingEntity opponent;
+    private int opponentSince;
+    private int lastFight;
     private int nextCheer;
     private int cheers;
     private int recited;
@@ -139,17 +151,29 @@ public final class Wit {
 
     /** He or the owner has killed a monster. */
     public void onKill(LivingEntity victim, boolean his) {
-        won |= victim instanceof Enemy;
+        if (victim instanceof Enemy) {
+            won = true;
+            wonAt = companion.tickCount;
+        }
+        annoyed |= victim instanceof Enemy && victim == opponent && companion.tickCount - opponentSince > LONG_FIGHT;
+        struck |= his && victim instanceof Enemy && !GunBridge.isGun(companion.getMainHandItem()) && companion.distanceToSqr(victim) < 25.0D;
         saved |= !his && victim instanceof Mob mob && mob.getTarget() == companion;
     }
 
     /** Fighting side by side puts him in a good mood. */
     private void cheer() {
-        Voice line = saved && last != Voice.THANKS ? Voice.THANKS : cheers % 3 == 1 ? Voice.THANKS_FOR_TIME : Voice.BOYS;
+        Voice line = saved && last != Voice.THANKS ? Voice.THANKS
+                : annoyed && isRested(Voice.ANNOYING) ? Voice.ANNOYING
+                : struck && cheers % 3 == 2 && isRested(Voice.TWEAKED) ? Voice.TWEAKED
+                : cheers % 3 == 1 ? Voice.THANKS_FOR_TIME : Voice.BOYS;
         if (companion.tickCount >= nextCheer && !companion.isShouting() && say(line)) {
             nextCheer = companion.tickCount + CHEER_GAP;
             cheers++;
         }
+    }
+
+    private boolean isRested(Voice line) {
+        return companion.tickCount >= resting.getOrDefault(line, 0);
     }
 
     void onHurt(DamageSource source) {
@@ -159,7 +183,15 @@ public final class Wit {
     }
 
     /** Twice a second. */
-    void tick() {
+    public void tick() {
+        LivingEntity target = companion.getTarget();
+        if (target != null) {
+            opponentSince = target == opponent ? opponentSince : companion.tickCount;
+            opponent = target;
+            lastFight = companion.tickCount;
+        } else if (companion.tickCount - lastFight > 200) { // until then he may just have stepped back for a moment
+            opponent = null;
+        }
         Player owner = companion.owner();
         if (owner == null || !owner.isAlive() || companion.isShouting()) {
             return;
@@ -176,7 +208,7 @@ public final class Wit {
         }
         if (warnedAbout != null) {
             if (warnedAbout.isDeadOrDying()) {
-                quip(Voice.THOUGHT_SO);
+                say(Voice.THOUGHT_SO); // whatever he has said a moment ago
                 warnedAbout = null;
             } else if (warnedAbout.isRemoved() || companion.tickCount > warnedUntil) {
                 warnedAbout = null;
@@ -193,19 +225,28 @@ public final class Wit {
         }
         boolean together = companion.getTarget() != null && owner.getLastHurtMob() instanceof Enemy
                 && owner.tickCount - owner.getLastHurtMobTimestamp() < 60;
-        if (near && (won || together)) {
+        boolean audible = companion.distanceToSqr(owner) < 400.0D;
+        if ((won || together) && audible) {
             cheer();
         }
-        won = false;
-        saved = false;
+        if (audible || companion.tickCount - wonAt > 300) { // else he tells the owner when he is back
+            won = false;
+            saved = false;
+            annoyed = false;
+            struck = false;
+        }
+        if (near && companion.order() == Order.FOLLOW && target == null && companion.tickCount - lastFight > 600 && companion.ownerIdleTime() > BORED) {
+            quip(Voice.CAN_WE_GO);
+        }
         if (companion.tickCount % 40 < 10 && companion.getTarget() == null) {
-            meetVillagers();
+            meetVillagers(companion.distanceToSqr(owner) > 24.0D * 24.0D);
         }
     }
 
-    private void meetVillagers() {
+    /** Introduces himself, or asks them where the owner has got to. */
+    private void meetVillagers(boolean lost) {
         for (AbstractVillager villager : companion.level().getEntitiesOfClass(AbstractVillager.class, companion.getBoundingBox().inflate(4.0D, 2.0D, 4.0D))) {
-            if (villager.isAlive() && !villager.isSleeping() && companion.hasLineOfSight(villager) && quip(Voice.MY_NAME)) {
+            if (villager.isAlive() && !villager.isSleeping() && companion.hasLineOfSight(villager) && quip(lost ? Voice.SEEN_LISBON : Voice.MY_NAME)) {
                 companion.getLookControl().setLookAt(villager, 60.0F, 60.0F);
                 return;
             }

@@ -49,7 +49,7 @@ public final class FarmJob implements Job {
             BlockPos field = findField();
             if (field == null) {
                 companion.say("no_field", 0);
-                companion.wit().say(Voice.OKAY_WELL);
+                companion.wit().say(Voice.MAYBE_NOT);
                 return false;
             }
             companion.setAnchor(field);

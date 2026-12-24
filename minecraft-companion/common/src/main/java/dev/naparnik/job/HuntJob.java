@@ -76,7 +76,7 @@ public final class HuntJob implements Job {
                     return true;
                 }
                 companion.say("no_game", 0);
-                companion.wit().say(Voice.OKAY_WELL);
+                companion.wit().say(Voice.MAYBE_NOT);
                 return false;
             }
         }
