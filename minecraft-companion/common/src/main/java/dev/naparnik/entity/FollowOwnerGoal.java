@@ -60,18 +60,23 @@ final class FollowOwnerGoal extends Goal {
         }
         double start = companion.isExploring() ? ExploreGoal.LEASH : isLeftInWater() ? 1.5D : START;
         return !owner.isSpectator() && companion.isFollowing() && !companion.isDowned()
-                && !companion.isPassenger() && (companion.distanceToSqr(owner) > start * start || !companion.isExploring() && isOnAnotherFloor());
+                && !companion.isPassenger() && (companion.distanceToSqr(owner) > start * start || !companion.isExploring() && isOnAnotherFloor() || isExpected());
     }
 
     @Override
     public boolean canContinueToUse() {
         return owner == companion.owner() && owner.isAlive() && !owner.isSpectator() && companion.isFollowing() && !companion.isDowned()
-                && !companion.isPassenger() && (ladder.isOnIt() || isOnAnotherFloor() || companion.distanceToSqr(owner) > STOP * STOP || isLeftInWater() && companion.distanceToSqr(owner) > 2.0D);
+                && !companion.isPassenger() && (ladder.isOnIt() || isOnAnotherFloor() || isExpected() || companion.distanceToSqr(owner) > STOP * STOP || isLeftInWater() && companion.distanceToSqr(owner) > 2.0D);
     }
 
     /** Upstairs or downstairs: close as the crow flies, but not with him. */
     private boolean isOnAnotherFloor() {
         return Math.abs(owner.getY() - companion.getY()) > 2.2D && owner.onGround() && !companion.isInWater() && !companion.hasLineOfSight(owner);
+    }
+
+    /** He has something for the owner, and only hands it over when he is right there. */
+    private boolean isExpected() {
+        return companion.isCatchingUp() && companion.isAwayFrom(owner);
     }
 
     /** The owner is ashore already, so he should get out too. */

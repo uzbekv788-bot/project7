@@ -102,6 +102,8 @@ public class CompanionEntity extends PlatformCompanion {
     private int restTicks;
     private int eatCooldown;
     private boolean snapshotSuppressed;
+    @Nullable
+    private ChunkPos loadedAround;
 
     @Nullable
     private BlockPos home;
@@ -461,7 +463,7 @@ public class CompanionEntity extends PlatformCompanion {
 
     /** Too far to hand them something. */
     public boolean isAwayFrom(Player owner) {
-        return distanceTo(owner) > 5.5F || Math.abs(owner.getY() - getY()) > 2.6D;
+        return distanceTo(owner) > 5.5F || Math.abs(owner.getY() - getY()) > 2.6D && !hasLineOfSight(owner);
     }
 
     /** Something to hunt that he has not tried in vain. */
@@ -621,6 +623,7 @@ public class CompanionEntity extends PlatformCompanion {
 
     /** Far from every player, but at work or knocked out there. */
     private void stayLoaded() {
+        loadedAround = chunkPosition();
         if (order().isJob() && owner() != null) {
             serverLevel().getChunkSource().addRegionTicket(FAR_AWAY, chunkPosition(), 3, chunkPosition());
         }
@@ -636,8 +639,8 @@ public class CompanionEntity extends PlatformCompanion {
             }
             Companions.track(this);
         }
-        if (!level().isClientSide && tickCount % 80 == 0) {
-            stayLoaded();
+        if (!level().isClientSide && (tickCount % 80 == 0 || !chunkPosition().equals(loadedAround))) {
+            stayLoaded(); // at once in every new chunk: running he would be out of the loaded part in no time, and stand still there forever
         }
         super.tick();
         if (!level().isClientSide && isDowned()) {
@@ -677,11 +680,11 @@ public class CompanionEntity extends PlatformCompanion {
                 leftBehind = 0;
                 Companions.catchUp(this, owner);
             }
-            catchingUp &= distanceToSqr(owner) > 25.0D || Math.abs(owner.getY() - getY()) > 2.5D;
+            catchingUp &= isAwayFrom(owner);
         } else if (order() != Order.MINE) {
             catchingUp = false;
         } else if (catchingUp) {
-            if (distanceToSqr(owner) < 25.0D) {
+            if (!isAwayFrom(owner)) {
                 catchingUp = false;
                 anchor = blockPosition();
                 jobRevision++;

@@ -734,7 +734,7 @@ public final class ProspectJob implements Job {
             companion.getNavigation().stop();
             return; // waits until they are back in the game
         }
-        if (companion.distanceTo(owner) < 6.0F && Math.abs(owner.getY() - companion.getY()) < 3.0D) {
+        if (!companion.isAwayFrom(owner)) {
             stage = Stage.REPORT;
             pause = 0;
             return;

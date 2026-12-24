@@ -56,6 +56,11 @@ final class LeadHomeGoal extends Goal {
     /** He has cut his way up: the part of the thread that runs through the mine is of no use any more. */
     private boolean climbed;
     private int noWayTo;
+    /** Where he has run after the owner lately, and how often. Again and again in the same place means that they go round in circles. */
+    @Nullable
+    private BlockPos chaseSpot;
+    private int chases;
+    private int noChaseUntil;
     private int highest;
     private double nearestExit;
     private int highestSince;
@@ -130,7 +135,11 @@ final class LeadHomeGoal extends Goal {
             nextLook = companion.tickCount + 40;
         }
         if (companion.tickCount % 5 == 0) {
-            overtaken = exit == null && (isOvertaken() || isOwnerAbove(3.0D) && Scout.isUnderground(companion.level(), companion.blockPosition()));
+            boolean before = overtaken;
+            overtaken = exit == null && companion.tickCount > noChaseUntil && (isOvertaken() || isOwnerAbove(3.0D) && Scout.isUnderground(companion.level(), companion.blockPosition()));
+            if (overtaken && !before) {
+                countChase();
+            }
         }
         if (overtaken && behind > 3.0D && catchUp(behind)) {
             return;
@@ -338,6 +347,20 @@ final class LeadHomeGoal extends Goal {
         return best;
     }
 
+    /** Leads on regardless for a while once he has run back to the same place too often. */
+    private void countChase() {
+        BlockPos spot = owner.blockPosition();
+        if (chaseSpot == null || !chaseSpot.closerThan(spot, 12.0D)) {
+            chaseSpot = spot;
+            chases = 0;
+        }
+        if (++chases > 3) {
+            chaseSpot = null;
+            overtaken = false;
+            noChaseUntil = companion.tickCount + 600;
+        }
+    }
+
     /** The owner knows the way for the moment: run after them instead of standing there and calling. */
     private boolean catchUp(double behind) {
         if (--pathTimer <= 0 && (companion.onGround() || companion.isInWater())) {
@@ -417,7 +440,10 @@ final class LeadHomeGoal extends Goal {
             }
         }
         Path path = companion.getNavigation().createPath(next, 1);
-        if (path != null) {
+        if (path != null && path.canReach() && point > 0 && next.closerThan(companion.blockPosition(), 8.0D) && !leadsTo(path, next)) {
+            digging = true; // they jumped down here on the way there, and walking round it takes far too long
+            resetProgress();
+        } else if (path != null) {
             companion.getNavigation().moveTo(path, 1.0D);
         }
     }
@@ -427,9 +453,10 @@ final class LeadHomeGoal extends Goal {
         return leadsTo(path, next);
     }
 
-    /** The game also looks for paths to thin air, and ends them on the ground far below. */
-    private static boolean leadsTo(@Nullable Path path, BlockPos goal) {
-        return path != null && path.canReach() && path.getEndNode() != null && Math.abs(path.getEndNode().y - goal.getY()) <= 1;
+    /** The game also looks for paths to thin air, and ends them on the ground far below. Nor is a long way round what the owner expects. */
+    private boolean leadsTo(@Nullable Path path, BlockPos goal) {
+        return path != null && path.canReach() && path.getEndNode() != null && Math.abs(path.getEndNode().y - goal.getY()) <= 1
+                && path.getNodeCount() <= 2.0D * companion.hands().distanceTo(goal, false) + 8.0D;
     }
 
     /** No thread to follow: up to the surface first, then across the country in short stretches. */

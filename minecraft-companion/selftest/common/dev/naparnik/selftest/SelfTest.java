@@ -261,6 +261,10 @@ public final class SelfTest {
             partners();
             return;
         }
+        if ("house".equals(System.getenv("SELFTEST_ONLY"))) {
+            houseFromAfar();
+            return;
+        }
         if ("steps".equals(System.getenv("SELFTEST_ONLY"))) { // the whole water part, with a log
             swimming();
             waterTraps();
@@ -279,6 +283,8 @@ public final class SelfTest {
             trailCutShort();
             stumbling();
             giftBeforeUnloading();
+            woodFromALedge();
+            houseFromAfar();
             creeperAlone();
             return;
         }
@@ -302,6 +308,8 @@ public final class SelfTest {
             trailCutShort();
             stumbling();
             giftBeforeUnloading();
+            woodFromALedge();
+            houseFromAfar();
             creeperAlone();
             return;
         }
@@ -372,6 +380,8 @@ public final class SelfTest {
         trailCutShort();
         stumbling();
         giftBeforeUnloading();
+        woodFromALedge();
+        houseFromAfar();
         creeperAlone();
         partners();
         lostProspector();
@@ -977,6 +987,20 @@ public final class SelfTest {
             }
             return time > 200 && CompanionEntity.stumbles() == deliberate;
         }, () -> describe(companion)));
+    }
+
+    /** On a ledge three blocks above the owner, with a bag full of wood for them. */
+    private static void woodFromALedge() {
+        BlockPos feet = arena();
+        fill(feet.offset(1, 0, -1), feet.offset(3, 2, 1), Blocks.STONE.defaultBlockState());
+        ServerPlayer owner = player(feet, "below");
+        CompanionEntity companion = hire(owner);
+        companion.teleportTo(feet.getX() + 1.5D, feet.getY() + 3, feet.getZ() + 0.5D);
+        while (!companion.isStorageFull()) {
+            companion.storage().addItem(new ItemStack(Items.OAK_LOG, 64));
+        }
+        Actions.perform(companion, owner, Action.CHOP);
+        CASES.add(new Case("hands over wood from a ledge", 200, () -> owner.getInventory().countItem(Items.OAK_LOG) > 64, () -> describe(companion)));
     }
 
     /** He is given something, and a moment later the part of the world he is in is unloaded. */
@@ -1748,6 +1772,22 @@ public final class SelfTest {
         CASES.add(new Case("build a " + name, deadline, () -> companion.order() == Order.FOLLOW && missing(steps).isEmpty()
                 && steps.stream().filter(s -> s.part() == dev.naparnik.job.Blueprint.Part.DOOR_LOWER || s.part() == dev.naparnik.job.Blueprint.Part.LADDER)
                 .allMatch(s -> !level.getBlockState(s.pos()).isAir()),
+                () -> describe(companion) + " missing " + missing(steps)));
+    }
+
+    /** Not nearly enough blocks, and the next trees are a good way off. */
+    private static void houseFromAfar() {
+        BlockPos feet = arena();
+        ServerPlayer player = player(feet, "settler");
+        CompanionEntity companion = hire(player);
+        companion.storage().addItem(new ItemStack(Items.OAK_LOG, 20));
+        companion.storage().addItem(new ItemStack(Items.GLASS_PANE, 16));
+        for (int i = 0; i < 12; i++) {
+            tree(feet.offset(32 + i % 2 * 8, 0, -20 + i / 2 * 8));
+        }
+        Actions.perform(companion, player, Action.BUILD_HOUSE);
+        List<dev.naparnik.job.Blueprint.Step> steps = companion.blueprint().steps();
+        CASES.add(new Case("build a house with wood from afar", 4800, () -> companion.order() == Order.FOLLOW && missing(steps).isEmpty(),
                 () -> describe(companion) + " missing " + missing(steps)));
     }
 

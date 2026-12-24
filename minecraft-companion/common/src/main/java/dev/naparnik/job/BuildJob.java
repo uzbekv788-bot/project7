@@ -60,6 +60,9 @@ public final class BuildJob implements Job {
     private boolean closeEnough;
     @Nullable
     private ChopJob woodRun;
+    /** On his way back from the trees. */
+    @Nullable
+    private Trek wayBack;
     /** The block chosen for a part, so walls do not become a patchwork. */
     private final Map<Part, Item> palette = new HashMap<>();
 
@@ -81,12 +84,19 @@ public final class BuildJob implements Job {
                 return true;
             }
             woodRun = null;
-            if (blocksInBag() < 32) {
+            wayBack = new Trek(companion);
+            if (blocksInBag() < Math.min(32, stepsLeft())) {
                 companion.say("need_blocks", 0, stepsLeft());
                 companion.wit().quip(Voice.NO_YOU_CANT);
                 waitUntil = companion.tickCount + 400;
             }
             return true;
+        }
+        if (wayBack != null) {
+            if (hands.distanceTo(blueprint.outside(), true) > 12.0D && wayBack.to(blueprint.outside(), 6.0D) == Hands.Walk.MOVING) {
+                return true;
+            }
+            wayBack = null;
         }
         if (companion.tickCount < waitUntil && blocksInBag() == 0) {
             return true; // standing by until the owner brings blocks
@@ -335,7 +345,7 @@ public final class BuildJob implements Job {
             return true;
         }
         companion.say("gather_wood", 600, stepsLeft());
-        woodRun = new ChopJob(companion, 24, true);
+        woodRun = ChopJob.trip(companion, Math.min(48, stepsLeft() / 4 + 6)); // four planks each, and some for the door
         return true;
     }
 
