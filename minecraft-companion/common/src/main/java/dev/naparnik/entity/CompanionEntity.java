@@ -930,9 +930,17 @@ public class CompanionEntity extends PlatformCompanion {
 
     /** Calls the owner out loud, so that they hear where he is. */
     public void shout(Voice voice) {
-        if (!shouts() || tickCount < quietUntil) {
-            return;
+        if (shouts() && tickCount >= quietUntil) {
+            shoutNow(voice);
         }
+    }
+
+    public boolean isShouting() {
+        return tickCount < quietUntil;
+    }
+
+    /** Asked for by the owner, so it does not matter whether he is allowed to call by himself. */
+    public void shoutNow(Voice voice) {
         quietUntil = tickCount + 50;
         level().playSound(null, getX(), getEyeY(), getZ(), Naparnik.voices.get(voice).get(), SoundSource.NEUTRAL, voice.volume, 1.0F);
         say(voice.key, 0);

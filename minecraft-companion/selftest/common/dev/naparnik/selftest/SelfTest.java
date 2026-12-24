@@ -172,11 +172,19 @@ public final class SelfTest {
     // ------------------------------------------------------------------ cases
 
     private static void prepare() {
+        if ("explore".equals(System.getenv("SELFTEST_ONLY"))) {
+            for (int i = 0; i < 8; i++) {
+                cave();
+            }
+            return;
+        }
         if ("move".equals(System.getenv("SELFTEST_ONLY"))) {
             swimming();
             keepingUp();
             leftAlone();
             weaponInHand();
+            mining();
+            cave();
             return;
         }
         phrases();
@@ -380,6 +388,19 @@ public final class SelfTest {
         companion.storage().addItem(new ItemStack(Items.IRON_PICKAXE));
         companion.teleportTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 2.5D);
         Actions.perform(companion, player, Action.MINE);
+        boolean[] called = {false};
+        java.util.Set<String> calls = new java.util.LinkedHashSet<>();
+        CASES.add(new Case("shout about iron while mining, not about daylight", 1500, () -> {
+            dev.naparnik.entity.Scout.Find find = companion.scout().last();
+            if (find != null) {
+                calls.add(time + " " + find.kind());
+            }
+            if (!called[0] && find != null && find.kind() == dev.naparnik.entity.Scout.Kind.CAVE) {
+                throw new IllegalStateException("took the open sky for a cave");
+            }
+            called[0] |= companion.isShouting() && find != null && find.kind() == dev.naparnik.entity.Scout.Kind.ORE;
+            return called[0] && count(companion, Items.RAW_IRON) == 2;
+        }, () -> describe(companion) + " calls=" + calls));
         CASES.add(new Case("mine a tunnel with ores, torches and lava", 2600, () -> companion.anchor().getZ() - feet.getZ() > 26
                 && count(companion, Items.RAW_IRON) == 2 && level.getBlockState(hidden).is(Blocks.DIAMOND_ORE) && count(companion, Items.COAL) >= 1 && count(companion, Items.COBBLESTONE) > 20
                 && level.getBlockStates(new net.minecraft.world.phys.AABB(feet).inflate(6, 3, 30)).anyMatch(s -> s.is(Blocks.TORCH))
@@ -648,6 +669,8 @@ public final class SelfTest {
         check("becomes Dexter", companion.skin() == 1 && companion.getName().getString().equals("Декстер"));
         ChatEar.hear(player, "не ори");
         check("stops shouting", !companion.shouts());
+        ChatEar.hear(player, "крикни");
+        check("shouts when told to", companion.isShouting() && !companion.shouts());
         ChatEar.hear(player, "не дерись");
         check("stops fighting", companion.stance() == dev.naparnik.entity.Stance.PASSIVE);
         check("sorts blocks", ItemSense.isBuildingBlock(new ItemStack(Items.COBBLESTONE)) && !ItemSense.isBuildingBlock(new ItemStack(Items.DIAMOND_BLOCK))
@@ -680,15 +703,17 @@ public final class SelfTest {
         fill(feet.offset(-16, 0, -20), feet.offset(16, 24, 46), Blocks.STONE.defaultBlockState());
         fill(feet.offset(0, 0, -16), feet.offset(1, 2, 16), Blocks.AIR.defaultBlockState());
         fill(feet.offset(-13, 0, 16), feet.offset(13, 16, 42), Blocks.AIR.defaultBlockState());
-        ServerPlayer player = player(feet.offset(0, 0, -14), "caver");
+        ServerPlayer player = player(feet.offset(0, 0, -14), "caver" + slot);
         CompanionEntity companion = hire(player);
         companion.teleportTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() - 11.5D);
         boolean[] quiet = {false};
         boolean[] explored = {false};
-        CASES.add(new Case("look around while the owner is busy", 1100, () -> {
+        double[] farthest = {0.0D};
+        CASES.add(new Case("look around while the owner is busy", 1600, () -> {
+            farthest[0] = time > 320 ? Math.max(farthest[0], companion.distanceTo(player)) : 0.0D;
             explored[0] |= time > 320 && companion.distanceTo(player) > 6.5F && companion.order() == Order.FOLLOW;
             return explored[0] && time > 500 && companion.distanceTo(player) < 6.0F;
-        }, () -> describe(companion) + " explored=" + explored[0]));
+        }, () -> describe(companion) + " explored=" + explored[0] + " farthest=" + farthest[0]));
         CASES.add(new Case("call the owner to a huge cave", 700, () -> {
             if (time == 200) {
                 quiet[0] = companion.scout().last() == null;

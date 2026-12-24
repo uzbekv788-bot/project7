@@ -63,6 +63,9 @@ public final class Actions {
             case SHOUT -> {
                 companion.setShouts(!companion.shouts());
                 companion.say(companion.shouts() ? "shout_on" : "shout_off", 0);
+                if (companion.shouts()) {
+                    companion.shoutNow(Voice.FAR); // so that the owner hears what they have switched on
+                }
             }
             case SKIN -> companion.changeSkin((companion.skin() + 1) % CompanionEntity.SKINS);
             case STATUS -> status(companion);

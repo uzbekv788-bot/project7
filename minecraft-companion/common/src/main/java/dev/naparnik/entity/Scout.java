@@ -1,5 +1,6 @@
 package dev.naparnik.entity;
 
+import dev.naparnik.job.HelpKind;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -24,7 +25,7 @@ import java.util.Deque;
  */
 public final class Scout {
     public enum Kind {
-        TREASURE(60, 10), CAVE(60, 48), SPAWNER(200, 8), CHEST(200, 4), ORE(600, 10);
+        TREASURE(60, 10), CAVE(200, 48), SPAWNER(200, 8), CHEST(200, 4), ORE(600, 8), COMMON(2400, 16);
 
         /** Ticks to keep quiet after the previous call, and how close a second find counts as the same one. */
         final int cooldown;
@@ -36,7 +37,8 @@ public final class Scout {
         }
     }
 
-    public record Find(Kind kind, BlockPos pos, Component name) {
+    /** {@code brief}: worth a shout, but not worth waiting for the owner. */
+    public record Find(Kind kind, BlockPos pos, Component name, boolean brief) {
     }
 
     private static final int INTERVAL = 30;
@@ -91,11 +93,22 @@ public final class Scout {
         if (owner == null || order != Order.FOLLOW && order != Order.MINE || owner.distanceToSqr(companion) > 96.0D * 96.0D) {
             return;
         }
-        Find find = look(order == Order.MINE);
+        Find find = look(order == Order.MINE || companion.helpKind() == HelpKind.ORE);
         if (find != null) {
             remember(find);
             pending = find;
             last = find;
+        }
+    }
+
+    /** He is about to dig this ore out, which may be quicker than the next look around. */
+    public void notice(BlockPos pos) {
+        BlockState state = companion.level().getBlockState(pos);
+        Kind kind = classify(state, false);
+        if (pending == null && companion.owner() != null && kind != null && isNews(kind, pos)) {
+            pending = new Find(kind, pos, state.getBlock().getName(), kind != Kind.TREASURE);
+            last = pending;
+            remember(pending);
         }
     }
 
@@ -110,19 +123,20 @@ public final class Scout {
             if (state.isAir()) {
                 continue;
             }
-            Kind kind = classify(state, underground, mining);
+            Kind kind = classify(state, underground);
             if (kind == null || best != null && best.kind.ordinal() <= kind.ordinal() || !isNews(kind, pos)
                     || isOre(kind) && !isInRock(level, pos) || !canSee(pos)) {
                 continue;
             }
-            best = new Find(kind, pos.immutable(), state.getBlock().getName());
+            best = new Find(kind, pos.immutable(), state.getBlock().getName(),
+                    kind == Kind.COMMON || kind == Kind.ORE && mining);
         }
         if (underground && !level.dimensionType().hasCeiling()) {
             Vec3 cave = findBigCave();
             boolean entered = cave != null && insideCave == 0;
             insideCave = cave != null ? 5 : Math.max(0, insideCave - 1);
             if (entered && (best == null || best.kind != Kind.TREASURE) && isNews(Kind.CAVE, BlockPos.containing(cave))) {
-                best = new Find(Kind.CAVE, BlockPos.containing(cave), Component.empty());
+                best = new Find(Kind.CAVE, BlockPos.containing(cave), Component.empty(), false);
             }
         }
         if (best == null && underground && isNews(Kind.CHEST, center)) {
@@ -130,22 +144,21 @@ public final class Scout {
                             c -> isNews(Kind.CHEST, c.blockPosition()) && companion.hasLineOfSight(c))
                     .stream().findFirst().orElse(null);
             if (cart != null) {
-                best = new Find(Kind.CHEST, cart.blockPosition(), cart.getName());
+                best = new Find(Kind.CHEST, cart.blockPosition(), cart.getName(), false);
             }
         }
         return best;
     }
 
-    /** Coal, copper and quartz are everywhere, nobody shouts about those. */
+    /** Coal, copper and quartz are everywhere, so he mentions those only once in a while. */
     @Nullable
-    private static Kind classify(BlockState state, boolean underground, boolean mining) {
+    private static Kind classify(BlockState state, boolean underground) {
         if (BlockSense.isOre(state)) {
             String name = BlockSense.path(state);
             if (name.contains("diamond") || name.contains("emerald") || state.is(Blocks.ANCIENT_DEBRIS)) {
                 return Kind.TREASURE;
             }
-            // While mining he simply takes ordinary ore himself.
-            return mining || name.contains("coal") || name.contains("copper") || name.contains("quartz") ? null : Kind.ORE;
+            return name.contains("coal") || name.contains("copper") || name.contains("quartz") ? Kind.COMMON : Kind.ORE;
         }
         if (!underground) {
             return null;
@@ -154,7 +167,7 @@ public final class Scout {
     }
 
     private static boolean isOre(Kind kind) {
-        return kind == Kind.TREASURE || kind == Kind.ORE;
+        return kind == Kind.TREASURE || kind == Kind.ORE || kind == Kind.COMMON;
     }
 
     private boolean isNews(Kind kind, BlockPos pos) {
@@ -219,8 +232,10 @@ public final class Scout {
         for (int i = 0; i < 8; i++) {
             Vec3 way = Vec3.directionFromRotation(0.0F, i * 45.0F);
             double distance = clip(eye, eye.add(way.scale(AHEAD + 1.0D))).getLocation().distanceTo(eye) - 1.0D;
-            if (distance > 4.0D && isSpacious(eye.add(way.scale(distance)))) {
-                return eye.add(way.scale(distance));
+            Vec3 mouth = eye.add(way.scale(distance));
+            // The way out into the open is not a cave, however much space there is.
+            if (distance > 4.0D && isUnderground(companion.level(), BlockPos.containing(mouth)) && isSpacious(mouth)) {
+                return mouth;
             }
         }
         return null;

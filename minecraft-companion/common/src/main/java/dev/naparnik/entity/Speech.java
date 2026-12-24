@@ -10,7 +10,7 @@ public final class Speech {
             Map.entry("build_done", 2), Map.entry("fine", 3), Map.entry("thanks", 3), Map.entry("diamond", 3),
             Map.entry("low_health", 2), Map.entry("downed", 2), Map.entry("revived", 2), Map.entry("full", 2),
             Map.entry("creeper", 2), Map.entry("called", 3), Map.entry("level_up", 2), Map.entry("shout_far", 3),
-            Map.entry("shout_near", 2), Map.entry("shout_ask", 2), Map.entry("find_treasure", 2), Map.entry("find_ore", 2),
+            Map.entry("shout_near", 2), Map.entry("shout_ask", 2), Map.entry("find_treasure", 2), Map.entry("find_ore", 2), Map.entry("find_common", 2),
             Map.entry("find_cave", 2), Map.entry("look_here", 3), Map.entry("good_night", 2), Map.entry("good_morning", 2),
             Map.entry("evening", 2), Map.entry("idle", 4), Map.entry("got_gun", 2));
 

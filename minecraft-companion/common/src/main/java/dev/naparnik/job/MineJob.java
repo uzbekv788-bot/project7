@@ -68,6 +68,9 @@ public final class MineJob implements Job {
         if (ore == null && companion.tickCount >= nextScan) {
             ore = findOre();
             oreTime = 0;
+            if (ore != null) {
+                companion.scout().notice(ore);
+            }
             nextScan = companion.tickCount + 10;
         }
         if (ore != null) {

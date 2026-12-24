@@ -43,14 +43,16 @@ final class CallOwnerGoal extends Goal {
     public void start() {
         find = companion.scout().pending();
         time = 0;
-        patience = switch (find.kind()) {
+        patience = find.brief() ? 30 : switch (find.kind()) {
             case TREASURE, CAVE -> 330;
             case ORE -> 120;
             default -> 200;
         };
         companion.hands().stopDigging();
         companion.getNavigation().stop();
-        companion.addEffect(new MobEffectInstance(MobEffects.GLOWING, patience, 0, false, false));
+        if (!find.brief()) {
+            companion.addEffect(new MobEffectInstance(MobEffects.GLOWING, patience, 0, false, false));
+        }
         shout();
         String key = "find_" + find.kind().name().toLowerCase(java.util.Locale.ROOT);
         companion.say(key, 0, find.name(), find.pos().toShortString());
@@ -63,6 +65,13 @@ final class CallOwnerGoal extends Goal {
             return;
         }
         time++;
+        if (find.brief()) { // waves and goes on digging
+            companion.getLookControl().setLookAt(owner, 60.0F, 60.0F);
+            if (time % 12 == 0) {
+                companion.swing(InteractionHand.MAIN_HAND);
+            }
+            return;
+        }
         double distance = companion.distanceTo(owner);
         if (distance < CLOSE && time > 30) {
             companion.getLookControl().setLookAt(Vec3.atCenterOf(find.pos()));
