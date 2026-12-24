@@ -4,8 +4,10 @@
     "subtitle": "subtitles.naparnik.shout",
     "sounds": [
       {
-        "name": "minecraft:entity.villager.celebrate",
-        "type": "event"
+        "name": "naparnik:far1"
+      },
+      {
+        "name": "naparnik:far2"
       }
     ]
   },
@@ -14,8 +16,10 @@
     "subtitle": "subtitles.naparnik.shout",
     "sounds": [
       {
-        "name": "minecraft:entity.villager.yes",
-        "type": "event"
+        "name": "naparnik:near1"
+      },
+      {
+        "name": "naparnik:near2"
       }
     ]
   },
@@ -24,8 +28,7 @@
     "subtitle": "subtitles.naparnik.shout",
     "sounds": [
       {
-        "name": "minecraft:entity.villager.ambient",
-        "type": "event"
+        "name": "naparnik:ask1"
       }
     ]
   }

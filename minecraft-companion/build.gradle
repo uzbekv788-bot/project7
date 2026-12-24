@@ -14,7 +14,7 @@ subprojects {
         java.srcDir rootProject.file('common/src/main/java')
         resources.srcDir rootProject.file('common/src/main/resources')
         // voice/ is not in the repository: put your own recordings there (sounds.json + sounds/*.ogg).
-        // Without it he calls with villager sounds.
+        // Without it he calls with a synthesized voice.
         def voice = rootProject.file('voice')
         resources.srcDir voice.exists() && !rootProject.hasProperty('novoice') ? voice : rootProject.file('common/src/main/fallback')
         // ./gradlew runServer -Pselftest makes companions work on a test server and checks the results
