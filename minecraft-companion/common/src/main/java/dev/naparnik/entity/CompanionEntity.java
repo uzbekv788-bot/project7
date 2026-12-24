@@ -640,7 +640,22 @@ public class CompanionEntity extends PlatformCompanion {
         setItemInHand(InteractionHand.MAIN_HAND, next);
     }
 
+    /** He only fights with the main hand, so a weapon the owner put into the other one goes where he can draw it. */
+    void freeOffhand() {
+        ItemStack stack = getOffhandItem();
+        if (!GunBridge.isGun(stack) && !GunBridge.isAmmo(stack) && !ItemSense.isBow(stack) && !ItemSense.isMeleeWeapon(stack)) {
+            return;
+        }
+        if (storage.canAddItem(stack)) {
+            setItemInHand(InteractionHand.OFF_HAND, storage.addItem(stack));
+        } else if (!GunBridge.isAmmo(stack) && !GunBridge.isGun(getMainHandItem())) {
+            setItemInHand(InteractionHand.OFF_HAND, getMainHandItem());
+            setItemInHand(InteractionHand.MAIN_HAND, stack);
+        }
+    }
+
     private void wearBestArmor() {
+        freeOffhand();
         int shield = getOffhandItem().isEmpty() ? hands.findSlot(stack -> stack.getItem() instanceof ShieldItem) : -1;
         if (shield >= 0) {
             setItemInHand(InteractionHand.OFF_HAND, storage.removeItemNoUpdate(shield));

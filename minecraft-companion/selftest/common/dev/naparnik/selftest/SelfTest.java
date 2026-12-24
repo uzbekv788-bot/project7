@@ -356,7 +356,11 @@ public final class SelfTest {
             CompanionEntity companion = hire(owner);
             companion.setOrder(Order.STAY);
             owner.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() - 15.5D); // out of the line of fire
-            companion.storage().addItem(GunRange.gun(gun));
+            if (gun.equals(GunRange.GUNS.get(0))) { // the way players hand it over in the menu
+                companion.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, GunRange.gun(gun));
+            } else {
+                companion.storage().addItem(GunRange.gun(gun));
+            }
             companion.storage().addItem(GunRange.ammo(gun));
             Mob zombie = enemy(EntityType.ZOMBIE, feet.offset(gun.equals("rpg7") ? 20 : 14, 0, 4));
             if (gun.equals("rpg7")) {

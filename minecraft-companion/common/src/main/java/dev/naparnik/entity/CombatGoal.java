@@ -232,6 +232,7 @@ final class CombatGoal extends Goal {
     }
 
     private void chooseWeapon() {
+        companion.freeOffhand();
         LivingEntity target = companion.getTarget();
         boolean bladeOnly = target instanceof Animal && !(target instanceof Enemy) // do not waste ammo on dinner
                 || companion.tickCount < bladeUntil;
