@@ -2,7 +2,7 @@ package dev.naparnik.entity;
 
 /** What the companion is doing right now. */
 public enum Order {
-    FOLLOW, STAY, MINE, CHOP, FARM, HUNT, BUILD, DEPOSIT;
+    FOLLOW, STAY, MINE, CHOP, FARM, HUNT, BUILD, DEPOSIT, LEAD;
 
     private static final Order[] VALUES = values();
 

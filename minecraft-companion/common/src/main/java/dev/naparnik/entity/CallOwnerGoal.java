@@ -1,8 +1,6 @@
 package dev.naparnik.entity;
 
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -18,6 +16,7 @@ final class CallOwnerGoal extends Goal {
     private Scout.Find find;
     private int time;
     private int patience;
+    private float distanceBefore;
 
     CallOwnerGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -43,19 +42,17 @@ final class CallOwnerGoal extends Goal {
     public void start() {
         find = companion.scout().pending();
         time = 0;
+        distanceBefore = Float.MAX_VALUE;
         patience = find.brief() ? 30 : switch (find.kind()) {
             case TREASURE, CAVE -> 330;
-            case ORE -> 120;
             default -> 200;
         };
         companion.hands().stopDigging();
         companion.getNavigation().stop();
-        if (!find.brief()) {
-            companion.addEffect(new MobEffectInstance(MobEffects.GLOWING, patience, 0, false, false));
-        }
         shout();
+        companion.call(find.brief() ? 200 : 1200);
         String key = "find_" + find.kind().name().toLowerCase(java.util.Locale.ROOT);
-        companion.say(key, 0, find.name(), find.pos().toShortString());
+        companion.say(key, 0, find.name(), companion.where(find.pos()));
     }
 
     @Override
@@ -65,6 +62,11 @@ final class CallOwnerGoal extends Goal {
             return;
         }
         time++;
+        if (time > 100 && companion.isFollowing() && companion.distanceTo(owner) > 20.0F && companion.distanceTo(owner) > distanceBefore) {
+            time = patience; // the owner is not interested, so stay with them
+            return;
+        }
+        distanceBefore = time % 20 == 0 ? companion.distanceTo(owner) : distanceBefore;
         if (find.brief()) { // waves and goes on digging
             companion.getLookControl().setLookAt(owner, 60.0F, 60.0F);
             if (time % 12 == 0) {
@@ -101,13 +103,14 @@ final class CallOwnerGoal extends Goal {
 
     private void shout() {
         Player owner = companion.owner();
-        companion.shout(owner != null && companion.distanceTo(owner) < 8.0F ? Voice.NEAR : Voice.FAR);
+        boolean big = find.kind() == Scout.Kind.TREASURE || find.kind() == Scout.Kind.CAVE;
+        boolean near = owner != null && companion.distanceTo(owner) < 8.0F;
+        companion.shout(big && (time == 0 || companion.getRandom().nextInt(3) == 0) ? Voice.TERESA : near ? Voice.NEAR : Voice.FAR);
     }
 
     @Override
     public void stop() {
         companion.scout().done();
-        companion.removeEffect(MobEffects.GLOWING);
         companion.getNavigation().stop();
     }
 }

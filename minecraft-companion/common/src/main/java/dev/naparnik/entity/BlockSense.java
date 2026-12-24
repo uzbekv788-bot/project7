@@ -35,6 +35,11 @@ public final class BlockSense {
         return path(state).endsWith("_ore");
     }
 
+    /** Ores of the game itself. What other mods add is mostly useless to the owner, so he leaves it alone. */
+    public static boolean isWantedOre(BlockState state) {
+        return isOre(state) && BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("minecraft");
+    }
+
     public static String path(BlockState state) {
         return BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath();
     }

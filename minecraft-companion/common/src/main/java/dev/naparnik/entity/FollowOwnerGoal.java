@@ -47,13 +47,13 @@ final class FollowOwnerGoal extends Goal {
             return false; // offline or in another dimension
         }
         double start = companion.isExploring() ? ExploreGoal.LEASH : isLeftInWater() ? 1.5D : START;
-        return !owner.isSpectator() && companion.order() == Order.FOLLOW && !companion.isDowned()
+        return !owner.isSpectator() && companion.isFollowing() && !companion.isDowned()
                 && !companion.isPassenger() && companion.distanceToSqr(owner) > start * start;
     }
 
     @Override
     public boolean canContinueToUse() {
-        return owner == companion.owner() && owner.isAlive() && !owner.isSpectator() && companion.order() == Order.FOLLOW && !companion.isDowned()
+        return owner == companion.owner() && owner.isAlive() && !owner.isSpectator() && companion.isFollowing() && !companion.isDowned()
                 && !companion.isPassenger() && (companion.distanceToSqr(owner) > STOP * STOP || isLeftInWater() && companion.distanceToSqr(owner) > 2.0D);
     }
 

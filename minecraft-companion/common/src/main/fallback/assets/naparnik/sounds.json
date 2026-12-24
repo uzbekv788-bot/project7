@@ -11,6 +11,15 @@
       }
     ]
   },
+  "shout_teresa": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.shout",
+    "sounds": [
+      {
+        "name": "naparnik:teresa1"
+      }
+    ]
+  },
   "shout_near": {
     "category": "neutral",
     "subtitle": "subtitles.naparnik.shout",
@@ -29,6 +38,15 @@
     "sounds": [
       {
         "name": "naparnik:ask1"
+      }
+    ]
+  },
+  "shout_soft": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.shout",
+    "sounds": [
+      {
+        "name": "naparnik:soft1"
       }
     ]
   }

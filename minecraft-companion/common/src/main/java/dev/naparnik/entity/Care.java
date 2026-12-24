@@ -31,6 +31,11 @@ final class Care {
             nextGift = companion.tickCount + 1200;
             return;
         }
+        ItemStack tool = owner.getMainHandItem();
+        int left = tool.getMaxDamage() - tool.getDamageValue();
+        if (tool.isDamageableItem() && left <= 15 && left * 5 < tool.getMaxDamage()) {
+            companion.say("tool_low", 1200, tool.getHoverName(), left);
+        }
         if (companion.getTarget() == null) {
             remark(owner);
         }

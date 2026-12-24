@@ -22,6 +22,8 @@ final class WorkGoal extends Goal {
     @Nullable
     private HelpKind jobHelp;
     private int restUntil;
+    private int jobRevision;
+    private boolean helping;
 
     WorkGoal(CompanionEntity companion) {
         this.companion = companion;
@@ -30,24 +32,43 @@ final class WorkGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        if (companion.isDowned() || companion.isPassenger()) {
+        if (!isAble()) {
             return false;
         }
         if (companion.order().isJob()) {
             return true;
         }
-        return companion.tickCount >= restUntil && isHelping();
+        if (companion.tickCount < restUntil || !isHelping()) {
+            return false;
+        }
+        prepareJob();
+        if (job != null && job.hasWork()) {
+            return true;
+        }
+        restUntil = companion.tickCount + 20;
+        return false;
+    }
+
+    private boolean isAble() {
+        return !companion.isDowned() && !companion.isPassenger() && !companion.isCatchingUp();
     }
 
     @Override
     public boolean canContinueToUse() {
-        return canUse();
+        return isAble() && (companion.order().isJob() || companion.tickCount >= restUntil && isHelping());
+    }
+
+    @Override
+    public void start() {
+        helping = !companion.order().isJob();
     }
 
     private boolean isHelping() {
         Player owner = companion.owner();
+        // Starts right beside the owner and lets them get a bit further away, otherwise he would run to and fro.
+        double leash = helping ? 12.0D : 7.0D;
         return companion.order() == Order.FOLLOW && companion.helpKind() != null && owner != null
-                && companion.distanceToSqr(owner) < 14.0D * 14.0D;
+                && companion.distanceToSqr(owner) < leash * leash;
     }
 
     @Override
@@ -57,20 +78,27 @@ final class WorkGoal extends Goal {
 
     @Override
     public void tick() {
+        prepareJob();
         Order order = companion.order();
-        HelpKind help = order.isJob() ? null : companion.helpKind();
-        if (job == null || jobOrder != order || jobHelp != help) {
-            job = create(order, help);
-            jobOrder = order;
-            jobHelp = help;
-        }
+        HelpKind help = jobHelp;
         if (job != null && !job.tick()) {
             job = null;
             if (help != null) {
-                restUntil = companion.tickCount + 60; // nothing to help with right now, look again later
+                restUntil = companion.tickCount + 20; // nothing to help with right now, look again later
             } else if (companion.order() == order) {
                 companion.setOrder(Order.FOLLOW);
             }
+        }
+    }
+
+    private void prepareJob() {
+        Order order = companion.order();
+        HelpKind help = order.isJob() ? null : companion.helpKind();
+        if (job == null || jobOrder != order || jobHelp != help || jobRevision != companion.jobRevision()) {
+            job = create(order, help);
+            jobOrder = order;
+            jobHelp = help;
+            jobRevision = companion.jobRevision();
         }
     }
 
@@ -95,6 +123,10 @@ final class WorkGoal extends Goal {
 
     @Override
     public void stop() {
+        if (helping) {
+            helping = false;
+            restUntil = Math.max(restUntil, companion.tickCount + 20);
+        }
         companion.hands().stopDigging();
         companion.getNavigation().stop();
     }

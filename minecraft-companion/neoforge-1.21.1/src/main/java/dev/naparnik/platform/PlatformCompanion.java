@@ -2,6 +2,7 @@ package dev.naparnik.platform;
 
 import dev.naparnik.entity.Order;
 import dev.naparnik.entity.Stance;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -26,6 +27,8 @@ public abstract class PlatformCompanion extends PathfinderMob {
     private static final EntityDataAccessor<Boolean> PICK_UP = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> TORCHES = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> SHOUTS = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> CALLING = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Optional<BlockPos>> HOME = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
 
     protected PlatformCompanion(EntityType<? extends PlatformCompanion> type, Level level) {
         super(type, level);
@@ -44,6 +47,8 @@ public abstract class PlatformCompanion extends PathfinderMob {
         builder.define(PICK_UP, true);
         builder.define(TORCHES, true);
         builder.define(SHOUTS, true);
+        builder.define(CALLING, false);
+        builder.define(HOME, Optional.empty());
     }
 
     @Override
@@ -124,6 +129,25 @@ public abstract class PlatformCompanion extends PathfinderMob {
 
     public void setPlacesTorches(boolean value) {
         entityData.set(TORCHES, value);
+    }
+
+    /** He is waiting for the owner to find him. */
+    public boolean isCalling() {
+        return entityData.get(CALLING);
+    }
+
+    protected void setCalling(boolean value) {
+        entityData.set(CALLING, value);
+    }
+
+    /** Home, if it is in this dimension; known to the client as well. */
+    @Nullable
+    public BlockPos syncedHome() {
+        return entityData.get(HOME).orElse(null);
+    }
+
+    protected void syncHome(@Nullable BlockPos pos) {
+        entityData.set(HOME, Optional.ofNullable(pos));
     }
 
     /** Whether he calls the owner out loud when he finds something. */

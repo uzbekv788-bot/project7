@@ -52,6 +52,7 @@ public final class Actions {
                     companion.goDeposit();
                 }
             }
+            case LEAD_HOME -> leadHome(companion, player);
             case GIVE_ALL -> hand(companion, player, stack -> !ItemSense.isPersonal(stack, companion), Integer.MAX_VALUE);
             case CALL -> Companions.callAll(player);
             case STANCE -> {
@@ -64,7 +65,7 @@ public final class Actions {
                 companion.setShouts(!companion.shouts());
                 companion.say(companion.shouts() ? "shout_on" : "shout_off", 0);
                 if (companion.shouts()) {
-                    companion.shoutNow(Voice.FAR); // so that the owner hears what they have switched on
+                    companion.shoutOnDemand(); // so that the owner hears what they have switched on
                 }
             }
             case SKIN -> companion.changeSkin((companion.skin() + 1) % CompanionEntity.SKINS);
@@ -75,6 +76,18 @@ public final class Actions {
     private static void order(CompanionEntity companion, Order order, String phrase) {
         companion.setOrder(order);
         companion.say(phrase, 0);
+    }
+
+    private static void leadHome(CompanionEntity companion, ServerPlayer player) {
+        if (!companion.hasHome()) {
+            companion.say("no_home", 0);
+            return;
+        }
+        if (companion.homeHere() != null && companion.homeHere().closerThan(player.blockPosition(), 8.0D)) {
+            companion.say("home_here", 0);
+            return;
+        }
+        order(companion, Order.LEAD, "lead");
     }
 
     private static void mine(CompanionEntity companion, ServerPlayer player, int depth) {
@@ -122,6 +135,6 @@ public final class Actions {
 
     private static void status(CompanionEntity companion) {
         companion.say("status", 0, Component.translatable(companion.order().key()), (int) companion.getHealth(),
-                (int) companion.getMaxHealth(), companion.companionLevel(), companion.blockPosition().toShortString());
+                (int) companion.getMaxHealth(), companion.companionLevel(), companion.where(companion.blockPosition()));
     }
 }

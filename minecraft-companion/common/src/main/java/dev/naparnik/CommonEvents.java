@@ -4,12 +4,15 @@ import dev.naparnik.data.Companions;
 import dev.naparnik.entity.Actions;
 import dev.naparnik.entity.BlockSense;
 import dev.naparnik.entity.CompanionEntity;
+import dev.naparnik.entity.PreyOnCompanionGoal;
 import dev.naparnik.job.HelpKind;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.CropBlock;
@@ -22,9 +25,26 @@ public final class CommonEvents {
     private CommonEvents() {
     }
 
+    /** Monsters hunt him the way they hunt players. */
+    public static void onJoin(Entity entity) {
+        if (entity instanceof Mob mob && !entity.level().isClientSide) {
+            PreyOnCompanionGoal.teach(mob);
+        }
+    }
+
+    public static void onDeath(Entity victim) {
+        if (victim instanceof ServerPlayer player) {
+            for (CompanionEntity companion : Companions.loaded(player)) {
+                if (companion.level() == player.level()) {
+                    companion.saveLoot(player.blockPosition());
+                }
+            }
+        }
+    }
+
     /** The owner breaks something: companions who follow join in. */
     public static void onBlockBroken(ServerPlayer player, BlockState state) {
-        HelpKind kind = BlockSense.isOre(state) ? HelpKind.ORE
+        HelpKind kind = BlockSense.isWantedOre(state) ? HelpKind.ORE
                 : state.is(BlockTags.LOGS) ? HelpKind.WOOD
                 : state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state) ? HelpKind.CROP : null;
         if (kind != null) {

@@ -84,7 +84,7 @@ final class SwimGoal extends Goal {
         } else if (companion.getAirSupply() > 280) {
             needsAir = false;
         }
-        return !needsAir && companion.order() == Order.FOLLOW && BlockSense.isDiving(owner) && companion.distanceTo(owner) < 24.0F;
+        return !needsAir && companion.isFollowing() && BlockSense.isDiving(owner) && companion.distanceTo(owner) < 24.0F;
     }
 
     private void lieDown(boolean swim) {

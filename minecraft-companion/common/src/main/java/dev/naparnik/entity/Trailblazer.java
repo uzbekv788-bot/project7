@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Gets him to the owner where there is no way on foot, by the means a player would use: a bridge, steps, a pillar or a
@@ -15,6 +16,9 @@ final class Trailblazer {
     private BlockPos pillar;
     private int detour;
     private int detourUntil;
+    private Direction stairsWay;
+    private int stairsHeight;
+    private int refused;
 
     Trailblazer(CompanionEntity companion) {
         this.companion = companion;
@@ -24,19 +28,32 @@ final class Trailblazer {
         companion.hands().stopDigging();
         pillar = null;
         detour = 0;
+        stairsWay = null;
     }
 
     /** One tick of work. Expects to be called every tick, with the navigation switched off. */
     void tick(Entity goal) {
+        tick(goal.position(), false);
+    }
+
+    /** With {@code stairs} he leaves a way the owner can walk up, too, instead of a pillar. */
+    void tick(Vec3 goal, boolean stairs) {
         Level level = companion.level();
         BlockPos feet = companion.blockPosition();
         if (pillar != null) {
             finishPillar();
             return;
         }
-        double dx = goal.getX() - companion.getX();
-        double dz = goal.getZ() - companion.getZ();
-        double dy = goal.getY() - companion.getY();
+        double dx = goal.x - companion.getX();
+        double dz = goal.z - companion.getZ();
+        double dy = goal.y - companion.getY();
+        if (stairs && dy > 0.5D && (companion.onGround() || companion.isInWater())) {
+            climbStairs(level, feet, dx, dz);
+            return;
+        }
+        if (stairs && dy > 0.5D) {
+            return; // in the middle of a jump
+        }
         if (dy > 1.2D && Math.max(Math.abs(dx), Math.abs(dz)) < 2.5D) {
             startPillar(level, feet);
             return;
@@ -46,12 +63,12 @@ final class Trailblazer {
         }
         BlockPos next = feet.relative(direction(dx, dz));
         // Prefer walking level; go up or down only as steeply as the owner's height asks for.
-        int step = dy > 1.2D ? 1 : dy < -1.2D ? -1 : 0;
-        if (step == 1 && isFree(level, next) && !isSolid(level, next)) {
-            step = 0; // nothing to step onto here yet
+        int rise = dy > 1.2D ? 1 : dy < -1.2D ? -1 : 0;
+        if (rise == 1 && isFree(level, next) && !isSolid(level, next)) {
+            rise = 0; // nothing to step onto here yet
         }
-        BlockPos target = next.above(step);
-        if (step == 1 && !clear(level, feet.above(2)) || !clear(level, target.above()) || step == -1 && !clear(level, next.above())
+        BlockPos target = next.above(rise);
+        if (rise == 1 && !clear(level, feet.above(2)) || !clear(level, target.above()) || rise == -1 && !clear(level, next.above())
                 || !clear(level, target)) {
             return;
         }
@@ -126,6 +143,66 @@ final class Trailblazer {
         return false;
     }
 
+    // ------------------------------------------------------------------ stairs
+
+    /** One block up and one ahead at a time: cut into the rock where there is some, laid out of rubble in the open. */
+    private void climbStairs(Level level, BlockPos feet, double dx, double dz) {
+        if (!isSolid(level, feet.below()) && !companion.isInWater()) {
+            BlockPos ledge = ledgeUnder(level, feet);
+            if (ledge != null) { // only his heels are on the last step
+                moveTo(ledge);
+                return;
+            }
+        }
+        boolean close = Math.max(Math.abs(dx), Math.abs(dz)) < 2.5D;
+        if (stairsWay == null) {
+            stairsWay = direction(dx, dz);
+            stairsHeight = feet.getY();
+        } else if (feet.getY() != stairsHeight) {
+            stairsHeight = feet.getY();
+            stairsWay = close ? stairsWay.getClockWise() : direction(dx, dz); // right below the goal: round and round
+        }
+        BlockPos step = feet.relative(stairsWay).above();
+        if (!clear(level, feet.above(2)) || !clear(level, step.above()) || !clear(level, step)) {
+            if (detour > 0) {
+                detour = 0;
+                stairsWay = stairsWay.getClockWise();
+            }
+            return;
+        }
+        if (isSolid(level, step.below())) {
+            moveTo(step);
+            return;
+        }
+        if (companion.hands().findSlot(ItemSense::isFiller) < 0) {
+            gatherFiller(level, feet);
+        } else if (companion.hands().placeFiller(step.below())) {
+            refused = 0;
+        } else {
+            moveTo(feet); // he is standing too close to the edge, or somebody else is in the way
+            if (++refused > 40) {
+                refused = 0;
+                stairsWay = stairsWay.getClockWise();
+            }
+        }
+    }
+
+    private void moveTo(BlockPos pos) {
+        companion.getMoveControl().setWantedPosition(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, 0.7D);
+    }
+
+    /** The block that holds him up when there is nothing right below his feet. */
+    private BlockPos ledgeUnder(Level level, BlockPos feet) {
+        BlockPos nearest = null;
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-1, 0, -1), feet.offset(1, 0, 1))) {
+            if (isSolid(level, pos.below()) && isFree(level, pos) && (nearest == null
+                    || pos.distToCenterSqr(companion.position()) < nearest.distToCenterSqr(companion.position()))) {
+                nearest = pos.immutable();
+            }
+        }
+        return nearest;
+    }
+
     // ------------------------------------------------------------------ pillar
 
     private void startPillar(Level level, BlockPos feet) {
@@ -158,6 +235,9 @@ final class Trailblazer {
 
     private void gatherFiller(Level level, BlockPos feet) {
         for (Direction side : Direction.Plane.HORIZONTAL) {
+            if (stairsWay != null && side == stairsWay.getOpposite()) {
+                continue; // the steps he has just come up
+            }
             for (int height = 1; height >= -1; height--) {
                 BlockPos pos = feet.relative(side).above(height);
                 BlockState state = level.getBlockState(pos);

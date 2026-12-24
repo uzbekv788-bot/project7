@@ -7,7 +7,6 @@ import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.GunBridge;
 import dev.naparnik.entity.ItemSense;
 import dev.naparnik.entity.Stance;
-import dev.naparnik.entity.Voice;
 import dev.naparnik.platform.Compat;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -32,6 +31,7 @@ public final class ChatEar {
     static {
         put(Action.SET_HOME, "дом здесь", "дом тут", "наша база", "здесь база", "тут база", "home here", "set home");
         put(Action.DEPOSIT, "разгруз", "в сундук", "отнеси", "неси домой", "unload", "deposit");
+        put(Action.LEAD_HOME, "домой", "на базу", "заблуд", "где дом", "дорогу дом", "lead home", "take home", "go home", "way home", "i'm lost", "are lost");
         put(Action.DIAMONDS, "копа алмаз", "за алмаз", "добудь алмаз", "шахт алмаз", "mine diamond");
         put(Action.GOLD, "копа золот", "добудь золот", "шахт золот", "mine gold");
         put(Action.IRON, "копа желез", "добудь желез", "шахт желез", "mine iron");
@@ -105,12 +105,13 @@ public final class ChatEar {
         if (text.contains("тише") || not && (containsWordPart(text, "ори") || containsWordPart(text, "орать") || text.contains("крич") || text.contains("shout"))) {
             companion.setShouts(false);
             companion.say("shout_off", 0);
-        } else if (text.contains("крикн") || text.contains("лисбон") || text.contains("lisbon")) {
-            companion.shoutNow(Voice.FAR);
+        } else if (text.contains("крикн") || text.contains("лисбон") || text.contains("lisbon")
+                || text.contains("тереза") || text.contains("teresa")) {
+            companion.shoutOnDemand();
         } else if (containsWordPart(text, "ори") || text.contains("кричи") || text.contains("shout")) {
             companion.setShouts(true);
             companion.say("shout_on", 0);
-            companion.shoutNow(Voice.FAR);
+            companion.shoutOnDemand();
         } else if (not && (text.contains("дерись") || text.contains("атак") || text.contains("fight"))) {
             setStance(companion, Stance.PASSIVE);
         } else if (text.contains("атак") || text.contains("в бой") || text.contains("attack")) {

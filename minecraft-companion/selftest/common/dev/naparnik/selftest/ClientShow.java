@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 /** Opens a world made by {@link SelfTest} in a real client and takes screenshots of the results. Dev only. */
 public final class ClientShow {
     private static int time;
+    private static int waited;
 
     private ClientShow() {
     }
@@ -31,6 +32,10 @@ public final class ClientShow {
         time++;
         if ("move".equals(System.getenv("SELFTEST_ONLY"))) {
             swim(minecraft);
+            return;
+        }
+        if ("marker".equals(System.getenv("SELFTEST_ONLY"))) {
+            marker(minecraft);
             return;
         }
         switch (time) {
@@ -91,6 +96,66 @@ public final class ClientShow {
                 CompanionEntity companion = Companions.loaded(minecraft.getSingleplayerServer().getPlayerList().getPlayers().get(0)).get(0);
                 dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT morning: time={} napping={} pose={} bed={}", companion.level().getDayTime() % 24000,
                         companion.isNapping(), companion.getPose(), companion.hands().count(stack -> stack.is(Items.RED_BED)));
+                dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
+                minecraft.stop();
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** Where is he? Behind a wall, behind the player's back, on the way home, right here. */
+    private static void marker(Minecraft minecraft) {
+        double x = 1003.5D;
+        double z = -34.5D;
+        if (time == 200 && waited++ < 1200 && (!minecraft.level.getBlockState(minecraft.player.blockPosition().offset(0, 1, 6)).is(net.minecraft.world.level.block.Blocks.DEEPSLATE)
+                || java.util.stream.StreamSupport.stream(minecraft.level.entitiesForRendering().spliterator(), false).noneMatch(e -> e instanceof CompanionEntity c && c.isCalling()))) {
+            time--; // the world is still on its way
+            return;
+        }
+        switch (time) {
+            case 60 -> server(minecraft, player -> {
+                ServerLevel level = player.serverLevel();
+                level.setDayTime(5000);
+                level.getServer().setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
+                player.teleportTo(level, x, level.getMinBuildHeight() + 4, z, 8.0F, 0.0F);
+                for (net.minecraft.core.BlockPos pos : net.minecraft.core.BlockPos.betweenClosed(player.blockPosition().offset(-12, 0, 6), player.blockPosition().offset(12, 7, 7))) {
+                    level.setBlock(pos, net.minecraft.world.level.block.Blocks.DEEPSLATE.defaultBlockState(), 2);
+                }
+            });
+            case 140 -> server(minecraft, player -> {
+                CompanionEntity companion = Companions.hire(player, null);
+                Actions.perform(companion, player, Action.STAY);
+                companion.teleportTo(x, player.getY(), z + 19.0D);
+                companion.shoutOnDemand();
+            });
+            case 200 -> shot(minecraft, "marker1_wall");
+            case 205 -> minecraft.player.setYRot(100.0F);
+            case 220 -> shot(minecraft, "marker2_side");
+            case 225 -> minecraft.player.setYRot(180.0F);
+            case 240 -> shot(minecraft, "marker3_behind");
+            case 245 -> server(minecraft, player -> {
+                CompanionEntity companion = Companions.loaded(player).get(0);
+                companion.setHome(player.blockPosition().offset(-22, 0, -40));
+                companion.teleportTo(x - 3.0D, player.getY(), z - 7.0D);
+                player.teleportTo(player.serverLevel(), x, player.getY(), z, 165.0F, 0.0F);
+                Actions.perform(companion, player, Action.LEAD_HOME);
+            });
+            case 262 -> shot(minecraft, "marker4_lead");
+            case 300 -> {
+                server(minecraft, player -> {
+                    CompanionEntity companion = Companions.loaded(player).get(0);
+                    Actions.perform(companion, player, Action.STAY);
+                    companion.teleportTo(x + 1.0D, player.getY(), z - 3.5D);
+                    companion.shoutOnDemand();
+                });
+                minecraft.player.setYRot(180.0F);
+            }
+            case 330 -> shot(minecraft, "marker5_near");
+            case 380 -> shot(minecraft, "marker6_found");
+            case 385 -> server(minecraft, player -> Compat.openMenu(player, Companions.loaded(player).get(0)));
+            case 410 -> shot(minecraft, "marker7_menu");
+            case 415 -> {
                 dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
                 minecraft.stop();
             }

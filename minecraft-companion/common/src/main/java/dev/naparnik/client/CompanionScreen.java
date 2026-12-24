@@ -19,7 +19,7 @@ import java.util.List;
 /** Bag, equipment and order buttons. Drawn with plain rectangles in the vanilla colours, so it needs no texture. */
 public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     private static final Action[] MAIN = {Action.FOLLOW, Action.STAY, Action.MINE, Action.DIAMONDS, Action.CHOP, Action.FARM,
-            Action.HUNT, null, Action.SET_HOME, Action.DEPOSIT, Action.GIVE_ALL, Action.STATUS};
+            Action.HUNT, null, Action.SET_HOME, Action.LEAD_HOME, Action.DEPOSIT, Action.GIVE_ALL, Action.CALL, Action.STATUS};
     private static final Action[] BUILDINGS = {Action.BUILD_HOUSE, Action.BUILD_TOWER, Action.BUILD_BRIDGE, Action.BUILD_WALL};
     private static final Action[] SETTINGS = {Action.STANCE, Action.PICKUP, Action.TORCHES, Action.SHOUT, Action.SKIN};
     private static final int LABEL = 0x404040;
@@ -33,7 +33,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     public CompanionScreen(CompanionMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         imageWidth = 306;
-        imageHeight = 192;
+        imageHeight = 206;
         inventoryLabelX = 8;
         inventoryLabelY = 99;
         titleLabelX = 8;

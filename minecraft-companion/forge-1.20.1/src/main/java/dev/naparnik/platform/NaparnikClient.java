@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.naparnik.Naparnik;
 import dev.naparnik.client.CompanionRenderer;
 import dev.naparnik.client.CompanionScreen;
+import dev.naparnik.client.Marker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.MenuScreens;
@@ -11,6 +12,9 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.RenderGuiEvent;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -42,6 +46,25 @@ public final class NaparnikClient {
     @Mod.EventBusSubscriber(modid = Naparnik.MOD_ID, value = Dist.CLIENT)
     public static final class Keys {
         private Keys() {
+        }
+
+        @SubscribeEvent
+        public static void onTick(TickEvent.ClientTickEvent event) {
+            if (event.phase == TickEvent.Phase.END) {
+                Marker.onTick();
+            }
+        }
+
+        @SubscribeEvent
+        public static void onWorld(RenderLevelStageEvent event) {
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
+                Marker.onWorldDrawn(event.getProjectionMatrix());
+            }
+        }
+
+        @SubscribeEvent
+        public static void onHud(RenderGuiEvent.Post event) {
+            Marker.draw(event.getGuiGraphics(), event.getPartialTick());
         }
 
         @SubscribeEvent

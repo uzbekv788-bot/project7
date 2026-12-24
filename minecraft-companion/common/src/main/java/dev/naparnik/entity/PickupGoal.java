@@ -24,7 +24,7 @@ final class PickupGoal extends Goal {
     @Override
     public boolean canUse() {
         if (companion.tickCount < nextLook || !companion.picksUpItems() || companion.isDowned() || companion.isPassenger()
-                || companion.order() == Order.STAY || companion.order() == Order.DEPOSIT) {
+                || companion.order() == Order.STAY || companion.order() == Order.DEPOSIT || companion.order() == Order.LEAD || isLeftBehind()) {
             return false;
         }
         nextLook = companion.tickCount + 15;
@@ -39,9 +39,14 @@ final class PickupGoal extends Goal {
         return true;
     }
 
+    /** The owner is walking away, that matters more than a few blocks of cobblestone. */
+    private boolean isLeftBehind() {
+        return companion.isFollowing() && companion.owner() != null && companion.distanceToSqr(companion.owner()) > 100.0D;
+    }
+
     @Override
     public boolean canContinueToUse() {
-        return item.isAlive() && timeLeft > 0 && companion.wantsItem(item);
+        return item.isAlive() && !isLeftBehind() && timeLeft > 0 && companion.wantsItem(item);
     }
 
     @Override

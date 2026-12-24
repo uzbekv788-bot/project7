@@ -1,8 +1,8 @@
 package dev.naparnik.entity;
 
-/** The ways he calls the owner: shouting across the mine, calling somebody who is close, asking where they are. */
+/** The ways he calls the owner: across the mine, for something really big, up close, asking where they are, or just under his breath. */
 public enum Voice {
-    FAR(4.0F, "shout_far"), NEAR(1.5F, "shout_near"), ASK(1.5F, "shout_ask");
+    FAR(4.0F, "shout_far"), TERESA(4.0F, "shout_teresa"), NEAR(1.5F, "shout_near"), ASK(1.5F, "shout_ask"), SOFT(1.0F, "shout_soft");
 
     /** Sound volume; every whole unit carries 16 blocks. */
     public final float volume;

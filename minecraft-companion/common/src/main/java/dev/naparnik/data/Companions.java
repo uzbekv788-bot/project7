@@ -66,7 +66,7 @@ public final class Companions {
         CompanionStore.Entry entry = store.getOrCreate(companion.companionId());
         entry.owner = companion.ownerId();
         entry.generation = companion.generation();
-        entry.following = companion.order() == Order.FOLLOW;
+        entry.following = (companion.order() == Order.FOLLOW || companion.order() == Order.LEAD) && companion.lootSpot() == null;
         entry.snapshot = companion.saveWithoutId(new CompoundTag());
         store.changed();
     }

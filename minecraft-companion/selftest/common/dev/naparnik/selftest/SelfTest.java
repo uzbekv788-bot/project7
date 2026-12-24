@@ -187,6 +187,16 @@ public final class SelfTest {
             cave();
             return;
         }
+        if ("home".equals(System.getenv("SELFTEST_ONLY"))) {
+            wayHome();
+            diggingHome();
+            return;
+        }
+        if ("new".equals(System.getenv("SELFTEST_ONLY"))) {
+            partners();
+            return;
+        }
+        partners();
         phrases();
         mining();
         stairs();
@@ -214,6 +224,275 @@ public final class SelfTest {
         keepingUp();
         leftAlone();
         weaponInHand();
+    }
+
+    /** What the owner complained about after the first real trip into a mine. */
+    private static void partners() {
+        lastRounds();
+        inTheWay();
+        monstersHuntHim();
+        walkingPastOres();
+        deeperIntoTheMine();
+        wayHome();
+        diggingHome();
+        savingLoot();
+        directions();
+        olderSave();
+    }
+
+    private static void lastRounds() {
+        BlockPos feet = arena();
+        ServerPlayer owner = player(feet, "lastrounds");
+        CompanionEntity companion = hire(owner);
+        String glock = GunRange.GUNS.get(0);
+        companion.storage().addItem(GunRange.gun(glock));
+        ItemStack rounds = GunRange.ammo(glock);
+        rounds.setCount(4);
+        companion.storage().addItem(rounds);
+        List<Mob> zombies = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            zombies.add(enemy(EntityType.ZOMBIE, feet.offset(-4 + i * 4, 0, 13)));
+        }
+        boolean[] armed = {false, false};
+        CASES.add(new Case("out of ammo: finish them off with the sword", 1400, () -> {
+            armed[0] |= companion.getTarget() != null && dev.naparnik.entity.GunBridge.isGun(companion.getMainHandItem());
+            armed[1] |= companion.getTarget() != null && companion.getMainHandItem().is(Items.STONE_SWORD);
+            return armed[0] && armed[1] && zombies.stream().noneMatch(Mob::isAlive);
+        }, () -> describe(companion) + " gun/sword=" + armed[0] + "/" + armed[1] + " zombies=" + zombies.stream().map(Mob::getHealth).toList()));
+    }
+
+    /** A narrow tunnel with the owner between him and the monster. */
+    private static void inTheWay() {
+        BlockPos feet = arena();
+        fill(feet.offset(-6, 0, -12), feet.offset(6, 6, 24), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(0, 0, -10), feet.offset(0, 1, 20), Blocks.AIR.defaultBlockState());
+        ServerPlayer owner = player(feet.offset(0, 0, 4), "blocker");
+        CompanionEntity companion = hire(owner);
+        companion.storage().addItem(GunRange.gun(GunRange.GUNS.get(0)));
+        companion.storage().addItem(GunRange.ammo(GunRange.GUNS.get(0)));
+        companion.teleportTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+        Mob zombie = enemy(EntityType.ZOMBIE, feet.offset(0, 0, 14));
+        zombie.setNoAi(true);
+        CASES.add(new Case("get past the owner to the monster", 600, () -> !zombie.isAlive() && owner.getHealth() == owner.getMaxHealth(), () -> describe(companion)));
+    }
+
+    private static void monstersHuntHim() {
+        for (EntityType<? extends Mob> type : List.of(EntityType.ZOMBIE, EntityType.SKELETON, EntityType.CREEPER, EntityType.SPIDER)) {
+            BlockPos feet = arena();
+            ServerPlayer owner = player(feet.offset(0, 0, -14), "bait" + slot);
+            CompanionEntity companion = hire(owner);
+            companion.setOrder(Order.STAY);
+            companion.setStance(dev.naparnik.entity.Stance.PASSIVE);
+            companion.teleportTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+            Mob mob = enemy(type, feet.offset(0, 0, 9));
+            boolean[] hunted = {false};
+            CASES.add(new Case("is hunted by a " + type.toShortString(), 600, () -> {
+                hunted[0] |= mob.getTarget() == companion;
+                return hunted[0] && companion.getHealth() < companion.getMaxHealth();
+            }, () -> describe(companion) + " hunted=" + hunted[0] + " mob=" + mob.blockPosition()));
+        }
+        BlockPos feet = arena();
+        CompanionEntity companion = hire(player(feet, "calm"));
+        Mob enderman = enemy(EntityType.ENDERMAN, feet.offset(0, 0, 9));
+        CASES.add(new Case("leaves calm monsters alone", 400, () -> {
+            if (enderman.getTarget() == companion || companion.getTarget() == enderman) {
+                throw new IllegalStateException("picked a fight with an enderman");
+            }
+            return time > 300;
+        }, () -> describe(companion)));
+    }
+
+    /** The owner walks along a gallery and breaks an ore now and then: he helps, but does not run to and fro. */
+    private static void walkingPastOres() {
+        BlockPos feet = arena();
+        fill(feet.offset(-10, 0, -8), feet.offset(10, 9, 46), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(-1, 0, -6), feet.offset(1, 2, 44), Blocks.AIR.defaultBlockState());
+        for (int z = -4; z < 44; z += 6) {
+            level.setBlock(feet.offset(z % 12 == 2 ? 2 : -2, 1, z), Blocks.IRON_ORE.defaultBlockState(), 2);
+        }
+        ServerPlayer owner = player(feet.offset(0, 0, -4), "walker");
+        CompanionEntity companion = hire(owner);
+        double[] far = {0.0D};
+        int[] turns = {0, 0};
+        double[] turned = {0.0D};
+        StringBuilder log = new StringBuilder();
+        CASES.add(new Case("help on the way without running to and fro", 1300, () -> {
+            int walked = time - 40;
+            if (walked > 0 && walked <= 230) {
+                owner.moveTo(owner.getX(), owner.getY(), feet.getZ() - 3.5D + walked * 0.2D, 0.0F, 0.0F);
+                owner.setOnGround(true);
+                if (walked % 40 == 0) {
+                    CommonEvents.onBlockBroken(owner, Blocks.IRON_ORE.defaultBlockState());
+                }
+                far[0] = Math.max(far[0], companion.distanceTo(owner));
+                if (walked % 20 == 0) {
+                    log.append(String.format(" %d:%.0f/%.0f", walked, companion.getZ() - feet.getZ(), owner.getZ() - feet.getZ()));
+                }
+                double z = companion.getZ();
+                if (turns[1] >= 0 && z < turned[0] - 1.5D || turns[1] < 0 && z > turned[0] + 1.5D) {
+                    turns[0]++;
+                    turns[1] = turns[1] >= 0 ? -1 : 1;
+                    turned[0] = z;
+                } else {
+                    turned[0] = turns[1] >= 0 ? Math.max(turned[0] == 0.0D ? z : turned[0], z) : Math.min(turned[0], z);
+                }
+            } else if (walked == 260) {
+                CommonEvents.onBlockBroken(owner, Blocks.IRON_ORE.defaultBlockState());
+            }
+            boolean ok = walked > 300 && count(companion, Items.RAW_IRON) >= 1;
+            if (ok && (far[0] > 15.0D || turns[0] > 4)) {
+                throw new IllegalStateException("far=" + far[0] + " turns=" + turns[0] + log);
+            }
+            if (ok) {
+                Naparnik.LOG.info("SELFTEST walked together: far={} turns={} iron={}", far[0], turns[0], count(companion, Items.RAW_IRON));
+            }
+            return ok;
+        }, () -> describe(companion) + " far=" + far[0] + " turns=" + turns[0]));
+    }
+
+    /** He digs his own tunnel, the owner moves on through the cave: he comes along and digs on over there. */
+    private static void deeperIntoTheMine() {
+        BlockPos feet = arena();
+        fill(feet.offset(-24, 0, -8), feet.offset(24, 14, 46), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(-1, 0, -6), feet.offset(1, 2, 44), Blocks.AIR.defaultBlockState());
+        ServerPlayer owner = player(feet.offset(0, 0, -4), "deeper");
+        CompanionEntity companion = hire(owner);
+        owner.setYRot(-90.0F);
+        Actions.perform(companion, owner, Action.MINE);
+        boolean[] came = {false};
+        CASES.add(new Case("come along deeper into the mine", 1500, () -> {
+            if (time == 200) {
+                owner.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 40.5D, -90.0F, 0.0F);
+            }
+            came[0] |= time > 260 && companion.distanceTo(owner) < 6.0F;
+            return came[0] && companion.order() == Order.MINE && companion.anchor().getZ() > feet.getZ() + 30
+                    && Math.abs(companion.anchor().getX() - feet.getX()) > 5;
+        }, () -> describe(companion) + " came=" + came[0]));
+    }
+
+    /** Moves the owner along the companion's own track a second later, the way somebody who follows would go. */
+    private static final class Shadow {
+        final java.util.ArrayDeque<net.minecraft.world.phys.Vec3> track = new java.util.ArrayDeque<>();
+        final CompanionEntity companion;
+        final ServerPlayer owner;
+
+        Shadow(CompanionEntity companion, ServerPlayer owner) {
+            this.companion = companion;
+            this.owner = owner;
+        }
+
+        void step() {
+            if (track.isEmpty() || track.peekLast().distanceTo(companion.position()) > 0.05D) {
+                track.addLast(companion.position());
+            }
+            if (track.size() > 25) {
+                net.minecraft.world.phys.Vec3 next = track.removeFirst();
+                owner.moveTo(next.x, next.y, next.z, owner.getYRot(), 0.0F);
+                owner.setOnGround(true);
+            }
+        }
+    }
+
+    private static void walk(ServerPlayer owner, CompanionEntity companion, BlockPos... way) {
+        for (BlockPos goal : way) {
+            net.minecraft.world.phys.Vec3 to = net.minecraft.world.phys.Vec3.atBottomCenterOf(goal);
+            while (owner.position().distanceTo(to) > 0.5D) {
+                net.minecraft.world.phys.Vec3 next = owner.position().add(to.subtract(owner.position()).normalize().scale(0.5D));
+                owner.moveTo(next.x, next.y, next.z, 0.0F, 0.0F);
+                owner.setOnGround(!level.getBlockState(owner.blockPosition().below()).isAir());
+                if (level.getBlockState(owner.blockPosition()).isAir()) {
+                    companion.trail().record(owner);
+                }
+            }
+        }
+    }
+
+    /** Out over the hill, a jump into a pit, a winding tunnel. Going back means steps up the side of the pit. */
+    private static void wayHome() {
+        BlockPos feet = arena();
+        fill(feet.offset(-30, 0, -4), feet.offset(12, 13, 46), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(-2, 5, 18), feet.offset(2, 13, 23), Blocks.AIR.defaultBlockState());
+        fill(feet.offset(0, 5, 23), feet.offset(1, 7, 40), Blocks.AIR.defaultBlockState());
+        fill(feet.offset(-22, 5, 39), feet.offset(1, 7, 40), Blocks.AIR.defaultBlockState());
+        BlockPos home = feet.offset(0, 14, 0);
+        ServerPlayer owner = player(home, "lost");
+        CompanionEntity companion = hire(owner);
+        companion.setHome(home);
+        walk(owner, companion, feet.offset(0, 14, 17), feet.offset(0, 5, 19), feet.offset(0, 5, 39), feet.offset(-20, 5, 39));
+        companion.teleportTo(owner.getX() + 1.0D, owner.getY(), owner.getZ());
+        companion.storage().addItem(new ItemStack(Items.COBBLESTONE, 10));
+        Shadow shadow = new Shadow(companion, owner);
+        int points = companion.trail().here().size();
+        check("remembers the way", points > 20 && companion.trail().here().get(0).equals(home));
+        Actions.perform(companion, owner, Action.LEAD_HOME);
+        check("starts leading", companion.order() == Order.LEAD && companion.syncedHome().equals(home));
+        CASES.add(new Case("lead the owner home", 2600, () -> {
+            shadow.step();
+            return companion.order() == Order.FOLLOW && companion.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(home)) < 40.0D && owner.getY() > home.getY() - 1.0D;
+        }, () -> describe(companion) + " owner=" + owner.blockPosition().toShortString() + " points=" + points + "->" + companion.trail().here().size()));
+    }
+
+    /** No memory of the way at all, and rock all around. */
+    private static void diggingHome() {
+        BlockPos feet = arena();
+        fill(feet.offset(-12, 0, -8), feet.offset(12, 12, 40), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(-1, 1, 30), feet.offset(1, 3, 33), Blocks.AIR.defaultBlockState());
+        BlockPos home = feet.offset(0, 13, 0);
+        ServerPlayer owner = player(feet.offset(0, 1, 32), "buried");
+        CompanionEntity companion = hire(owner);
+        companion.setHome(home);
+        companion.teleportTo(owner.getX(), owner.getY(), owner.getZ() - 1.0D);
+        Shadow shadow = new Shadow(companion, owner);
+        Actions.perform(companion, owner, Action.LEAD_HOME);
+        CASES.add(new Case("dig a way home", 3000, () -> {
+            shadow.step();
+            return companion.order() == Order.FOLLOW && companion.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(home)) < 40.0D;
+        }, () -> describe(companion) + " owner=" + owner.blockPosition().toShortString()));
+    }
+
+    /** A companion saved by an earlier version, which knew nothing about the trail or the owner's things. */
+    private static void olderSave() {
+        BlockPos feet = arena();
+        CompanionEntity companion = hire(player(feet, "veteran"));
+        companion.setHome(feet);
+        companion.storage().addItem(new ItemStack(Items.DIAMOND, 5));
+        net.minecraft.nbt.CompoundTag tag = companion.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+        check("saves the new things", tag.contains("Trail") && tag.contains("OwnersThings"));
+        tag.remove("Trail");
+        tag.remove("OwnersThings");
+        companion.storage().clearContent();
+        companion.load(tag);
+        check("loads a companion from an older version", count(companion, Items.DIAMOND) == 5 && feet.equals(companion.homeHere())
+                && feet.equals(companion.syncedHome()) && companion.trail().here().isEmpty() && companion.order() == Order.FOLLOW);
+    }
+
+    private static void savingLoot() {
+        BlockPos feet = arena();
+        ServerPlayer owner = player(feet, "unlucky");
+        CompanionEntity companion = hire(owner);
+        CASES.add(new Case("save the things of the dead owner", 600, () -> {
+            if (time == 60) {
+                CommonEvents.onDeath(owner);
+                for (Item item : List.of(Items.DIAMOND_PICKAXE, Items.EMERALD, Items.IRON_CHESTPLATE)) {
+                    level.addFreshEntity(new ItemEntity(level, feet.getX() + 3.0D + owner.getRandom().nextInt(4), feet.getY(), feet.getZ() + 2.5D, new ItemStack(item)));
+                }
+                owner.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() - 30.0D);
+            }
+            return time > 100 && owner.getInventory().countItem(Items.DIAMOND_PICKAXE) == 1 && owner.getInventory().countItem(Items.EMERALD) == 1
+                    && owner.getInventory().countItem(Items.IRON_CHESTPLATE) == 1 && companion.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).isEmpty();
+        }, () -> describe(companion) + " spot=" + companion.lootSpot()));
+    }
+
+    private static void directions() {
+        BlockPos feet = arena();
+        ServerPlayer owner = player(feet, "compass"); // looks south
+        CompanionEntity companion = hire(owner);
+        String left = companion.where(feet.offset(12, 0, 0)).toString();
+        String behind = companion.where(feet.offset(0, -9, -20)).toString();
+        check("tells left from right", left.contains("side.left") && behind.contains("where.down") && behind.contains("side.behind'")
+                && companion.where(feet.offset(-9, 0, 9)).toString().contains("side.ahead_right"));
+        check("phrase lead home", ChatEar.understand("Патрик, веди домой!") == Action.LEAD_HOME && ChatEar.understand("неси домой") == Action.DEPOSIT
+                && ChatEar.understand("мы заблудились") == Action.LEAD_HOME && ChatEar.understand("дом здесь") == Action.SET_HOME && ChatEar.understand("построй дом") == Action.BUILD_HOUSE);
     }
 
     /** Remembers the longest single-tick move, which gives a teleport away. */
@@ -685,6 +964,11 @@ public final class SelfTest {
         ServerPlayer player = player(feet, "lisbon");
         CompanionEntity companion = hire(player);
         companion.teleportTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 4.5D);
+        boolean[] called = {false};
+        CASES.add(new Case("stay visible until the owner has come", 700, () -> {
+            called[0] |= companion.isCalling() && companion.isCurrentlyGlowing();
+            return called[0] && !companion.isCalling() && !companion.isCurrentlyGlowing();
+        }, () -> describe(companion) + " called=" + called[0]));
         CASES.add(new Case("call the owner for diamonds", 500, () -> companion.scout().last() != null
                 && companion.scout().last().kind() == dev.naparnik.entity.Scout.Kind.TREASURE && companion.scout().pending() == null
                 && companion.order() == Order.FOLLOW, () -> describe(companion) + " last=" + companion.scout().last()));

@@ -6,10 +6,12 @@ import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Hands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.HashMap;
@@ -65,14 +67,7 @@ public final class MineJob implements Job {
             companion.goDeposit();
             return true;
         }
-        if (ore == null && companion.tickCount >= nextScan) {
-            ore = findOre();
-            oreTime = 0;
-            if (ore != null) {
-                companion.scout().notice(ore);
-            }
-            nextScan = companion.tickCount + 10;
-        }
+        lookForOre();
         if (ore != null) {
             mineOre();
             return true;
@@ -82,6 +77,24 @@ public final class MineJob implements Job {
 
     // ------------------------------------------------------------------ ores
 
+    @Override
+    public boolean hasWork() {
+        lookForOre();
+        return !helper || ore != null;
+    }
+
+    private void lookForOre() {
+        if (ore != null || companion.tickCount < nextScan) {
+            return;
+        }
+        ore = findOre();
+        oreTime = 0;
+        if (ore != null) {
+            companion.scout().notice(ore);
+        }
+        nextScan = companion.tickCount + 10;
+    }
+
     @Nullable
     private BlockPos findOre() {
         BlockPos center = companion.blockPosition();
@@ -90,7 +103,7 @@ public final class MineJob implements Job {
         double bestDistance = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.betweenClosed(center.offset(-radius, -4, -radius), center.offset(radius, 5, radius))) {
             BlockState state = level.getBlockState(pos);
-            if (!BlockSense.isOre(state)) {
+            if (!BlockSense.isWantedOre(state) || helper && isAwayFromOwner(pos)) {
                 continue;
             }
             double distance = pos.distSqr(center);
@@ -104,9 +117,15 @@ public final class MineJob implements Job {
         return best;
     }
 
+    /** Helping means digging beside the owner, not running back for something they have passed. */
+    private boolean isAwayFromOwner(BlockPos pos) {
+        Player owner = companion.owner();
+        return owner == null || owner.distanceToSqr(Vec3.atCenterOf(pos)) > 9.0D * 9.0D;
+    }
+
     private void mineOre() {
         BlockPos target = ore;
-        if (!BlockSense.isOre(level.getBlockState(target))) {
+        if (!BlockSense.isOre(level.getBlockState(target)) || helper && isAwayFromOwner(target)) {
             ore = null;
             nextScan = 0;
             return;
@@ -148,7 +167,7 @@ public final class MineJob implements Job {
     private void rememberVein(BlockPos mined) {
         vein.remove(mined);
         for (BlockPos pos : BlockPos.betweenClosed(mined.offset(-1, -1, -1), mined.offset(1, 1, 1))) {
-            if (BlockSense.isOre(level.getBlockState(pos))) {
+            if (BlockSense.isWantedOre(level.getBlockState(pos))) {
                 vein.add(pos.immutable());
             }
         }

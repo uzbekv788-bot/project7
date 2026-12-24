@@ -1,6 +1,7 @@
 package dev.naparnik.entity;
 
 import dev.naparnik.platform.Compat;
+import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
@@ -15,8 +16,10 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
 import java.util.EnumSet;
 
 /** Fights the current target with the best thing he carries: a gun, then a bow, then a blade. */
@@ -32,6 +35,11 @@ final class CombatGoal extends Goal {
     private int pathTimer;
     private int fled;
     private int holdingFire;
+    /** The closest he has got to the target so far, and for how long he has been getting nowhere. */
+    private double closest;
+    private int stuck;
+    @Nullable
+    private LivingEntity opponent;
     /** Until then he fights hand to hand whatever he carries. */
     private int bladeUntil;
 
@@ -59,6 +67,7 @@ final class CombatGoal extends Goal {
         unseen = 0;
         pathTimer = 0;
         fled = 0;
+        opponent = null;
         chooseWeapon();
     }
 
@@ -83,16 +92,28 @@ final class CombatGoal extends Goal {
         if (pathTimer > 0) {
             pathTimer--;
         }
-        if (companion.tickCount % 20 == 0 && !isDrawingBow()) {
+        if (target != opponent) {
+            opponent = target;
+            closest = Double.MAX_VALUE;
+            stuck = 0;
+            unseen = 0;
+            chooseWeapon();
+        } else if ((companion.tickCount % 20 == 0 || weapon == Weapon.GUN && !companion.gun().isReady()) && !isDrawingBow()) {
             chooseWeapon();
         }
         boolean visible = companion.getSensing().hasLineOfSight(target);
         unseen = visible ? 0 : unseen + 1;
-        if (unseen > 160) {
-            companion.setTarget(null); // cannot get to it, go on with life
+        double distance = companion.distanceTo(target);
+        if (distance < closest - 0.5D) {
+            closest = distance;
+            stuck = 0;
+        } else if (distance > 4.0D) {
+            stuck++;
+        }
+        if (unseen > 100 || stuck > 120) {
+            companion.targets().ignore(target); // cannot get to it, go on with life
             return;
         }
-        double distance = companion.distanceTo(target);
         if (target instanceof Creeper creeper && creeper.getSwellDir() > 0 && distance < 5.0D) {
             retreat(target);
             return;
@@ -128,6 +149,7 @@ final class CombatGoal extends Goal {
         if (ready) {
             meleeCooldown = 13;
             companion.swing(InteractionHand.MAIN_HAND);
+            stuck = 0;
             if (companion.doHurtTarget(target)) {
                 if (companion.getMainHandItem().isDamageableItem()) {
                     Compat.damageHeldTool(companion);
@@ -152,10 +174,15 @@ final class CombatGoal extends Goal {
     private void fightFromAfar(LivingEntity target, double distance, boolean visible) {
         double range = weapon == Weapon.GUN ? companion.gun().range() : 15.0D;
         boolean blocked = visible && isFriendInTheWay(target);
-        if (blocked && distance < 7.0D && ++holdingFire > 10) {
-            bladeUntil = companion.tickCount + 80; // it is right next to the owner: no shooting, sword out
-            companion.gun().setAiming(false);
-            chooseWeapon();
+        if (blocked && distance < 18.0D && ++holdingFire > 10) {
+            if (distance > 6.0D && holdingFire < 50 && sidestep(target)) {
+                return;
+            }
+            fightWithBlade(80); // the owner is in the line of fire: no shooting, sword out
+            return;
+        }
+        if (weapon == Weapon.GUN && distance < 3.5D && !companion.gun().isLoaded(-1)) {
+            fightWithBlade(40); // no time to reload
             return;
         }
         boolean clear = visible && !blocked;
@@ -176,6 +203,7 @@ final class CombatGoal extends Goal {
         } else {
             companion.getNavigation().stop();
         }
+        stuck = 0;
         if (weapon == Weapon.GUN) {
             companion.gun().fireAt(target);
         } else if (!companion.isUsingItem()) {
@@ -185,6 +213,34 @@ final class CombatGoal extends Goal {
             companion.stopUsingItem();
             shootArrow(target, power);
         }
+    }
+
+    private void fightWithBlade(int ticks) {
+        bladeUntil = companion.tickCount + ticks;
+        holdingFire = 0;
+        companion.gun().setAiming(false);
+        chooseWeapon();
+    }
+
+    /** Looks for a place a step or two aside from where the owner is not in the way. */
+    private boolean sidestep(LivingEntity target) {
+        if (pathTimer > 0) {
+            return !companion.getNavigation().isDone();
+        }
+        pathTimer = 10;
+        Vec3 way = target.position().subtract(companion.position()).multiply(1.0D, 0.0D, 1.0D).normalize();
+        for (int step = 2; step <= 4; step++) {
+            for (int side = -1; side <= 1; side += 2) {
+                Vec3 spot = companion.position().add(-way.z * step * side, 0.0D, way.x * step * side);
+                BlockPos feet = BlockPos.containing(spot);
+                if (BlockSense.isOpen(companion.level(), feet) && BlockSense.isOpen(companion.level(), feet.above()) && BlockSense.isFloor(companion.level(), feet.below())
+                        && !isFriendBetween(spot.add(0.0D, companion.getEyeHeight(), 0.0D), target.getEyePosition())
+                        && companion.getNavigation().moveTo(spot.x, spot.y, spot.z, SPEED)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void shootArrow(LivingEntity target, float power) {
@@ -220,9 +276,11 @@ final class CombatGoal extends Goal {
 
     /** Never shoots through the owner, pets or fellow companions. */
     private boolean isFriendInTheWay(LivingEntity target) {
-        Vec3 from = companion.getEyePosition();
-        Vec3 to = target.getEyePosition();
-        for (Entity entity : companion.level().getEntities(companion, companion.getBoundingBox().expandTowards(to.subtract(from)).inflate(1.0D),
+        return isFriendBetween(companion.getEyePosition(), target.getEyePosition());
+    }
+
+    private boolean isFriendBetween(Vec3 from, Vec3 to) {
+        for (Entity entity : companion.level().getEntities(companion, new AABB(from, to).inflate(2.0D),
                 companion::isFriend)) {
             if (entity.getBoundingBox().inflate(0.5D).clip(from, to).isPresent()) {
                 return true;
@@ -237,6 +295,9 @@ final class CombatGoal extends Goal {
         boolean bladeOnly = target instanceof Animal && !(target instanceof Enemy) // do not waste ammo on dinner
                 || companion.tickCount < bladeUntil;
         int gun = bladeOnly || target == null ? -2 : companion.gun().findUsableGun(target);
+        if (gun != -2 && !companion.gun().isLoaded(gun) && companion.distanceToSqr(target) < 25.0D) {
+            gun = -2; // reloading in front of its nose is not a good idea
+        }
         if (gun != -2) {
             hold(Weapon.GUN, gun);
             return;

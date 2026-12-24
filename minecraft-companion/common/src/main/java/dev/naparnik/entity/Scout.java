@@ -1,6 +1,5 @@
 package dev.naparnik.entity;
 
-import dev.naparnik.job.HelpKind;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -93,7 +92,7 @@ public final class Scout {
         if (owner == null || order != Order.FOLLOW && order != Order.MINE || owner.distanceToSqr(companion) > 96.0D * 96.0D) {
             return;
         }
-        Find find = look(order == Order.MINE || companion.helpKind() == HelpKind.ORE);
+        Find find = look();
         if (find != null) {
             remember(find);
             pending = find;
@@ -113,7 +112,7 @@ public final class Scout {
     }
 
     @Nullable
-    private Find look(boolean mining) {
+    private Find look() {
         Level level = companion.level();
         BlockPos center = companion.blockPosition();
         underground = isUnderground(level, center);
@@ -129,7 +128,7 @@ public final class Scout {
                 continue;
             }
             best = new Find(kind, pos.immutable(), state.getBlock().getName(),
-                    kind == Kind.COMMON || kind == Kind.ORE && mining);
+                    kind == Kind.COMMON || kind == Kind.ORE);
         }
         if (underground && !level.dimensionType().hasCeiling()) {
             Vec3 cave = findBigCave();
@@ -153,7 +152,7 @@ public final class Scout {
     /** Coal, copper and quartz are everywhere, so he mentions those only once in a while. */
     @Nullable
     private static Kind classify(BlockState state, boolean underground) {
-        if (BlockSense.isOre(state)) {
+        if (BlockSense.isWantedOre(state)) {
             String name = BlockSense.path(state);
             if (name.contains("diamond") || name.contains("emerald") || state.is(Blocks.ANCIENT_DEBRIS)) {
                 return Kind.TREASURE;
@@ -218,7 +217,7 @@ public final class Scout {
         return false;
     }
 
-    private static boolean isUnderground(Level level, BlockPos pos) {
+    static boolean isUnderground(Level level, BlockPos pos) {
         return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ()) - pos.getY() > 7;
     }
 

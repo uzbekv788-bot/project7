@@ -8,12 +8,20 @@ import net.minecraft.world.phys.Vec3;
 /** Drives one TaCZ gun: drawing, aiming, short bursts, bolting and reloading. */
 public final class GunHandler {
     private static final int PAUSE_TICKS = 8;
+    /** Ticks of pulling the trigger without a shot before he puts the gun away: longer while it is being reloaded. */
+    private static final int MISFIRES = 30;
+    private static final int LONGEST_RELOAD = 160;
 
     private final CompanionEntity companion;
     private ItemStack drawn = ItemStack.EMPTY;
     private int burst;
     private int reloadRetry;
     private boolean aiming;
+    private int misfires;
+    private int reloading;
+    /** A gun that would not fire for whatever reason: overheated, jammed, broken by another mod. */
+    private ItemStack jammed = ItemStack.EMPTY;
+    private int jammedUntil;
 
     GunHandler(CompanionEntity companion) {
         this.companion = companion;
@@ -34,6 +42,8 @@ public final class GunHandler {
             if (held != drawn) {
                 drawn = held;
                 aiming = false;
+                misfires = 0;
+                reloading = 0;
                 GunBridge.draw(companion);
             } else if (companion.getTarget() == null) {
                 setAiming(false);
@@ -112,8 +122,18 @@ public final class GunHandler {
         return GunBridge.kind(companion.getMainHandItem()).range;
     }
 
+    /** The gun in his hand can fire, now or after reloading. */
+    boolean isReady() {
+        return isUsable(companion.getMainHandItem());
+    }
+
+    /** No need to reload before the first shot. */
+    boolean isLoaded(int slot) {
+        return GunBridge.isLoaded(slot < 0 ? companion.getMainHandItem() : companion.storage().getItem(slot));
+    }
+
     private boolean isUsable(ItemStack stack) {
-        return GunBridge.isGun(stack) && (GunBridge.isLoaded(stack) || hasAmmoFor(stack));
+        return GunBridge.isGun(stack) && !(stack == jammed && companion.tickCount < jammedUntil) && (GunBridge.isLoaded(stack) || hasAmmoFor(stack));
     }
 
     private boolean hasAmmoFor(ItemStack gun) {
@@ -154,12 +174,33 @@ public final class GunHandler {
         companion.setYRot(yaw);
         companion.setYHeadRot(yaw);
         companion.setXRot(pitch);
-        switch (GunBridge.shoot(companion, pitch, yaw)) {
+        String result = GunBridge.shoot(companion, pitch, yaw);
+        countMisfires(result);
+        switch (result) {
             case "NEED_BOLT" -> GunBridge.bolt(companion);
             case "NO_AMMO" -> reload();
             case "NOT_DRAW", "NOT_GUN" -> GunBridge.draw(companion);
             default -> {
             }
+        }
+    }
+
+    private void countMisfires(String result) {
+        switch (result) {
+            case "SUCCESS" -> {
+                misfires = 0;
+                reloading = 0;
+            }
+            case "COOL_DOWN" -> {
+            }
+            case "IS_RELOADING" -> reloading++;
+            default -> misfires++;
+        }
+        if (misfires > MISFIRES || reloading > LONGEST_RELOAD) {
+            jammed = companion.getMainHandItem();
+            jammedUntil = companion.tickCount + 200;
+            misfires = 0;
+            reloading = 0;
         }
     }
 

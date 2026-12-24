@@ -52,7 +52,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -72,6 +74,8 @@ public class CompanionEntity extends PlatformCompanion {
     private final Scout scout = new Scout(this);
     private final Care care = new Care(this);
     private final Beds beds = new Beds(this);
+    private final TargetPicker targets = new TargetPicker(this);
+    private final HomeTrail trail = new HomeTrail(this);
     private final Map<String, Integer> speechCooldown = new HashMap<>();
 
     /** Stable identity: the entity UUID changes when he is re-created near the owner, this one does not. */
@@ -105,6 +109,21 @@ public class CompanionEntity extends PlatformCompanion {
     private boolean exploring;
     private int quietUntil;
     private int lastToolUse = -1000;
+    private int callingSince;
+    private int callingUntil;
+    /** He was sent to dig, but the owner has gone deeper into the mine: catch up first, then dig on over there. */
+    private boolean catchingUp;
+    private int leftBehind;
+    /** Bumped whenever the current job has to start afresh. */
+    private int jobRevision;
+    @Nullable
+    private BlockPos ownerSpot;
+    private int ownerSpotSince;
+    /** Where the owner has died and dropped everything. */
+    @Nullable
+    private BlockPos lootSpot;
+    private int lootUntil;
+    private final List<ItemStack> ownersThings = new ArrayList<>();
     /** Where he is heading during a running jump, when the path has no say. */
     @Nullable
     private Vec3 steering;
@@ -140,8 +159,10 @@ public class CompanionEntity extends PlatformCompanion {
         goalSelector.addGoal(1, new OpenDoorGoal(this, true));
         goalSelector.addGoal(2, new CombatGoal(this));
         goalSelector.addGoal(2, new NapGoal(this));
+        goalSelector.addGoal(3, new SaveLootGoal(this));
         goalSelector.addGoal(3, new CallOwnerGoal(this));
         goalSelector.addGoal(4, new PickupGoal(this));
+        goalSelector.addGoal(5, new LeadHomeGoal(this));
         goalSelector.addGoal(5, new WorkGoal(this));
         goalSelector.addGoal(6, new FollowOwnerGoal(this));
         goalSelector.addGoal(7, new ExploreGoal(this));
@@ -165,6 +186,38 @@ public class CompanionEntity extends PlatformCompanion {
 
     public Scout scout() {
         return scout;
+    }
+
+    TargetPicker targets() {
+        return targets;
+    }
+
+    /** The way the owner has come from home. */
+    public HomeTrail trail() {
+        return trail;
+    }
+
+    int jobRevision() {
+        return jobRevision;
+    }
+
+    /** He goes where the owner goes. */
+    public boolean isFollowing() {
+        return order() == Order.FOLLOW || catchingUp && order() == Order.MINE;
+    }
+
+    /** He is there to look after the owner, so he does not run off after every monster. */
+    boolean isWithOwner() {
+        return isFollowing() || order() == Order.LEAD;
+    }
+
+    boolean isCatchingUp() {
+        return catchingUp;
+    }
+
+    /** For how long the owner has been in the same place. */
+    int ownerIdleTime() {
+        return ownerSpot == null ? 0 : tickCount - ownerSpotSince;
     }
 
     boolean isExploring() {
@@ -191,7 +244,7 @@ public class CompanionEntity extends PlatformCompanion {
     /** The owner has just hit somebody: join in at once. */
     public void assist(LivingEntity prey) {
         if (!isDowned() && !isNapping() && distanceToSqr(prey) < 1600.0D) {
-            TargetPicker.assist(this, prey);
+            targets.assist(prey);
         }
     }
 
@@ -253,6 +306,11 @@ public class CompanionEntity extends PlatformCompanion {
     public void setHome(BlockPos pos) {
         this.home = pos.immutable();
         this.homeDimension = level().dimension().location().toString();
+        syncHome(home);
+    }
+
+    public boolean hasHome() {
+        return home != null;
     }
 
     public Order resumeOrder() {
@@ -304,6 +362,10 @@ public class CompanionEntity extends PlatformCompanion {
         anchor = blockPosition();
         targetY = Integer.MIN_VALUE;
         helpKind = null;
+        jobRevision++;
+        catchingUp = false;
+        leftBehind = 0;
+        setCalling(false);
         hands.stopDigging();
         getNavigation().stop();
         if (order != Order.HUNT) {
@@ -370,7 +432,10 @@ public class CompanionEntity extends PlatformCompanion {
         }
         tickRide();
         if (tickCount % 10 == 0) {
-            TargetPicker.update(this);
+            targets.update();
+            watchOwner();
+            tickCalling();
+            setSharedFlag(FLAG_GLOWING, isCurrentlyGlowing()); // the game itself only looks when an effect changes
         }
         gun.tick();
         scout.tick();
@@ -382,11 +447,12 @@ public class CompanionEntity extends PlatformCompanion {
         }
         if (tickCount % 5 == 0 && owner() != null) {
             Companions.rememberFootstep(owner());
+            trail.record(owner());
         }
         if (tickCount % 40 == 0) {
             wearBestArmor();
             lightTheWay();
-            warnAboutCreepers();
+            warnOwner();
         }
         if (getY() < level().getMinBuildHeight() - 8) {
             Companions.rescue(this);
@@ -412,6 +478,120 @@ public class CompanionEntity extends PlatformCompanion {
         } else if (!level().isClientSide && tickCount % 40 == 0) {
             beds.pack(); // in case the game was closed at night
         }
+    }
+
+    // ------------------------------------------------------------------ keeping an eye on the owner
+
+    private void watchOwner() {
+        if (lootSpot != null && tickCount > lootUntil) {
+            finishSavingLoot();
+        }
+        Player owner = owner();
+        if (owner == null || !owner.isAlive()) {
+            catchingUp = false;
+            return;
+        }
+        BlockPos spot = owner.blockPosition();
+        if (ownerSpot == null || ownerSpot.distSqr(spot) > 9.0D) {
+            ownerSpot = spot;
+            ownerSpotSince = tickCount;
+        }
+        if (!ownersThings.isEmpty() && distanceToSqr(owner) < 36.0D && owner instanceof ServerPlayer player) {
+            ownersThings.forEach(stack -> Companions.give(player, stack));
+            ownersThings.clear();
+            say("your_things", 0);
+            shout(Voice.SOFT);
+        }
+        if (order() != Order.MINE) {
+            catchingUp = false;
+        } else if (catchingUp) {
+            if (distanceToSqr(owner) < 25.0D) {
+                catchingUp = false;
+                anchor = blockPosition();
+                jobRevision++;
+            }
+        } else {
+            boolean left = distanceToSqr(owner) > 22.0D * 22.0D && Scout.isUnderground(level(), spot) && Scout.isUnderground(level(), blockPosition());
+            leftBehind = left ? leftBehind + 1 : 0;
+            if (leftBehind >= 10) {
+                leftBehind = 0;
+                catchingUp = true;
+                hands.stopDigging();
+                say("with_you", 600);
+            }
+        }
+    }
+
+    /** The owner has died nearby. */
+    public void saveLoot(BlockPos spot) {
+        if (!isDowned() && distanceToSqr(Vec3.atCenterOf(spot)) < 48.0D * 48.0D) {
+            lootSpot = spot;
+            lootUntil = tickCount + 900;
+            Companions.track(this);
+        }
+    }
+
+    @Nullable
+    public BlockPos lootSpot() {
+        return lootSpot;
+    }
+
+    void keepForOwner(ItemStack stack) {
+        ownersThings.add(stack);
+    }
+
+    void finishSavingLoot() {
+        lootSpot = null;
+        if (!ownersThings.isEmpty()) {
+            say("saved_loot", 0);
+        }
+        Companions.track(this);
+    }
+
+    /** Glows and gets a marker on the owner's screen until they have found him. */
+    void call(int ticks) {
+        callingSince = tickCount;
+        callingUntil = tickCount + ticks;
+        setCalling(true);
+    }
+
+    private void tickCalling() {
+        if (!isCalling()) {
+            return;
+        }
+        Player owner = owner();
+        boolean found = owner != null && tickCount - callingSince > 60 && distanceToSqr(owner) < 25.0D && hasLineOfSight(owner);
+        if (found || tickCount > callingUntil) {
+            setCalling(false);
+        }
+    }
+
+    @Override
+    public boolean isCurrentlyGlowing() {
+        return isCalling() || isDowned() || super.isCurrentlyGlowing();
+    }
+
+    @Override
+    public boolean shouldRenderAtSqrDistance(double distance) {
+        return isCurrentlyGlowing() || order() == Order.LEAD ? distance < 160.0D * 160.0D : super.shouldRenderAtSqrDistance(distance);
+    }
+
+    /** Tells where something is the way people do: on the left, 15 m, 6 m below. */
+    public Component where(BlockPos pos) {
+        Player owner = owner();
+        if (owner == null) {
+            return Component.literal(pos.toShortString());
+        }
+        Vec3 way = Vec3.atCenterOf(pos).subtract(owner.position());
+        int meters = (int) Math.round(way.horizontalDistance());
+        int height = (int) Math.round(way.y - 0.5D);
+        double angle = Math.toDegrees(Math.atan2(-way.x, way.z)) - owner.getYRot();
+        String[] sides = {"ahead", "ahead_right", "right", "behind_right", "behind", "behind_left", "left", "ahead_left"};
+        Component side = Component.translatable("naparnik.side." + (meters < 3 ? "here" : sides[Math.floorMod((int) Math.round(angle / 45.0D), 8)]));
+        if (Math.abs(height) < 3) {
+            return Component.translatable("naparnik.where", side, meters);
+        }
+        return Component.translatable(height > 0 ? "naparnik.where.up" : "naparnik.where.down", side, meters, Math.abs(height));
     }
 
     // ------------------------------------------------------------------ sleeping
@@ -441,6 +621,7 @@ public class CompanionEntity extends PlatformCompanion {
         if (morning) {
             heal(getMaxHealth());
             say("good_morning", 200);
+            shout(Voice.SOFT);
         }
     }
 
@@ -575,7 +756,7 @@ public class CompanionEntity extends PlatformCompanion {
 
     /** Drops a torch when following the owner through a dark cave. */
     private void lightTheWay() {
-        if (!placesTorches() || order() != Order.FOLLOW || !onGround() || owner() == null) {
+        if (!placesTorches() || !isWithOwner() || !onGround() || owner() == null) {
             return;
         }
         BlockPos pos = blockPosition();
@@ -585,9 +766,9 @@ public class CompanionEntity extends PlatformCompanion {
         hands.placeTorch(pos);
     }
 
-    private void warnAboutCreepers() {
+    private void warnOwner() {
         Player owner = owner();
-        if (owner == null || order() != Order.FOLLOW) {
+        if (owner == null || !isWithOwner()) {
             return;
         }
         if (!level().getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(7.0D),
@@ -595,13 +776,21 @@ public class CompanionEntity extends PlatformCompanion {
             if (say("creeper", 600)) {
                 shout(Voice.NEAR);
             }
+            return;
+        }
+        Vec3 view = owner.getViewVector(1.0F);
+        for (Mob mob : level().getEntitiesOfClass(Mob.class, owner.getBoundingBox().inflate(9.0D, 4.0D, 9.0D), mob -> mob.isAlive() && mob.getTarget() == owner)) {
+            if (mob.position().subtract(owner.position()).normalize().dot(view) < -0.2D && mob.hasLineOfSight(owner) && say("behind_you", 500, mob.getName())) {
+                shout(Voice.NEAR);
+                return;
+            }
         }
     }
 
     // ------------------------------------------------------------------ items
 
     private void absorbNearbyItems() {
-        if (!picksUpItems()) {
+        if (!picksUpItems() || lootSpot != null) {
             return;
         }
         for (ItemEntity item : level().getEntitiesOfClass(ItemEntity.class, getBoundingBox().inflate(1.6D, 0.8D, 1.6D))) {
@@ -752,6 +941,8 @@ public class CompanionEntity extends PlatformCompanion {
                 spawnAtLocation(stack);
             }
         }
+        ownersThings.forEach(this::spawnAtLocation);
+        ownersThings.clear();
     }
 
     // ------------------------------------------------------------------ experience
@@ -939,6 +1130,12 @@ public class CompanionEntity extends PlatformCompanion {
         return tickCount < quietUntil;
     }
 
+    /** The owner wants to hear him. */
+    public void shoutOnDemand() {
+        shoutNow(random.nextInt(3) == 0 ? Voice.TERESA : Voice.FAR);
+        call(300);
+    }
+
     /** Asked for by the owner, so it does not matter whether he is allowed to call by himself. */
     public void shoutNow(Voice voice) {
         quietUntil = tickCount + 50;
@@ -987,6 +1184,12 @@ public class CompanionEntity extends PlatformCompanion {
         if (beds.own() != null) {
             tag.putLong("OwnBed", beds.own().asLong());
         }
+        tag.put("Trail", trail.save());
+        ListTag kept = new ListTag();
+        for (ItemStack stack : ownersThings) {
+            kept.add(Compat.saveStack(stack, level()));
+        }
+        tag.put("OwnersThings", kept);
         tag.putInt("TargetY", targetY);
         tag.putInt("Direction", workDirection.get2DDataValue());
         tag.putLong("Anchor", anchor.asLong());
@@ -1041,6 +1244,12 @@ public class CompanionEntity extends PlatformCompanion {
         anchor = BlockPos.of(tag.getLong("Anchor"));
         home = tag.contains("Home") ? BlockPos.of(tag.getLong("Home")) : null;
         homeDimension = tag.getString("HomeDimension");
+        syncHome(homeHere());
+        trail.load(tag.getCompound("Trail"));
+        ownersThings.clear();
+        for (Tag stack : tag.getList("OwnersThings", Tag.TAG_COMPOUND)) {
+            ownersThings.add(Compat.loadStack((CompoundTag) stack, level()));
+        }
         blueprint = tag.contains("Blueprint") ? Blueprint.load(tag.getCompound("Blueprint")) : null;
         storage.clearContent();
         ListTag items = tag.getList("Storage", Tag.TAG_COMPOUND);
