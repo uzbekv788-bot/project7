@@ -28,7 +28,7 @@ final class SwimGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return !companion.isPassenger() && (companion.isInLava() || companion.isInWater() && depth() > 0.3D);
+        return !companion.isPassenger() && (companion.isInLava() || companion.isInWater() && (depth() > 0.3D || isHangingOnTheEdge()));
     }
 
     @Override
@@ -97,10 +97,20 @@ final class SwimGoal extends Goal {
         return top - companion.getY();
     }
 
-    /** The bank in front of him is no higher than a player could pull himself up. */
+    /** Up as far as the water carries him, and still not high enough. */
+    private boolean isHangingOnTheEdge() {
+        return !companion.onGround() && companion.horizontalCollision && companion.zza > 0.01F;
+    }
+
+    /** The bank in front of him is no higher than a player could pull himself up. There may be a low ceiling above it. */
     private boolean canClimbOut() {
         Vec3 ahead = Vec3.directionFromRotation(0.0F, companion.getYRot()).scale(0.4D);
-        return companion.level().noCollision(companion, companion.getBoundingBox().move(ahead.x, 1.2D, ahead.z));
+        for (int i = 12; i > 0; i--) {
+            if (companion.level().noCollision(companion, companion.getBoundingBox().move(ahead.x, i * 0.1D, ahead.z))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean shouldDive(Player owner) {

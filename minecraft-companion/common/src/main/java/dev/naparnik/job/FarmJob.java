@@ -2,6 +2,7 @@ package dev.naparnik.job;
 
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Hands;
+import dev.naparnik.entity.Voice;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
@@ -18,6 +19,8 @@ import java.util.Set;
 
 /** Harvests ripe crops and sows them again. Stays on the field until told otherwise. */
 public final class FarmJob implements Job {
+    private static final int FAR = 32;
+
     private final CompanionEntity companion;
     private final Hands hands;
     private final Level level;
@@ -30,6 +33,7 @@ public final class FarmJob implements Job {
     @Nullable
     private Block replant;
     private int nextScan;
+    private boolean onTheField;
 
     public FarmJob(CompanionEntity companion, int radius, boolean helper) {
         this.companion = companion;
@@ -41,6 +45,16 @@ public final class FarmJob implements Job {
 
     @Override
     public boolean tick() {
+        if (!helper && !onTheField) {
+            BlockPos field = findField();
+            if (field == null) {
+                companion.say("no_field", 0);
+                companion.wit().say(Voice.NO_YOU_CANT);
+                return false;
+            }
+            companion.setAnchor(field);
+            onTheField = true;
+        }
         if (companion.isStorageFull()) {
             if (helper) {
                 return false;
@@ -116,6 +130,23 @@ public final class FarmJob implements Job {
         }
         Block block = item.getBlock();
         return replant != null ? block == replant : block instanceof CropBlock;
+    }
+
+    /** The nearest place where something grows, or could. */
+    @Nullable
+    private BlockPos findField() {
+        BlockPos self = companion.anchor();
+        BlockPos best = null;
+        for (BlockPos pos : BlockPos.betweenClosed(self.offset(-FAR, -6, -FAR), self.offset(FAR, 6, FAR))) {
+            if (best != null && pos.distSqr(self) >= best.distSqr(self)) {
+                continue;
+            }
+            BlockState state = level.getBlockState(pos);
+            if (state.getBlock() instanceof CropBlock || state.getBlock() instanceof NetherWartBlock || state.is(Blocks.FARMLAND) || isRipe(pos, state)) {
+                best = state.is(Blocks.FARMLAND) ? pos.above() : pos.immutable();
+            }
+        }
+        return best;
     }
 
     @Nullable

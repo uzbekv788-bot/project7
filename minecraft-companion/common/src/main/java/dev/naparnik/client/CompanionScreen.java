@@ -1,10 +1,13 @@
 package dev.naparnik.client;
 
 import dev.naparnik.entity.Action;
+import dev.naparnik.entity.Actions;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.CompanionMenu;
 import dev.naparnik.entity.Stance;
 import dev.naparnik.entity.Order;
+import dev.naparnik.job.OreKind;
+import dev.naparnik.job.OreList;
 import dev.naparnik.platform.ClientCompat;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
@@ -14,6 +17,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +35,8 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
 
     private final List<Button> settings = new ArrayList<>();
     private boolean choosingBuilding;
+    private boolean writingList;
+    private static final int ROW = 14;
 
     public CompanionScreen(CompanionMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -52,6 +58,21 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         }
         int x = 176;
         int y = 111;
+        if (writingList) {
+            for (OreKind kind : OreKind.values()) {
+                int top = y + kind.ordinal() * ROW;
+                addRenderableWidget(listButton(kind, "-", 1, x + 16, top));
+                addRenderableWidget(listButton(kind, "+", 0, x + 111, top));
+            }
+            int bottom = y + OreKind.values().length * ROW;
+            addRenderableWidget(button(Action.COLLECT, x, bottom, 44));
+            addRenderableWidget(button(Action.CLEAR_LIST, x + 46, bottom, 38));
+            addRenderableWidget(Button.builder(Component.literal("◀"), pressed -> showList(false)).bounds(leftPos + x + 86, topPos + bottom, 38, 13)
+                    .tooltip(Tooltip.create(Component.translatable("naparnik.button.back"))).build());
+            return;
+        }
+        addRenderableWidget(Button.builder(Component.translatable("naparnik.button.list"), pressed -> showList(true)).bounds(leftPos + 80, topPos + 123, 92, 13)
+                .tooltip(Tooltip.create(Component.translatable("naparnik.button.list.tip"))).build());
         if (choosingBuilding) {
             for (int i = 0; i < BUILDINGS.length; i++) {
                 addRenderableWidget(button(BUILDINGS[i], x, y + i * 18, 124));
@@ -63,6 +84,42 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
             int left = x + (i % 2) * 63;
             int top = y + (i / 2) * 14;
             addRenderableWidget(MAIN[i] == null ? toggle("naparnik.button.build", left, top, 61) : button(MAIN[i], left, top, 61));
+        }
+    }
+
+    private void showList(boolean show) {
+        writingList = show;
+        choosingBuilding = false;
+        rebuildWidgets();
+    }
+
+    private Button listButton(OreKind kind, String sign, int less, int x, int y) {
+        return Button.builder(Component.literal(sign), pressed -> {
+            if (minecraft != null && minecraft.gameMode != null) {
+                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, Actions.LIST_BUTTONS + kind.ordinal() * 4 + less + (hasShiftDown() ? 2 : 0));
+            }
+        }).bounds(leftPos + x, topPos + y, 13, 13).build();
+    }
+
+    private void drawList(GuiGraphics graphics, int mouseX, int mouseY) {
+        CompanionEntity companion = menu.companion();
+        OreList list = OreList.read(companion == null ? "" : companion.oreListText());
+        for (OreKind kind : OreKind.values()) {
+            int x = leftPos + 176;
+            int y = topPos + 111 + kind.ordinal() * ROW;
+            graphics.pose().pushPose();
+            graphics.pose().translate(x, y, 0.0F);
+            graphics.pose().scale(0.8F, 0.8F, 1.0F);
+            graphics.renderItem(new ItemStack(kind.item), 0, 0);
+            graphics.pose().popPose();
+            int wanted = list.wanted(kind);
+            int got = Math.min(list.brought(kind), wanted);
+            Component text = Component.literal(got + " / " + wanted);
+            int color = wanted == 0 ? 0x808080 : got >= wanted ? 0x2E6B2E : LABEL;
+            graphics.drawString(font, text, x + 70 - font.width(text) / 2, y + 3, color, false);
+            if (mouseX >= x && mouseX < x + 124 && mouseY >= y && mouseY < y + 13) {
+                graphics.renderTooltip(font, font.split(Component.translatable("naparnik.list.tip", Component.translatable(kind.key()), got, wanted), 200), mouseX, mouseY);
+            }
         }
     }
 
@@ -104,6 +161,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         ClientCompat.renderBackground(this, graphics);
         super.render(graphics, mouseX, mouseY, partialTick);
+        if (writingList) {
+            drawList(graphics, mouseX, mouseY);
+        }
         renderTooltip(graphics, mouseX, mouseY);
     }
 

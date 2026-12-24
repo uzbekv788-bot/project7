@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Keeps companions and owners together. A companion that is far away, in another dimension or in an unloaded chunk is
@@ -187,6 +188,26 @@ public final class Companions {
         }
     }
 
+    /** Puts up to so many of his things into the owner's inventory. What does not fit stays with him. */
+    public static int handOver(CompanionEntity companion, ServerPlayer owner, Predicate<ItemStack> filter, int limit) {
+        int given = 0;
+        for (int i = 0; i < companion.storage().getContainerSize() && given < limit; i++) {
+            ItemStack stack = companion.storage().getItem(i);
+            if (stack.isEmpty() || !filter.test(stack)) {
+                continue;
+            }
+            ItemStack part = companion.storage().removeItem(i, limit - given);
+            int count = part.getCount();
+            owner.getInventory().add(part);
+            given += count - part.getCount();
+            if (!part.isEmpty()) {
+                companion.stash(part);
+                break;
+            }
+        }
+        return given;
+    }
+
     // ------------------------------------------------------------------ staying together
 
     public static void rememberFootstep(Player player) {
@@ -277,7 +298,7 @@ public final class Companions {
     public static void stayTogether(ServerPlayer player) {
         for (CompanionStore.Entry entry : store(player.server).ownedBy(player.getUUID())) {
             CompanionEntity companion = live(entry);
-            if (companion == null && Order.byId(entry.snapshot.getInt("Order")) == Order.PROSPECT) {
+            if (companion == null && Order.byId(entry.snapshot.getInt("Order")).isTrip()) {
                 bring(player, entry, false); // was in his mine when the game was closed: nobody would ever load him there again
             } else if (entry.following) {
                 if (companion == null || companion.level() != player.level()
@@ -306,7 +327,7 @@ public final class Companions {
                 came++;
                 if (came == 1) {
                     companion.say("called", 0);
-                    companion.wit().say(Voice.HI);
+                    companion.wit().answer(Voice.HI);
                 }
             }
         }

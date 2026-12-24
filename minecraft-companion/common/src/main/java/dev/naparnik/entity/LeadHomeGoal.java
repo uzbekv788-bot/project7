@@ -1,9 +1,13 @@
 package dev.naparnik.entity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
@@ -13,14 +17,17 @@ import java.util.EnumSet;
 import java.util.List;
 
 /**
- * Takes the owner home. Goes a few steps ahead along the way they came, looks back and waits. Where the owner had jumped
- * down he builds or digs steps, and without any trail he heads for the surface and then straight for home.
+ * Takes the owner home. Runs a few steps ahead along the way they came, looks back and waits. Out of a mine he cuts steps
+ * straight up to the surface unless the way out is short, and without any trail he heads straight for home.
  */
 final class LeadHomeGoal extends Goal {
-    private static final double TOO_FAR = 9.0D;
-    private static final double CLOSE = 5.0D;
+    private static final double TOO_FAR = 12.0D;
+    private static final double CLOSE = 7.0D;
     private static final double ARRIVED = 4.0D;
     private static final int BLOCKED = 50;
+    /** A climb of fewer blocks is not worth new steps, and neither is one that gets no higher for so long. */
+    private static final int LOW = 8;
+    private static final int HOPELESS = 400;
 
     private final CompanionEntity companion;
     private final Trailblazer trail;
@@ -42,12 +49,26 @@ final class LeadHomeGoal extends Goal {
     /** How much of the thread there was when he set out. What has been added since is where the owner is running about now. */
     private int known;
     private int trip = -1;
+    /** Where his steps are to come out on the surface. */
+    @Nullable
+    private BlockPos exit;
+    private int nextLook;
+    /** He has cut his way up: the part of the thread that runs through the mine is of no use any more. */
+    private boolean climbed;
+    private int highest;
+    private int highestSince;
 
     LeadHomeGoal(CompanionEntity companion) {
         this.companion = companion;
         this.trail = new Trailblazer(companion);
         this.ladder = new LadderClimb(companion);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+    }
+
+    @Override
+    public String toString() {
+        return "LeadHomeGoal point " + point + (exit != null ? " exit " + exit.toShortString() : "") + (digging ? " digging" : "") + (waiting ? " waiting" : "")
+                + (overtaken ? " overtaken" : "") + (climbed ? " climbed" : "") + " blocked " + blocked + " to " + (headedFor == null ? "?" : headedFor.toShortString());
     }
 
     @Override
@@ -71,6 +92,9 @@ final class LeadHomeGoal extends Goal {
         resetProgress();
         if (trip != companion.jobRevision()) {
             trip = companion.jobRevision();
+            exit = null;
+            climbed = false;
+            nextLook = 0;
             known = companion.trail().here().size();
         }
     }
@@ -91,9 +115,20 @@ final class LeadHomeGoal extends Goal {
             pathTimer = 0;
             return;
         }
+        if (companion.order() != Order.LEAD) {
+            return; // has arrived a moment ago
+        }
         double behind = companion.distanceTo(owner);
+        if (exit == null && companion.tickCount >= nextLook && companion.onGround()) {
+            nextLook = companion.tickCount + 60;
+            lookForWayUp();
+        }
+        if (exit != null && owner.getY() > companion.getY() + 6.0D) {
+            exit = null; // the owner is on their own way up
+            nextLook = companion.tickCount + 400;
+        }
         if (companion.tickCount % 5 == 0) {
-            overtaken = isOvertaken();
+            overtaken = exit == null && isOvertaken();
         }
         if (overtaken && behind > 3.0D && catchUp(behind)) {
             return;
@@ -104,7 +139,10 @@ final class LeadHomeGoal extends Goal {
             return;
         }
         waited = 0;
-        List<BlockPos> thread = companion.trail().here();
+        if (exit != null && climbOut()) {
+            return;
+        }
+        List<BlockPos> thread = thread();
         locate(thread);
         BlockPos home = companion.homeHere();
         BlockPos end = home != null ? home : thread.isEmpty() ? null : thread.get(0);
@@ -144,14 +182,127 @@ final class LeadHomeGoal extends Goal {
             pathTimer = 8;
             walk(thread, next);
         }
-        boolean hurry = owner.isSprinting() || overtaken;
-        companion.setSprinting(hurry);
-        companion.getNavigation().setSpeedModifier(overtaken ? 0.9D : hurry ? 0.8D : 0.85D); // as fast as the owner
+        boolean ahead = behind > (companion.isSprinting() ? 8.0D : 5.0D);
+        companion.setSprinting(!ahead);
+        companion.getNavigation().setSpeedModifier(ahead ? 0.75D : 0.9D); // as fast as the owner can run, or slower until they are back at his heels
+    }
+
+    // ------------------------------------------------------------------ out of the mine
+
+    /** Whether steps to the surface are quicker than the way they came, and where they can come out. */
+    private void lookForWayUp() {
+        Level level = companion.level();
+        BlockPos feet = companion.blockPosition();
+        BlockPos home = companion.homeHere();
+        if (level.dimensionType().hasCeiling() || !Scout.isUnderground(level, feet) || owner.getY() > feet.getY() + 6.0D
+                || !companion.hands().canHarvest(Blocks.STONE.defaultBlockState())) {
+            return;
+        }
+        int height = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, feet.getX(), feet.getZ()) - feet.getY();
+        if (height < LOW || home != null && Math.abs(home.getY() - feet.getY()) < LOW && home.closerThan(feet, 40.0D)
+                || wayOut(companion.trail().here(), feet) < height * 3 / 2 + 12) {
+            return;
+        }
+        BlockPos best = null;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos end = surfaceAt(level, feet, side);
+            if (end != null && (best == null || home != null && end.distSqr(home) < best.distSqr(home))) {
+                best = end;
+            }
+        }
+        if (best != null) {
+            exit = best;
+            highest = feet.getY();
+            highestSince = companion.tickCount;
+            companion.getNavigation().stop();
+            companion.say("dig_up", 1200);
+        }
+    }
+
+    /** Blocks to walk along the thread until they are out in the open, or a very long way if he does not know. */
+    private double wayOut(List<BlockPos> thread, BlockPos feet) {
+        int from = nearest(thread, feet);
+        double length = 0.0D;
+        for (int i = from; i > 0; i--) {
+            if (!Scout.isUnderground(companion.level(), thread.get(i))) {
+                return length;
+            }
+            length += Math.sqrt(thread.get(i).distSqr(thread.get(i - 1)));
+        }
+        return from < 0 ? Double.MAX_VALUE : length;
+    }
+
+    /** Where steps in this direction come out, or null if there is water or somebody's house on top. */
+    @Nullable
+    private static BlockPos surfaceAt(Level level, BlockPos feet, Direction side) {
+        for (int i = 1; i < 200; i++) {
+            BlockPos column = feet.relative(side, i);
+            BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
+            BlockState ground = level.getBlockState(top.below());
+            if (!level.isLoaded(column) || feet.getY() + i > top.getY() - 12 && !ground.getFluidState().isEmpty()) {
+                return null;
+            }
+            if (feet.getY() + i >= top.getY()) {
+                return BlockSense.isNatural(ground) ? top : null;
+            }
+        }
+        return null;
+    }
+
+    /** Under the sky, and not just at the bottom of his own steps or some other hole. */
+    private static boolean isInTheOpen(Level level, BlockPos feet) {
+        if (!level.canSeeSky(feet)) {
+            return false;
+        }
+        int open = 0;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos next = feet.relative(side, 2);
+            open += level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, next.getX(), next.getZ()) <= feet.getY() + 1 ? 1 : 0;
+        }
+        return open > 1;
+    }
+
+    /** One tick of cutting steps. False once they are out, or if there is no getting on. */
+    private boolean climbOut() {
+        BlockPos feet = companion.blockPosition();
+        if (feet.getY() > highest) {
+            highest = feet.getY();
+            highestSince = companion.tickCount;
+        }
+        boolean out = feet.getY() >= exit.getY() || companion.onGround() && isInTheOpen(companion.level(), feet);
+        boolean hopeless = companion.tickCount - highestSince > HOPELESS;
+        if (out || hopeless) {
+            exit = null;
+            climbed |= out;
+            nextLook = companion.tickCount + (out ? 20 : 1200);
+            trail.reset();
+            point = -1;
+            resetProgress();
+            return false;
+        }
+        companion.setSprinting(false);
+        companion.getNavigation().stop();
+        trail.tick(Vec3.atBottomCenterOf(exit), true);
+        return true;
+    }
+
+    /** The way they came, or only the beginning of it that runs above ground once he has climbed out of the mine. */
+    private List<BlockPos> thread() {
+        List<BlockPos> thread = companion.trail().here();
+        if (!climbed) {
+            return thread;
+        }
+        int end = 0;
+        while (end < thread.size() && !Scout.isUnderground(companion.level(), thread.get(end))
+                && (end == 0 || thread.get(end - 1).getY() - thread.get(end).getY() <= 3)) { // that is where they jumped down
+            end++;
+        }
+        return thread.subList(0, end);
     }
 
     /** Closer to home than he is, along the thread if both of them are on it. */
     private boolean isOvertaken() {
-        List<BlockPos> thread = companion.trail().here();
+        List<BlockPos> thread = thread();
         BlockPos home = companion.homeHere();
         known = Math.min(known, thread.size());
         int his = nearest(thread, companion.blockPosition());

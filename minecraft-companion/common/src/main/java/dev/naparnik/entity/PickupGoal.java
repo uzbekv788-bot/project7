@@ -2,6 +2,7 @@ package dev.naparnik.entity;
 
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.pathfinder.Path;
 
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -52,7 +53,12 @@ final class PickupGoal extends Goal {
     @Override
     public void tick() {
         if (timeLeft-- % 10 == 0) {
-            companion.getNavigation().moveTo(item, 1.2D);
+            Path path = companion.getNavigation().createPath(item, 1);
+            if (path == null || path.canReach()) {
+                companion.getNavigation().moveTo(path, 1.2D);
+            } else {
+                timeLeft = 0; // somewhere down a hole
+            }
         }
         if (timeLeft <= 0) {
             if (unreachable.size() > 200) {

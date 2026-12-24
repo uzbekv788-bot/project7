@@ -38,6 +38,10 @@ public final class ClientShow {
             lines(minecraft);
             return;
         }
+        if ("list".equals(System.getenv("SELFTEST_ONLY"))) {
+            list(minecraft);
+            return;
+        }
         if ("marker".equals(System.getenv("SELFTEST_ONLY"))) {
             marker(minecraft);
             return;
@@ -106,6 +110,56 @@ public final class ClientShow {
             default -> {
             }
         }
+    }
+
+    /** The page of the menu where the owner writes down what to bring. */
+    private static void list(Minecraft minecraft) {
+        switch (time) {
+            case 60 -> server(minecraft, player -> {
+                player.serverLevel().setDayTime(5000);
+                player.getServer().setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
+            });
+            case 100 -> server(minecraft, player -> Actions.perform(Companions.hire(player, null), player, Action.STAY));
+            case 180 -> server(minecraft, player -> {
+                Companions.loaded(player).get(0).storage().addItem(new ItemStack(Items.RAW_IRON, 9));
+                Compat.openMenu(player, Companions.loaded(player).get(0));
+            });
+            case 220 -> shot(minecraft, "list1_menu");
+            case 225 -> press(minecraft, "naparnik.button.list");
+            case 235, 240, 245 -> pressPlus(minecraft, 0);
+            case 250, 255 -> pressPlus(minecraft, 1);
+            case 260 -> pressPlus(minecraft, 3);
+            case 290 -> shot(minecraft, "list2_page");
+            case 295 -> press(minecraft, "naparnik.action.collect");
+            case 330 -> {
+                Companions.loaded(minecraft.getSingleplayerServer().getPlayerList().getPlayers().get(0)).stream().findFirst()
+                        .ifPresent(c -> dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT order {} list {}", c.order(), c.wishes().write(null)));
+                shot(minecraft, "list3_started");
+            }
+            case 345 -> {
+                dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
+                minecraft.stop();
+            }
+            default -> {
+            }
+        }
+    }
+
+    private static void press(Minecraft minecraft, String key) {
+        if (minecraft.screen != null) {
+            for (GuiEventListener child : java.util.List.copyOf(minecraft.screen.children())) {
+                if (child instanceof Button button && button.getMessage().getString().equals(net.minecraft.network.chat.Component.translatable(key).getString())) {
+                    button.onPress();
+                    return;
+                }
+            }
+        }
+        dev.naparnik.Naparnik.LOG.error("SELFTEST CLIENT no button {}", key);
+    }
+
+    private static void pressPlus(Minecraft minecraft, int row) {
+        minecraft.screen.children().stream().filter(child -> child instanceof Button button && button.getMessage().getString().equals("+"))
+                .skip(row).findFirst().ifPresent(child -> ((Button) child).onPress());
     }
 
     /** Does the client find and play every line? */

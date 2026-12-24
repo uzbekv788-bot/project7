@@ -11,7 +11,12 @@ public enum Order {
     }
 
     public boolean isJob() {
-        return this == MINE || this == CHOP || this == FARM || this == BUILD || this == DEPOSIT || this == PROSPECT;
+        return this == MINE || this == CHOP || this == HUNT || this == FARM || this == BUILD || this == DEPOSIT || this == PROSPECT;
+    }
+
+    /** Takes him a long way off, and back to the owner afterwards. */
+    public boolean isTrip() {
+        return this == PROSPECT || this == CHOP || this == HUNT;
     }
 
     public String key() {

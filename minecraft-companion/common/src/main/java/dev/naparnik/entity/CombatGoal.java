@@ -20,6 +20,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.Comparator;
 import java.util.EnumSet;
 
 /** Fights the current target with the best thing he carries: a gun, then a bow, then a blade. */
@@ -38,14 +39,26 @@ final class CombatGoal extends Goal {
     /** The closest he has got to the target so far, and for how long he has been getting nowhere. */
     private double closest;
     private int stuck;
+    /** For how long nothing he does has hurt it. */
+    private int fruitless;
+    private float health;
     @Nullable
     private LivingEntity opponent;
+    /** About to blow up next to him. */
+    @Nullable
+    private Creeper creeper;
+    private boolean cornered;
     /** Until then he fights hand to hand whatever he carries. */
     private int bladeUntil;
 
     CombatGoal(CompanionEntity companion) {
         this.companion = companion;
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+    }
+
+    @Override
+    public String toString() {
+        return "CombatGoal " + weapon + (opponent == null ? "" : " " + opponent.blockPosition().toShortString()) + " unseen " + unseen + " stuck " + stuck + " fruitless " + fruitless;
     }
 
     @Override
@@ -68,6 +81,7 @@ final class CombatGoal extends Goal {
         pathTimer = 0;
         fled = 0;
         opponent = null;
+        creeper = null;
         chooseWeapon();
     }
 
@@ -97,6 +111,8 @@ final class CombatGoal extends Goal {
             closest = Double.MAX_VALUE;
             stuck = 0;
             unseen = 0;
+            fruitless = 0;
+            health = target.getHealth();
             chooseWeapon();
         } else if ((companion.tickCount % 20 == 0 || weapon == Weapon.GUN && !companion.gun().isReady()) && !isDrawingBow()) {
             chooseWeapon();
@@ -107,15 +123,18 @@ final class CombatGoal extends Goal {
         if (distance < closest - 0.5D) {
             closest = distance;
             stuck = 0;
-        } else if (distance > 4.0D) {
+        } else if (distance > 2.8D) {
             stuck++;
         }
-        if (unseen > 100 || stuck > 120) {
+        if (target.getHealth() < health) {
+            fruitless = 0;
+        }
+        health = target.getHealth();
+        if (unseen > 100 || stuck > 120 || ++fruitless > 300) {
             companion.targets().ignore(target); // cannot get to it, go on with life
             return;
         }
-        if (target instanceof Creeper creeper && creeper.getSwellDir() > 0 && distance < 5.0D) {
-            retreat(target);
+        if (dodgeCreeper()) {
             return;
         }
         if (weapon == Weapon.MELEE && distance < 7.0D && companion.getHealth() < companion.getMaxHealth() * 0.3F && fled < 80) {
@@ -129,6 +148,48 @@ final class CombatGoal extends Goal {
         } else {
             fightFromAfar(target, distance, visible);
         }
+    }
+
+    /** Runs from a creeper that is about to blow up, whomever he is fighting. With his back to the wall he takes cover behind his shield. */
+    private boolean dodgeCreeper() {
+        if (creeper == null && companion.tickCount % 3 == 0) {
+            creeper = companion.level().getEntitiesOfClass(Creeper.class, companion.getBoundingBox().inflate(6.0D, 3.0D, 6.0D), this::isLit).stream()
+                    .min(Comparator.comparingDouble(companion::distanceToSqr)).orElse(null);
+            pathTimer = creeper == null ? pathTimer : 0;
+        }
+        if (creeper == null) {
+            return false;
+        }
+        double distance = companion.distanceTo(creeper);
+        if (!creeper.isAlive() || distance > 8.5D || !isLit(creeper) && distance > 4.5D) {
+            creeper = null;
+            pathTimer = 0;
+            lowerShield();
+            return false;
+        }
+        companion.getLookControl().setLookAt(creeper, 60.0F, 60.0F);
+        if (weapon == Weapon.GUN && creeper == companion.getTarget() && companion.gun().isLoaded(-1) && !isFriendInTheWay(creeper)) {
+            companion.gun().fireAt(creeper);
+        }
+        if (pathTimer == 0) {
+            pathTimer = 6;
+            Vec3 best = null;
+            for (int i = 0; i < 6; i++) {
+                Vec3 away = DefaultRandomPos.getPosAway(companion, 12, 4, creeper.position());
+                if (away != null && (best == null || away.distanceToSqr(creeper.position()) > best.distanceToSqr(creeper.position()))) {
+                    best = away;
+                }
+            }
+            cornered = best == null || !companion.getNavigation().moveTo(best.x, best.y, best.z, 1.6D);
+        }
+        if (cornered && !companion.isUsingItem() && companion.getOffhandItem().getItem() instanceof ShieldItem) {
+            companion.startUsingItem(InteractionHand.OFF_HAND);
+        }
+        return true;
+    }
+
+    private boolean isLit(Creeper creeper) {
+        return creeper.isAlive() && (creeper.getSwellDir() > 0 || creeper.isIgnited());
     }
 
     private void fightUpClose(LivingEntity target, double distance) {

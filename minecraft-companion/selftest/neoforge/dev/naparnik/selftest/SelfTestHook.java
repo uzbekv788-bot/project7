@@ -19,7 +19,17 @@ public final class SelfTestHook {
     public static void onTick(ServerTickEvent.Post event) {
         if (event.getServer().isDedicatedServer()) {
             SelfTest.playerFactory = (level, name) -> {
-                ServerPlayer player = new FakePlayer(level, new GameProfile(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), name));
+                ServerPlayer player = new FakePlayer(level, new GameProfile(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), name)) {
+                    @Override
+                    public void sendSystemMessage(net.minecraft.network.chat.Component message, boolean overlay) {
+                        SelfTest.heard(this, message);
+                    }
+
+                    @Override
+                    public void sendSystemMessage(net.minecraft.network.chat.Component message) {
+                        SelfTest.heard(this, message);
+                    }
+                };
                 level.addNewPlayer(player);
                 return player;
             };

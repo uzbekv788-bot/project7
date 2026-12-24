@@ -4,6 +4,8 @@ import dev.naparnik.Naparnik;
 import dev.naparnik.data.Companions;
 import dev.naparnik.job.Blueprint;
 import dev.naparnik.job.HelpKind;
+import dev.naparnik.job.OreKind;
+import dev.naparnik.job.OreList;
 import dev.naparnik.platform.Compat;
 import dev.naparnik.platform.PlatformCompanion;
 import net.minecraft.ChatFormatting;
@@ -14,10 +16,14 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
+import net.minecraft.network.protocol.game.ClientboundStopSoundPacket;
 import net.minecraft.server.level.TicketType;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
@@ -107,10 +113,16 @@ public class CompanionEntity extends PlatformCompanion {
     private int targetY = Integer.MIN_VALUE;
     @Nullable
     private Blueprint blueprint;
+    /** The list in the menu. */
+    private OreList wishes = new OreList();
+    /** What he is out for: that list, one kind of ore, or null if anything will do. */
+    @Nullable
+    private OreList errand;
 
     @Nullable
     private HelpKind helpKind;
     private int helpUntil;
+    private int ownerMinesUntil;
     /** Whom the owner is attacking. */
     @Nullable
     private LivingEntity orderedTarget;
@@ -119,6 +131,8 @@ public class CompanionEntity extends PlatformCompanion {
     private int quietUntil;
     /** The last thing he said out loud was a line, not a call. */
     private boolean saidLine;
+    @Nullable
+    private Voice saying;
     private int lastToolUse = -1000;
     private int callingSince;
     /** How far away the owner has been during the call. */
@@ -226,7 +240,7 @@ public class CompanionEntity extends PlatformCompanion {
 
     /** He goes where the owner goes. */
     public boolean isFollowing() {
-        return order() == Order.FOLLOW || catchingUp && (order() == Order.MINE || order() == Order.PROSPECT);
+        return order() == Order.FOLLOW || catchingUp && (order() == Order.MINE || order().isTrip());
     }
 
     /** He is there to look after the owner, so he does not run off after every monster. */
@@ -385,6 +399,7 @@ public class CompanionEntity extends PlatformCompanion {
         resumeOrder = order;
         anchor = blockPosition();
         targetY = Integer.MIN_VALUE;
+        errand = null;
         helpKind = null;
         jobRevision++;
         catchingUp = false;
@@ -410,6 +425,46 @@ public class CompanionEntity extends PlatformCompanion {
         this.workDirection = direction;
     }
 
+    /** Off for certain ores. */
+    public void startErrand(Direction direction, OreList list) {
+        startProspecting(direction);
+        errand = list;
+        syncOreList();
+        Companions.track(this);
+    }
+
+    @Nullable
+    public OreList errand() {
+        return errand;
+    }
+
+    public OreList wishes() {
+        return wishes;
+    }
+
+    /** So that the menu shows how far he has got. */
+    public void syncOreList() {
+        setOreListText(wishes.write(hands));
+    }
+
+    /** The owner has got this from him. */
+    public void countDelivery(ItemStack stack) {
+        OreKind kind = OreKind.of(stack);
+        if (errand != null && kind != null) {
+            errand.bring(kind, stack.getCount());
+        }
+    }
+
+    /** Too far to hand them something. */
+    public boolean isAwayFrom(Player owner) {
+        return distanceTo(owner) > 5.5F || Math.abs(owner.getY() - getY()) > 2.6D;
+    }
+
+    /** Something to hunt that he has not tried in vain. */
+    public boolean isGame(Mob mob) {
+        return targets.isHuntable(mob);
+    }
+
     public void setMiningDepth(int targetY) {
         this.targetY = targetY;
     }
@@ -422,6 +477,12 @@ public class CompanionEntity extends PlatformCompanion {
 
     public void stopMakingWay() {
         trailblazer.reset();
+    }
+
+    /** What he is doing right now, for the log. */
+    public String busyWith() {
+        return goalSelector.getAvailableGoals().stream().filter(goal -> goal.isRunning()).map(goal -> goal.getGoal().toString())
+                .collect(java.util.stream.Collectors.joining("+")) + (catchingUp ? " catching up" : "");
     }
 
     /** Interrupts his trip until he stands next to the owner. */
@@ -449,10 +510,18 @@ public class CompanionEntity extends PlatformCompanion {
 
     /** The owner started mining, chopping or harvesting nearby, so lend a hand for a while. */
     public void offerHelp(HelpKind kind) {
+        if (kind == HelpKind.ORE) {
+            ownerMinesUntil = tickCount + 400;
+        }
         if (order() == Order.FOLLOW) {
             helpKind = kind;
             helpUntil = tickCount + 600;
         }
+    }
+
+    /** They have dug some ore a moment ago. */
+    boolean isOwnerMining() {
+        return tickCount < ownerMinesUntil;
     }
 
     @Nullable
@@ -509,9 +578,6 @@ public class CompanionEntity extends PlatformCompanion {
             Companions.rememberFootstep(owner());
             trail.record(owner());
         }
-        if (tickCount % 80 == 0 && order() == Order.PROSPECT && owner() != null) { // far away from every player, but at work
-            serverLevel().getChunkSource().addRegionTicket(FAR_AWAY, chunkPosition(), 3, chunkPosition());
-        }
         if (tickCount % 40 == 0) {
             wearBestArmor();
             lightTheWay();
@@ -531,6 +597,9 @@ public class CompanionEntity extends PlatformCompanion {
                 return;
             }
             Companions.track(this);
+        }
+        if (!level().isClientSide && tickCount % 80 == 0 && order().isTrip() && owner() != null) { // far from every player, but at work or knocked out there
+            serverLevel().getChunkSource().addRegionTicket(FAR_AWAY, chunkPosition(), 3, chunkPosition());
         }
         super.tick();
         if (!level().isClientSide && isDowned()) {
@@ -565,7 +634,11 @@ public class CompanionEntity extends PlatformCompanion {
             say("your_things", 0);
             shout(Voice.SOFT);
         }
-        if (order() == Order.PROSPECT) {
+        if (order().isTrip()) {
+            if (catchingUp && distanceToSqr(owner) > 100.0D * 100.0D && ++leftBehind > 20) { // they have gone far away in the meantime
+                leftBehind = 0;
+                Companions.catchUp(this, owner);
+            }
             catchingUp &= distanceToSqr(owner) > 25.0D || Math.abs(owner.getY() - getY()) > 2.5D;
         } else if (order() != Order.MINE) {
             catchingUp = false;
@@ -1256,9 +1329,43 @@ public class CompanionEntity extends PlatformCompanion {
     /** Says it out loud in any case, even if he is not to call by himself. */
     public void shoutNow(Voice voice) {
         saidLine = voice.isLine();
+        saying = voice;
         quietUntil = tickCount + voice.length;
-        level().playSound(null, getX(), getEyeY(), getZ(), Naparnik.voices.get(voice).get(), SoundSource.NEUTRAL, voice.volume, 1.0F);
+        SoundEvent sound = Naparnik.voices.get(voice).get();
+        level().playSound(null, getX(), getEyeY(), getZ(), sound, SoundSource.NEUTRAL, voice.volume, 1.0F);
+        if (voice.isLine()) {
+            ServerPlayer owner = ownerAnywhere();
+            double range = voice.volume * 16.0D - 6.0D;
+            if (owner != null && (owner.level() != level() || distanceToSqr(owner) > range * range)) { // out of earshot: as if over a radio
+                Vec3 from = owner.getEyePosition().add(owner.level() != level() ? Vec3.ZERO : position().subtract(owner.position()).normalize().scale(6.0D));
+                owner.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), SoundSource.NEUTRAL,
+                        from.x, from.y, from.z, voice.volume, 1.0F, random.nextLong()));
+            }
+        }
         say(voice.key, 0);
+    }
+
+    /** Breaks off in the middle of the sentence. */
+    void hush() {
+        if (isShouting() && saying != null) {
+            ClientboundStopSoundPacket stop = new ClientboundStopSoundPacket(Naparnik.voices.get(saying).get().getLocation(), SoundSource.NEUTRAL);
+            for (Player player : level().players()) {
+                if (player instanceof ServerPlayer listener && (isOwner(player) || distanceToSqr(player) < 96.0D * 96.0D)) {
+                    listener.connection.send(stop);
+                }
+            }
+        }
+        quietUntil = tickCount;
+        nextShout = null;
+    }
+
+    /** Also if they are in another dimension. */
+    @Nullable
+    private ServerPlayer ownerAnywhere() {
+        if (owner() instanceof ServerPlayer here) {
+            return here;
+        }
+        return level().getServer() == null || ownerId() == null ? null : level().getServer().getPlayerList().getPlayer(ownerId());
     }
 
     /** Says a random variant of a phrase to the owner, at most once per cooldown. Returns false while it is on cooldown. */
@@ -1268,10 +1375,7 @@ public class CompanionEntity extends PlatformCompanion {
             return false;
         }
         speechCooldown.put(key, tickCount + cooldownTicks);
-        if (level().getServer() == null || ownerId() == null) {
-            return true;
-        }
-        ServerPlayer owner = level().getServer().getPlayerList().getPlayer(ownerId());
+        ServerPlayer owner = ownerAnywhere();
         if (owner != null) {
             int variant = random.nextInt(Speech.variants(key));
             owner.sendSystemMessage(Component.literal("<").append(getDisplayName().copy().withStyle(ChatFormatting.GREEN)).append("> ")
@@ -1318,6 +1422,10 @@ public class CompanionEntity extends PlatformCompanion {
         }
         if (blueprint != null) {
             tag.put("Blueprint", blueprint.save());
+        }
+        tag.putString("OreList", wishes.write(null));
+        if (errand != null) {
+            tag.putString("Errand", errand == wishes ? "" : errand.write(null));
         }
         ListTag items = new ListTag();
         for (int i = 0; i < storage.getContainerSize(); i++) {
@@ -1381,6 +1489,9 @@ public class CompanionEntity extends PlatformCompanion {
                 storage.setItem(slot, Compat.loadStack(entry.getCompound("Item"), level()));
             }
         }
+        wishes = OreList.read(tag.getString("OreList"));
+        errand = !tag.contains("Errand") ? null : tag.getString("Errand").isEmpty() ? wishes : OreList.readEndless(tag.getString("Errand"));
+        syncOreList();
     }
 
     @Override

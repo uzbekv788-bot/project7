@@ -19,12 +19,34 @@ public final class SelfTestHook {
     public static void onTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END && event.getServer().isDedicatedServer()) {
             SelfTest.playerFactory = (level, name) -> {
-                ServerPlayer player = new FakePlayer(level, new GameProfile(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), name));
+                ServerPlayer player = new FakePlayer(level, new GameProfile(UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)), name)) {
+                    @Override
+                    public void sendSystemMessage(net.minecraft.network.chat.Component message, boolean overlay) {
+                        SelfTest.heard(this, message);
+                    }
+
+                    @Override
+                    public void sendSystemMessage(net.minecraft.network.chat.Component message) {
+                        SelfTest.heard(this, message);
+                    }
+                };
                 level.addNewPlayer(player);
                 return player;
             };
             SelfTest.thrower = (item, player) -> item.setThrower(player.getUUID());
             SelfTest.tick(event.getServer());
+            if (System.getenv("FAST_TICKS") != null) {
+                hurry(event.getServer());
+            }
+        }
+    }
+
+    /** There is no "tick sprint" in 1.20.1: tells the server that the next tick is due already. */
+    private static void hurry(net.minecraft.server.MinecraftServer server) {
+        try {
+            net.minecraftforge.fml.util.ObfuscationReflectionHelper.findField(net.minecraft.server.MinecraftServer.class, "f_129726_").setLong(server, net.minecraft.Util.getMillis() - 50L);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
         }
     }
 

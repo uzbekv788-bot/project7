@@ -5,6 +5,7 @@ import dev.naparnik.job.ChopJob;
 import dev.naparnik.job.DepositJob;
 import dev.naparnik.job.FarmJob;
 import dev.naparnik.job.HelpKind;
+import dev.naparnik.job.HuntJob;
 import dev.naparnik.job.Job;
 import dev.naparnik.job.MineJob;
 import dev.naparnik.job.ProspectJob;
@@ -29,6 +30,11 @@ final class WorkGoal extends Goal {
     WorkGoal(CompanionEntity companion) {
         this.companion = companion;
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+    }
+
+    @Override
+    public String toString() {
+        return job == null ? "WorkGoal" : job.getClass().getSimpleName() + " " + job.state();
     }
 
     @Override
@@ -114,7 +120,8 @@ final class WorkGoal extends Goal {
         }
         return switch (order) {
             case MINE -> new MineJob(companion, false);
-            case CHOP -> new ChopJob(companion, 20, false);
+            case CHOP -> ChopJob.order(companion);
+            case HUNT -> new HuntJob(companion);
             case FARM -> new FarmJob(companion, 12, false);
             case BUILD -> new BuildJob(companion);
             case DEPOSIT -> new DepositJob(companion);

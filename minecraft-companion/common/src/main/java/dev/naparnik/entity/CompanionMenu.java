@@ -35,6 +35,8 @@ public class CompanionMenu extends AbstractContainerMenu {
     /** Server side. */
     public CompanionMenu(int id, Inventory inventory, CompanionEntity companion) {
         this(id, inventory, companion, new EquipmentContainer(companion), companion.storage());
+        companion.syncOreList();
+        companion.wit().greet();
     }
 
     private CompanionMenu(int id, Inventory inventory, @Nullable CompanionEntity companion, Container equipment, Container bag) {
@@ -73,8 +75,15 @@ public class CompanionMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player player, int id) {
+        if (companion == null || !(player instanceof ServerPlayer serverPlayer)) {
+            return false;
+        }
+        if (id >= Actions.LIST_BUTTONS) {
+            Actions.changeList(companion, serverPlayer, id - Actions.LIST_BUTTONS);
+            return true;
+        }
         Action action = Action.byId(id);
-        if (action == null || companion == null || !(player instanceof ServerPlayer serverPlayer)) {
+        if (action == null) {
             return false;
         }
         Actions.perform(companion, serverPlayer, action);

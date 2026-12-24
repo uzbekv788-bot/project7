@@ -1,0 +1,110 @@
+package dev.naparnik.job;
+
+import dev.naparnik.entity.CompanionEntity;
+import dev.naparnik.entity.Hands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
+
+import javax.annotation.Nullable;
+
+/** A long way on foot. Where there is no path he cuts steps and builds bridges, so he gets out of any hole. */
+final class Trek {
+    /** Ticks without getting any closer before he gives up. */
+    private static final int HOPELESS = 500;
+
+    private final CompanionEntity companion;
+    private final Hands hands;
+    @Nullable
+    private BlockPos goal;
+    /** Where the owner was when he set out for them. */
+    @Nullable
+    private BlockPos meeting;
+    private double nearest;
+    private int idle;
+    private boolean cutting;
+
+    Trek(CompanionEntity companion) {
+        this.companion = companion;
+        this.hands = companion.hands();
+    }
+
+    /** One tick on the way. STUCK means that he does not get there at all. */
+    Hands.Walk to(BlockPos target, double reach) {
+        double distance = companion.position().distanceTo(Vec3.atBottomCenterOf(target));
+        if (!target.equals(goal)) {
+            goal = target;
+            nearest = Double.MAX_VALUE;
+            idle = 0;
+            stopCutting();
+        }
+        if (distance < nearest - 1.5D) {
+            nearest = distance;
+            idle = 0;
+        } else if (++idle > HOPELESS) {
+            goal = null;
+            stopCutting();
+            return Hands.Walk.STUCK;
+        }
+        if (distance <= reach) {
+            goal = null;
+            stopCutting();
+            companion.getNavigation().stop();
+            return Hands.Walk.ARRIVED;
+        }
+        if (cutting) {
+            if (companion.tickCount % 40 == 0 && companion.onGround() && isWalkable(target, distance)) {
+                stopCutting();
+            } else {
+                companion.makeWay(Vec3.atBottomCenterOf(target));
+            }
+        } else if (hands.walkTo(target, reach) == Hands.Walk.STUCK) {
+            cutting = true;
+        }
+        return Hands.Walk.MOVING;
+    }
+
+    /** Back to the owner from afar. False once he is so close that he can simply run up to them, and if he does not get on. */
+    boolean toOwner(Player owner) {
+        if (companion.distanceTo(owner) < 40.0F) {
+            return false;
+        }
+        if (meeting == null || !meeting.closerThan(owner.blockPosition(), 16.0D)) {
+            meeting = owner.blockPosition();
+        }
+        return to(meeting, 24.0D) == Hands.Walk.MOVING;
+    }
+
+    /** There is a path again, at least for a good part of the way. */
+    private boolean isWalkable(BlockPos target, double distance) {
+        Path path = hands.pathTo(target);
+        return path != null && (path.canReach() || path.getEndNode() != null
+                && Math.sqrt(path.getEndNode().asBlockPos().distSqr(target)) < distance - 8.0D);
+    }
+
+    /** No lake or sea in between that he would have to swim across. */
+    static boolean isOverLand(Level level, BlockPos from, BlockPos to) {
+        int steps = Math.max(1, (int) (Math.sqrt(from.distSqr(to)) / 3.0D));
+        int wet = 0;
+        for (int i = 0; i <= steps; i++) {
+            int x = from.getX() + (to.getX() - from.getX()) * i / steps;
+            int z = from.getZ() + (to.getZ() - from.getZ()) * i / steps;
+            BlockPos top = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
+            wet = level.isLoaded(top) && level.getFluidState(top).isEmpty() ? 0 : wet + 1;
+            if (wet > 3) {
+                return false;
+            }
+        }
+        return wet == 0;
+    }
+
+    private void stopCutting() {
+        if (cutting) {
+            cutting = false;
+            companion.stopMakingWay();
+        }
+    }
+}

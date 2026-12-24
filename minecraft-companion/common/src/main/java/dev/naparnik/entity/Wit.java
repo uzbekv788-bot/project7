@@ -29,10 +29,13 @@ public final class Wit {
     private static final int CROWD = 4;
     /** Between two merry remarks in a fight. */
     private static final int CHEER_GAP = 400;
+    /** After so long he says hello again when the owner opens his bag. */
+    private static final int GREETING_GAP = 2400;
 
     private final CompanionEntity companion;
     private final Map<Voice, Integer> resting = new EnumMap<>(Voice.class);
     private int nextLine;
+    private int nextGreeting = 200;
     @Nullable
     private LivingEntity warnedAbout;
     private int warnedUntil;
@@ -62,10 +65,29 @@ public final class Wit {
         return true;
     }
 
+    /** Answers an order: every time, at once, whatever he was just saying. */
+    public void answer(Voice line) {
+        if (isSpeaker()) {
+            next = null;
+            companion.hush();
+            say(line);
+        }
+    }
+
+    /** The owner turns to him after a while. */
+    void greet() {
+        if (companion.tickCount > nextGreeting && companion.getTarget() == null && !companion.isShouting()) {
+            say(Voice.HI);
+        }
+    }
+
+    private boolean isSpeaker() {
+        return !companion.level().isClientSide && companion.skin() == SKIN && companion.shouts() && !companion.isDowned() && !companion.isNapping();
+    }
+
     /** Answers the owner: every time, and if he is in the middle of a sentence, right after it. */
     public boolean say(Voice line) {
-        if (companion.level().isClientSide || !line.isLine() || companion.skin() != SKIN || !companion.shouts()
-                || companion.isDowned() || companion.isNapping() || companion.tickCount < resting.getOrDefault(line, 0)) {
+        if (!isSpeaker() || !line.isLine() || companion.tickCount < resting.getOrDefault(line, 0)) {
             return false;
         }
         if (companion.isShouting()) {
@@ -73,6 +95,7 @@ public final class Wit {
             return true;
         }
         resting.put(line, companion.tickCount + line.rest);
+        nextGreeting = line == Voice.HI ? companion.tickCount + GREETING_GAP : nextGreeting;
         last = line;
         said++;
         companion.shoutNow(line);

@@ -2,6 +2,8 @@ package dev.naparnik.entity;
 
 import dev.naparnik.data.Companions;
 import dev.naparnik.job.Blueprint;
+import dev.naparnik.job.OreKind;
+import dev.naparnik.job.OreList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -30,16 +32,28 @@ public final class Actions {
             case CHOP -> order(companion, Order.CHOP, "chop");
             case FARM -> order(companion, Order.FARM, "farm");
             case HUNT -> order(companion, Order.HUNT, "hunt");
-            case MINE -> mine(companion, player, Integer.MIN_VALUE);
-            // Depths where the ore is most common in the Overworld.
-            case DIAMONDS -> mine(companion, player, -54);
-            case GOLD -> mine(companion, player, -16);
-            case IRON -> mine(companion, player, 16);
-            case COAL -> mine(companion, player, 45);
+            case MINE -> {
+                companion.startMining(player.getDirection(), Integer.MIN_VALUE);
+                companion.say("mine", 0);
+                companion.wit().answer(Voice.POINT_TAKEN);
+            }
+            case DIAMONDS -> fetch(companion, player, OreKind.DIAMOND, 5);
+            case GOLD -> fetch(companion, player, OreKind.GOLD, 16);
+            case IRON -> fetch(companion, player, OreKind.IRON, 32);
+            case COAL -> fetch(companion, player, OreKind.COAL, 32);
             case PROSPECT -> {
                 companion.startProspecting(ahead);
                 companion.say("prospect", 0);
-                companion.wit().say(Voice.POINT_TAKEN);
+                companion.wit().answer(Voice.POINT_TAKEN);
+            }
+            case COLLECT -> collect(companion, player);
+            case CLEAR_LIST -> {
+                if (companion.errand() == companion.wishes()) {
+                    companion.setOrder(Order.FOLLOW);
+                }
+                companion.wishes().clear();
+                companion.syncOreList();
+                companion.wit().answer(Voice.OKAY_WELL);
             }
             case PHRASE -> companion.wit().recite();
             case BUILD_HOUSE -> build(companion, player, Blueprint.Type.HOUSE, 3, ahead);
@@ -49,16 +63,16 @@ public final class Actions {
             case SET_HOME -> {
                 companion.setHome(player.blockPosition());
                 companion.say("home_set", 0);
-                companion.wit().say(Voice.POINT_TAKEN);
+                companion.wit().answer(Voice.POINT_TAKEN);
                 Companions.track(companion);
             }
             case DEPOSIT -> {
                 if (companion.homeHere() == null) {
                     companion.say("no_home", 0);
-                    companion.wit().say(Voice.NO_YOU_CANT);
+                    companion.wit().answer(Voice.NO_YOU_CANT);
                 } else {
                     companion.goDeposit();
-                    companion.wit().say(Voice.POINT_TAKEN);
+                    companion.wit().answer(Voice.POINT_TAKEN);
                 }
             }
             case LEAD_HOME -> leadHome(companion, player);
@@ -67,18 +81,18 @@ public final class Actions {
             case STANCE -> {
                 companion.setStance(companion.stance().next());
                 companion.say("stance_" + companion.stance().name().toLowerCase(Locale.ROOT), 0);
-                companion.wit().say(Voice.POINT_TAKEN);
+                companion.wit().answer(Voice.POINT_TAKEN);
             }
             case PICKUP -> {
                 companion.setPicksUpItems(!companion.picksUpItems());
-                companion.wit().say(Voice.POINT_TAKEN);
+                companion.wit().answer(Voice.POINT_TAKEN);
             }
             case TORCHES -> {
                 companion.setPlacesTorches(!companion.placesTorches());
-                companion.wit().say(Voice.POINT_TAKEN);
+                companion.wit().answer(Voice.POINT_TAKEN);
             }
             case SHOUT -> {
-                companion.wit().say(Voice.POINT_TAKEN); // his last word, if he is told to be quiet
+                companion.wit().answer(Voice.POINT_TAKEN); // his last word, if he is told to be quiet
                 companion.setShouts(!companion.shouts());
                 companion.say(companion.shouts() ? "shout_on" : "shout_off", 0);
                 if (companion.shouts()) {
@@ -87,7 +101,7 @@ public final class Actions {
             }
             case SKIN -> companion.changeSkin((companion.skin() + 1) % CompanionEntity.SKINS);
             case STATUS -> {
-                companion.wit().say(Voice.OKAY_WELL);
+                companion.wit().answer(Voice.OKAY_WELL);
                 status(companion);
             }
         }
@@ -96,32 +110,65 @@ public final class Actions {
     private static void order(CompanionEntity companion, Order order, String phrase) {
         companion.setOrder(order);
         companion.say(phrase, 0);
-        if (order == Order.STAY) {
-            companion.wit().say(Voice.OKAY_WELL);
+        if (order == Order.STAY || order == Order.FOLLOW) {
+            companion.wit().answer(Voice.OKAY_WELL);
         } else {
-            companion.wit().say(Voice.POINT_TAKEN);
+            companion.wit().answer(Voice.POINT_TAKEN);
         }
     }
 
     private static void leadHome(CompanionEntity companion, ServerPlayer player) {
         if (!companion.hasHome()) {
             companion.say("no_home", 0);
-            companion.wit().say(Voice.NO_YOU_CANT);
+            companion.wit().answer(Voice.NO_YOU_CANT);
             return;
         }
         if (companion.homeHere() != null && companion.homeHere().closerThan(player.blockPosition(), 8.0D)) {
             companion.say("home_here", 0);
-            companion.wit().say(Voice.OKAY_WELL);
+            companion.wit().answer(Voice.OKAY_WELL);
             return;
         }
         order(companion, Order.LEAD, "lead");
     }
 
-    private static void mine(CompanionEntity companion, ServerPlayer player, int depth) {
-        int target = companion.level().dimension() == Level.OVERWORLD ? depth : Integer.MIN_VALUE;
-        companion.startMining(player.getDirection(), target);
-        companion.say("mine", 0);
-        companion.wit().say(Voice.POINT_TAKEN);
+    /** Off for one kind of ore, again and again until he gets another order. */
+    private static void fetch(CompanionEntity companion, ServerPlayer player, OreKind kind, int amount) {
+        if (companion.level().dimension() != Level.OVERWORLD) {
+            companion.startProspecting(player.getDirection());
+        } else {
+            companion.startErrand(player.getDirection(), OreList.endless(kind, amount));
+        }
+        companion.say("fetch", 0, Component.translatable(kind.key()));
+        companion.wit().answer(Voice.POINT_TAKEN);
+    }
+
+    /** Off for everything on the list. He does not come back before he has got it all. */
+    public static void collect(CompanionEntity companion, ServerPlayer player) {
+        OreList list = companion.wishes();
+        boolean here = companion.level().dimension() == Level.OVERWORLD;
+        if (list.isEmpty() || !here) {
+            companion.say(here ? "list_empty" : "list_elsewhere", 0);
+            companion.wit().answer(Voice.NO_YOU_CANT);
+            return;
+        }
+        if (list.isDone()) {
+            list.restart();
+        }
+        companion.startErrand(player.getDirection(), list);
+        companion.say("list_go", 0, list.describe());
+        companion.wit().answer(Voice.POINT_TAKEN);
+    }
+
+    /** Buttons of the list: one more or one less of an ore. Their numbers come after those of all actions. */
+    public static final int LIST_BUTTONS = 64;
+
+    static void changeList(CompanionEntity companion, ServerPlayer player, int button) {
+        OreKind kind = OreKind.byId(button / 4);
+        if (kind != null && companion.isOwner(player)) {
+            int step = kind.step * (button % 4 < 2 ? 1 : 8);
+            companion.wishes().want(kind, companion.wishes().wanted(kind) + (button % 2 == 0 ? step : -step));
+            companion.syncOreList();
+        }
     }
 
     private static void build(CompanionEntity companion, ServerPlayer player, Blueprint.Type type, int distance, Direction ahead) {
@@ -129,7 +176,7 @@ public final class Actions {
         Blueprint blueprint = new Blueprint(type, origin, ahead);
         companion.startBuilding(blueprint);
         companion.say("build", 0, Component.translatable(blueprint.key()));
-        companion.wit().say(Voice.POINT_TAKEN);
+        companion.wit().answer(Voice.POINT_TAKEN);
     }
 
     /** Hands matching items to the player. */
@@ -140,11 +187,12 @@ public final class Actions {
             if (!stack.isEmpty() && filter.test(stack)) {
                 ItemStack part = companion.storage().removeItem(i, limit - given);
                 given += part.getCount();
+                companion.countDelivery(part);
                 Companions.give(player, part);
             }
         }
         companion.say(given > 0 ? "take_it" : "nothing", 0);
-        companion.wit().say(given > 0 ? Voice.POINT_TAKEN : Voice.NO_YOU_CANT);
+        companion.wit().answer(given > 0 ? Voice.POINT_TAKEN : Voice.NO_YOU_CANT);
     }
 
     /** The owner used up a stack while building: pass them the same block. */

@@ -23,8 +23,40 @@ public final class Crafter {
                     || new ItemStack(Items.WOODEN_PICKAXE).isCorrectToolForDrops(target)
                     && craftFromPlanks(companion, Items.WOODEN_PICKAXE, 1, 3, 2);
         }
-        return new ItemStack(Items.IRON_PICKAXE).isCorrectToolForDrops(target)
-                && craft(companion, Items.IRON_PICKAXE, 1, stack -> stack.is(Items.IRON_INGOT), 3, 2);
+        if (!new ItemStack(Items.IRON_PICKAXE).isCorrectToolForDrops(target)) {
+            return false;
+        }
+        smeltIron(companion, 3);
+        if (!craft(companion, Items.IRON_PICKAXE, 1, stack -> stack.is(Items.IRON_INGOT), 3, 2)) {
+            return false;
+        }
+        companion.say("made_pickaxe", 200);
+        return true;
+    }
+
+    /** One for plain stone, so that a better one lasts longer. */
+    public static boolean craftStonePickaxe(CompanionEntity companion, BlockState target) {
+        return new ItemStack(Items.STONE_PICKAXE).isCorrectToolForDrops(target)
+                && craft(companion, Items.STONE_PICKAXE, 1, stack -> stack.is(ItemTags.STONE_TOOL_MATERIALS), 3, 2);
+    }
+
+    /** Smelts what is missing to so many ingots, with his own coal and in a furnace out of his own cobblestone. */
+    private static void smeltIron(CompanionEntity companion, int amount) {
+        Hands hands = companion.hands();
+        int missing = amount - hands.count(stack -> stack.is(Items.IRON_INGOT));
+        if (missing <= 0 || hands.count(stack -> stack.is(Items.RAW_IRON)) < missing || hands.count(stack -> stack.is(ItemTags.COALS)) < 1
+                || hands.count(stack -> stack.is(ItemTags.STONE_CRAFTING_MATERIALS)) < 8 || sticks(companion) < 2) {
+            return;
+        }
+        take(companion, stack -> stack.is(Items.RAW_IRON), missing);
+        take(companion, stack -> stack.is(ItemTags.COALS), 1);
+        companion.stash(new ItemStack(Items.IRON_INGOT, missing));
+    }
+
+    /** How many sticks there are in his bag, counting those he could still make. */
+    public static int sticks(CompanionEntity companion) {
+        Hands hands = companion.hands();
+        return hands.count(stack -> stack.is(Items.STICK)) + hands.count(ItemSense::isPlanks) / 2 * 4 + hands.count(ItemSense::isLog) * 8;
     }
 
     public static boolean craftAxe(CompanionEntity companion) {
@@ -39,6 +71,24 @@ public final class Crafter {
 
     public static boolean craftTorches(CompanionEntity companion) {
         return craft(companion, Items.TORCH, 4, stack -> stack.is(ItemTags.COALS), 1, 1);
+    }
+
+    /** Fries the raw meat he carries, eight pieces to a coal, if he has got enough stone for a furnace. */
+    public static void cookMeat(CompanionEntity companion) {
+        Hands hands = companion.hands();
+        Predicate<ItemStack> raw = stack -> ItemSense.isMeat(stack) && !ItemSense.path(stack).startsWith("cooked_");
+        while (hands.count(raw) > 0 && hands.count(stack -> stack.is(ItemTags.COALS)) > 0 && hands.count(stack -> stack.is(ItemTags.STONE_CRAFTING_MATERIALS)) >= 8) {
+            take(companion, stack -> stack.is(ItemTags.COALS), 1);
+            for (int i = 0; i < 8 && hands.findSlot(raw) >= 0; i++) {
+                ItemStack piece = companion.storage().removeItem(hands.findSlot(raw), 1);
+                Item done = sibling(piece.getItem(), "cooked_" + ItemSense.path(piece));
+                companion.stash(done == null ? piece : new ItemStack(done));
+            }
+        }
+    }
+
+    public static boolean craftChest(CompanionEntity companion) {
+        return craftFromPlanks(companion, Items.CHEST, 1, 8, 0);
     }
 
     public static boolean craftLadders(CompanionEntity companion) {

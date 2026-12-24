@@ -1,15 +1,21 @@
 package dev.naparnik.job;
 
+import dev.naparnik.data.Companions;
 import dev.naparnik.entity.BlockSense;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Hands;
+import dev.naparnik.entity.ItemSense;
+import dev.naparnik.entity.Voice;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.pathfinder.Path;
 
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
@@ -20,9 +26,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Cuts whole trees and replants them. Logs without natural leaves around them are left alone: that is a house. */
+/** Cuts whole trees and replants them, wherever the nearest ones are, and brings the owner the wood. Logs without natural leaves around them are left alone: that is a house. */
 public final class ChopJob implements Job {
     private static final int MAX_LOGS = 160;
+    /** How far he goes for a tree, and how much wood he brings from one trip. */
+    private static final int FAR = 96;
+    private static final int LOAD = 64;
+    /** Wood he keeps for his own tools. */
+    private static final int OWN_LOGS = 4;
 
     private final CompanionEntity companion;
     private final Hands hands;
@@ -34,6 +45,30 @@ public final class ChopJob implements Job {
     private final List<BlockPos> stumps = new ArrayList<>();
     @Nullable
     private BlockPos base;
+    /** Off on his own, until he has got so many logs. */
+    private int quota;
+    private boolean forHimself;
+    private int logsBefore;
+    private boolean travelling;
+    private List<BlockPos> tree = List.of();
+    private boolean cutAny;
+    private boolean bringing;
+    private final Trek trek;
+
+    /** The owner wants wood. */
+    public static ChopJob order(CompanionEntity companion) {
+        ChopJob job = new ChopJob(companion, 16, false);
+        job.quota = LOAD;
+        return job;
+    }
+
+    /** He needs a few logs himself. */
+    static ChopJob trip(CompanionEntity companion, int logs) {
+        ChopJob job = new ChopJob(companion, 16, false);
+        job.quota = logs;
+        job.forHimself = true;
+        return job;
+    }
 
     public ChopJob(CompanionEntity companion, int radius, boolean helper) {
         this.companion = companion;
@@ -41,52 +76,115 @@ public final class ChopJob implements Job {
         this.level = companion.level();
         this.radius = radius;
         this.helper = helper;
+        this.trek = new Trek(companion);
+        this.logsBefore = hands.count(ItemSense::isLog);
     }
 
     @Override
     public boolean tick() {
+        if (bringing) {
+            return bring();
+        }
         if (companion.isStorageFull()) {
-            if (helper) {
+            if (helper || forHimself) {
                 return false;
             }
-            companion.say("full", 200);
-            if (companion.homeHere() == null) {
-                return false;
-            }
-            companion.goDeposit();
+            bringing = true;
             return true;
         }
         if (logs.isEmpty()) {
             if (base != null) {
                 replant();
+                if (!cutAny) { // all of it out of reach
+                    rejected.addAll(tree);
+                }
                 base = null;
             }
-            if (!findTree()) {
-                if (!helper) {
-                    companion.say("no_trees", 200);
+            boolean enough = quota > 0 && gathered() >= quota;
+            if (enough || !findTree() && (helper || !findFarTree())) {
+                if (helper || forHimself) {
+                    return false;
                 }
+                if (gathered() > 0) {
+                    bringing = true;
+                    return true;
+                }
+                companion.say("no_trees", 0);
+                companion.wit().say(Voice.NO_YOU_CANT);
                 return false;
             }
+            tree = List.copyOf(logs);
+            cutAny = false;
+            travelling = !helper && !isNear(base);
+        }
+        if (travelling) {
+            Hands.Walk walk = trek.to(base, 2.6D);
+            if (walk == Hands.Walk.STUCK) {
+                rejectTree();
+            }
+            travelling = walk == Hands.Walk.MOVING;
+            return true;
         }
         if (hands.walkTo(base, 3.6D, true) == Hands.Walk.MOVING) {
             return true;
         }
         if (hands.distanceTo(base, true) > 6.5D) {
-            rejected.addAll(logs);
-            logs.clear();
-            stumps.clear();
-            base = null;
+            rejectTree();
             return true;
         }
         BlockPos log = logs.peek();
-        if (!level.getBlockState(log).is(BlockTags.LOGS) || hands.dig(log) != Hands.Dig.WORKING) {
+        Hands.Dig dig = level.getBlockState(log).is(BlockTags.LOGS) ? hands.dig(log) : Hands.Dig.FAILED;
+        if (dig != Hands.Dig.WORKING) {
+            cutAny |= dig == Hands.Dig.DONE;
             logs.poll();
         }
         return true;
     }
 
+    @Override
+    public String state() {
+        return (bringing ? "bringing" : travelling ? "travelling to " : "tree ") + base + " " + gathered() + "/" + quota;
+    }
+
+    private int gathered() {
+        return hands.count(ItemSense::isLog) - logsBefore;
+    }
+
+    /** He can simply walk up to it. */
+    private boolean isNear(BlockPos base) {
+        Path path = hands.distanceTo(base, true) > 20.0D ? null : hands.pathTo(base);
+        return path != null && path.getEndNode() != null && Math.abs(path.getEndNode().y - base.getY()) <= 2
+                && path.getEndNode().asBlockPos().closerThan(base, 4.0D);
+    }
+
+    private void rejectTree() {
+        rejected.addAll(logs);
+        logs.clear();
+        stumps.clear();
+        base = null;
+    }
+
+    /** Back to the owner with the wood. */
+    private boolean bring() {
+        if (!(companion.owner() instanceof ServerPlayer owner)) {
+            companion.getNavigation().stop();
+            return true; // waits until they are back in the game
+        }
+        if (companion.isAwayFrom(owner)) {
+            if (!trek.toOwner(owner)) {
+                companion.goToOwner();
+            }
+            return true;
+        }
+        int wood = hands.count(ItemSense::isLog);
+        int given = Companions.handOver(companion, owner, ItemSense::isLog, wood > OWN_LOGS * 2 ? wood - OWN_LOGS : wood);
+        companion.say(given > 0 ? "chop_brought" : "prospect_no_room", 0, given);
+        companion.wit().say(Voice.HI);
+        return false;
+    }
+
     private boolean findTree() {
-        BlockPos center = helper ? companion.blockPosition() : companion.anchor();
+        BlockPos center = companion.blockPosition();
         List<BlockPos> candidates = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(center.offset(-radius, -8, -radius), center.offset(radius, 10, radius))) {
             if (level.getBlockState(pos).is(BlockTags.LOGS) && !rejected.contains(pos)) {
@@ -101,6 +199,44 @@ public final class ChopJob implements Job {
             }
         }
         return false;
+    }
+
+    /** Looks for treetops all around, also from the bottom of a mine. */
+    private boolean findFarTree() {
+        if (level.dimensionType().hasCeiling()) {
+            return false;
+        }
+        BlockPos center = companion.blockPosition();
+        List<BlockPos> tops = new ArrayList<>();
+        for (int x = center.getX() - FAR; x <= center.getX() + FAR; x += 2) {
+            for (int z = center.getZ() - FAR; z <= center.getZ() + FAR; z += 2) {
+                if (!level.isLoaded(new BlockPos(x, center.getY(), z))) {
+                    continue;
+                }
+                BlockPos top = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1, z);
+                if (BlockSense.isNaturalLeaves(level.getBlockState(top))) {
+                    tops.add(top);
+                }
+            }
+        }
+        tops.sort(Comparator.comparingDouble(top -> Math.hypot(top.getX() - center.getX(), top.getZ() - center.getZ())));
+        for (int i = 0; i < Math.min(tops.size(), 300); i++) {
+            BlockPos log = logUnder(tops.get(i));
+            if (log != null && Trek.isOverLand(level, center, log) && collectTree(log)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    private BlockPos logUnder(BlockPos top) {
+        for (BlockPos pos : BlockPos.betweenClosed(top.offset(-2, -10, -2), top.offset(2, 0, 2))) {
+            if (level.getBlockState(pos).is(BlockTags.LOGS) && !rejected.contains(pos)) {
+                return pos.immutable();
+            }
+        }
+        return null;
     }
 
     private boolean collectTree(BlockPos start) {

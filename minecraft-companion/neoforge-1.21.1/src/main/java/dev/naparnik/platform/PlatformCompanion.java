@@ -29,6 +29,7 @@ public abstract class PlatformCompanion extends PathfinderMob {
     private static final EntityDataAccessor<Boolean> SHOUTS = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> CALLING = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Optional<BlockPos>> HOME = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    private static final EntityDataAccessor<String> ORE_LIST = SynchedEntityData.defineId(PlatformCompanion.class, EntityDataSerializers.STRING);
 
     protected PlatformCompanion(EntityType<? extends PlatformCompanion> type, Level level) {
         super(type, level);
@@ -49,6 +50,7 @@ public abstract class PlatformCompanion extends PathfinderMob {
         builder.define(SHOUTS, true);
         builder.define(CALLING, false);
         builder.define(HOME, Optional.empty());
+        builder.define(ORE_LIST, "");
     }
 
     @Override
@@ -138,6 +140,15 @@ public abstract class PlatformCompanion extends PathfinderMob {
 
     protected void setCalling(boolean value) {
         entityData.set(CALLING, value);
+    }
+
+    /** The ore list as text, see OreList. */
+    public String oreListText() {
+        return entityData.get(ORE_LIST);
+    }
+
+    protected void setOreListText(String text) {
+        entityData.set(ORE_LIST, text);
     }
 
     /** Home, if it is in this dimension; known to the client as well. */

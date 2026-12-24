@@ -3,6 +3,7 @@ package dev.naparnik.job;
 import dev.naparnik.data.Companions;
 import dev.naparnik.entity.BlockSense;
 import dev.naparnik.entity.CompanionEntity;
+import dev.naparnik.entity.Crafter;
 import dev.naparnik.entity.Hands;
 import dev.naparnik.entity.ItemSense;
 import dev.naparnik.entity.Order;
@@ -27,23 +28,29 @@ import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Goes off on his own, digs for ore block by block like {@link MineJob}, walks back the way he came, hands everything to the
  * owner and sets out again, until he gets another order.
  */
 public final class ProspectJob implements Job {
-    private enum Stage { SEEK, DIG, RETURN, REPORT, BACK_DOWN }
+    private enum Stage { SEEK, DIG, CLIMB, RETURN, WOOD, REPORT, BACK_DOWN }
 
     /** Enough for one trip. */
     private static final int LOAD = 80;
     private static final int DIAMONDS = 4;
     private static final int LONG_TRIP = 12000;
-    private static final int TORCH_COAL = 8;
+    /** Without a list he does not fill his bag with the cheap stuff. */
+    private static final int PLENTY = 24;
+    /** Sticks for new pickaxes he wants to have when he sets out, and logs he cuts for them. */
+    private static final int STICKS = 20;
+    private static final int LOGS = 8;
     /** So much filler he keeps for steps and bridges, and so many slots he wants to have free. */
     private static final int RUBBLE = 192;
     private static final int ROOM = 6;
@@ -76,13 +83,33 @@ public final class ProspectJob implements Job {
     private int cutting;
     /** The closest he has come to the owner on a way of his own making. */
     private double nearest;
-    /** He has set out with a pickaxe that breaks diamonds. */
-    private boolean deep;
+    /** He is going back for wood, or for a better place, and not to the owner. */
+    private boolean toEntrance;
+    @Nullable
+    private ChopJob wood;
+    private boolean woodless;
+    @Nullable
+    private Trek trek;
+    private BlockPos landing;
+    /** Something has drawn him away from the face, and he is on his way back to it. */
+    private boolean resuming;
+    private boolean resting;
+    private final Set<OreKind> found = EnumSet.noneOf(OreKind.class);
+    /** Ores he cannot get at, and until when he leaves them alone. */
+    private final Map<BlockPos, Integer> skipped = new HashMap<>();
+    private int diamondsSeen;
+    private int nextShout;
 
     public ProspectJob(CompanionEntity companion) {
         this.companion = companion;
         this.hands = companion.hands();
         this.level = companion.level();
+    }
+
+    @Override
+    public String state() {
+        return stage + (stage == Stage.DIG ? (resting ? " resting" : resuming ? " resuming " + index : " " + mine.state()) : wood != null ? " " + wood.state() : " " + index)
+                + (cutting > 0 ? " cutting " + cutting : "") + " y" + companion.targetY();
     }
 
     /** How many times he has come back. */
@@ -95,6 +122,8 @@ public final class ProspectJob implements Job {
         switch (stage) {
             case SEEK -> seek();
             case DIG -> dig();
+            case CLIMB -> climb();
+            case WOOD -> fetchWood();
             case RETURN -> comeBack();
             case REPORT -> report();
             case BACK_DOWN -> goBackDown();
@@ -105,8 +134,17 @@ public final class ProspectJob implements Job {
     // ------------------------------------------------------------------ where to dig
 
     private void seek() {
-        if (isRunningOutOfPickaxes()) { // and not even sticks to make one
+        boolean underground = Scout.isUnderground(level, companion.blockPosition());
+        if (wood == null && !woodless && Crafter.sticks(companion) < STICKS && (!underground || isRunningOutOfPickaxes())) {
+            wood = ChopJob.trip(companion, LOGS);
+        }
+        if (wood != null) {
+            fetchWood();
+            return;
+        }
+        if (isRunningOutOfPickaxes()) { // and no trees anywhere to make one
             companion.say("no_pickaxe", 0);
+            companion.wit().say(Voice.NO_YOU_CANT);
             companion.setOrder(Order.FOLLOW);
             return;
         }
@@ -119,14 +157,91 @@ public final class ProspectJob implements Job {
         site = null;
         thread.clear();
         companion.setAnchor(companion.blockPosition());
-        // Diamonds are only worth the way with a pickaxe that can break them; iron is higher up.
-        deep = canDigDiamonds();
-        if (!deep && level.dimension() == Level.OVERWORLD) {
+        if (level.dimension() == Level.OVERWORLD && !canDigDiamonds() && (list() == null || needsIronPickaxe())) {
             companion.say("prospect_shallow", 6000);
         }
-        companion.setMiningDepth(level.dimension() != Level.OVERWORLD ? Integer.MIN_VALUE : deep ? -54 : 14);
-        mine = MineJob.prospecting(companion);
+        if (failures > 0) {
+            companion.setWorkDirection(Direction.Plane.HORIZONTAL.getRandomDirection(companion.getRandom()));
+        }
+        startMine();
         setOut();
+    }
+
+    private void startMine() {
+        companion.setMiningDepth(layer());
+        mine = MineJob.prospecting(companion, this::isWanted, skipped);
+        resuming = false;
+    }
+
+    private void fetchWood() {
+        if (wood.tick()) {
+            return;
+        }
+        woodless = Crafter.sticks(companion) < 2;
+        wood = null;
+        if (stage == Stage.WOOD) {
+            boolean back = !woodless && failures <= 3 && !thread.isEmpty();
+            stage = back ? Stage.BACK_DOWN : Stage.SEEK;
+            index = 0;
+            stuck = 0;
+        }
+    }
+
+    /** What the owner has asked for, or null if anything will do. */
+    @Nullable
+    private OreList list() {
+        return level.dimension() == Level.OVERWORLD ? companion.errand() : null;
+    }
+
+    private boolean needsIronPickaxe() {
+        for (OreKind kind : OreKind.values()) {
+            if (kind.needsIronPickaxe() && list() != null && list().missing(kind, hands) > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether to bother with this ore. */
+    private boolean isWanted(BlockState state) {
+        OreKind kind = OreKind.of(state);
+        OreList list = list();
+        if (kind == null || kind == OreKind.DIAMOND || kind == OreKind.COAL && hands.count(stack -> stack.is(Items.COAL)) < 2 * OreList.OWN_COAL
+                || kind == OreKind.IRON && hands.count(stack -> stack.is(Items.RAW_IRON) || stack.is(Items.IRON_INGOT)) < 3) {
+            return true; // rare, or he needs it himself for torches and pickaxes
+        }
+        return list != null ? list.missing(kind, hands) > 0
+                : kind != OreKind.COAL && kind != OreKind.COPPER || OreList.carried(kind, hands) < PLENTY;
+    }
+
+    /** The height to dig at: the next layer on the way down that has something he still needs, or else the nearest one above. */
+    private int layer() {
+        if (level.dimension() != Level.OVERWORLD) {
+            return Integer.MIN_VALUE;
+        }
+        boolean iron = canDigDiamonds();
+        OreList list = list();
+        if (list == null) {
+            return iron ? OreKind.DIAMOND.depth : OreKind.IRON.depth;
+        }
+        BlockPos feet = companion.blockPosition();
+        int height = feet.getY();
+        int roof = level.getHeight(Heightmap.Types.OCEAN_FLOOR, feet.getX(), feet.getZ()) - 8; // the ground may lie lower than the ore usually does
+        int below = Integer.MIN_VALUE;
+        int above = Integer.MAX_VALUE;
+        for (OreKind kind : OreKind.values()) {
+            if (list.missing(kind, hands) == 0) {
+                continue;
+            }
+            OreKind first = kind.needsIronPickaxe() && !iron ? OreKind.IRON : kind; // iron for a pickaxe comes first
+            int low = Math.min(first.low, roof - 12);
+            if (height >= low - 2) {
+                below = Math.max(below, Math.min(height, Math.min(first.depth, roof)));
+            } else {
+                above = Math.min(above, low);
+            }
+        }
+        return below != Integer.MIN_VALUE ? below : above != Integer.MAX_VALUE ? above : companion.targetY();
     }
 
     private void setOut() {
@@ -134,8 +249,10 @@ public final class ProspectJob implements Job {
         time = 0;
         stuck = 0;
         failures = 0;
+        resuming = false;
         goodsBefore = goods();
         diamondsBefore = hands.count(stack -> stack.is(Items.DIAMOND));
+        diamondsSeen = diamondsBefore;
         luggage.clear();
         for (int i = 0; i < companion.storage().getContainerSize(); i++) {
             ItemStack stack = companion.storage().getItem(i);
@@ -148,7 +265,8 @@ public final class ProspectJob implements Job {
     /** In a mine right where he stands, otherwise a bit of open country away from anything somebody has built. */
     private BlockPos findSite() {
         BlockPos feet = companion.blockPosition();
-        if (Scout.isUnderground(level, feet) && BlockSense.isNatural(level.getBlockState(feet.below()))) {
+        boolean mine = Scout.isUnderground(level, feet);
+        if (mine && BlockSense.isNatural(level.getBlockState(feet.below())) || !mine && companion.errand() != null && failures == 0 && isWild(feet)) {
             return feet;
         }
         RandomSource random = companion.getRandom();
@@ -184,41 +302,163 @@ public final class ProspectJob implements Job {
 
     private void dig() {
         time++;
+        if (rests()) {
+            return;
+        }
+        if (!mine.isDiggingOre() && (resuming || hands.distanceTo(companion.anchor(), false) > 9.0D)) {
+            goBackToTheFace();
+            return;
+        }
         remember();
         throwRubbleAway();
-        if (hasEnough()) {
-            hands.stopDigging();
-            companion.say("prospect_return", 200);
-            stage = Stage.RETURN;
-            index = thread.size() - 1;
-            stuck = 0;
-            cutting = 0;
+        if (companion.tickCount % 20 == 0) {
+            takeStock();
+            if (isRunningOutOfPickaxes() && !mine.hasMore()) {
+                goBack(true);
+                return;
+            }
+            int layer = layer();
+            companion.setMiningDepth(layer);
+            if (layer != Integer.MIN_VALUE && layer > companion.blockPosition().getY() + 2 && !mine.isDiggingOre()) {
+                hands.stopDigging();
+                stage = Stage.CLIMB;
+                landing = null;
+                return;
+            }
+        }
+        if (hasEnough() && (companion.isStorageFull() || !mine.hasMore())) {
+            goBack(false);
             return;
         }
         if (!mine.tick()) { // lava, water or somebody's walls on all sides: a few steps back and another direction
-            failures++;
+            if (++failures > 3) {
+                goBack(list() != null); // for a list he looks for another place, otherwise he brings what he has got
+                return;
+            }
             companion.setAnchor(thread.isEmpty() ? companion.blockPosition() : thread.get(Math.max(0, thread.size() - 1 - 4 * failures)));
             companion.setWorkDirection(Direction.Plane.HORIZONTAL.getRandomDirection(companion.getRandom()));
-            mine = MineJob.prospecting(companion);
+            startMine();
         }
+    }
+
+    private void goBack(boolean entrance) {
+        hands.stopDigging();
+        toEntrance = entrance;
+        if (!entrance) {
+            companion.say("prospect_return", 200);
+        }
+        stage = Stage.RETURN;
+        index = thread.size() - 1;
+        stuck = 0;
+        cutting = 0;
+    }
+
+    /** He does not run to the owner with every scratch, but sits down for a moment. */
+    private boolean rests() {
+        float health = companion.getHealth() / companion.getMaxHealth();
+        resting = companion.getTarget() == null && health < (resting ? 0.6F : 0.35F) && list() != null;
+        if (resting) {
+            hands.stopDigging();
+            companion.getNavigation().stop();
+        }
+        return resting;
+    }
+
+    /** After a fight, or after he has helped the owner. */
+    private void goBackToTheFace() {
+        if (!resuming) {
+            resuming = true;
+            stuck = 0;
+            index = 0;
+            BlockPos feet = companion.blockPosition();
+            for (int i = 1; i < thread.size(); i++) {
+                index = thread.get(i).distSqr(feet) <= thread.get(index).distSqr(feet) ? i : index;
+            }
+        }
+        if (index >= thread.size() || hands.distanceTo(companion.anchor(), false) < 3.0D) {
+            resuming = false;
+            if (hands.distanceTo(companion.anchor(), false) > 9.0D) {
+                digHere();
+            }
+            return;
+        }
+        Hands.Walk walk = walkAlong(thread.get(index));
+        if (walk == Hands.Walk.ARRIVED) {
+            index++;
+            stuck = 0;
+        } else if (walk == Hands.Walk.STUCK && ++stuck > 1) {
+            digHere();
+        }
+    }
+
+    private void digHere() {
+        companion.setAnchor(companion.blockPosition());
+        startMine();
+    }
+
+    /** Tells the owner how he is getting on, and lets them see it in the menu. */
+    private void takeStock() {
+        companion.syncOreList();
+        int diamonds = hands.count(stack -> stack.is(Items.DIAMOND));
+        if (diamonds > diamondsSeen && companion.tickCount > nextShout) {
+            nextShout = companion.tickCount + 600;
+            companion.shout(Voice.TERESA);
+        }
+        diamondsSeen = diamonds;
+        OreList list = list();
+        if (list == null || list.isEndless()) {
+            return;
+        }
+        for (OreKind kind : OreKind.values()) {
+            if (list.wanted(kind) > 0 && list.missing(kind, hands) == 0 && found.add(kind) && !list.isComplete(hands)) {
+                companion.say("list_part", 0, Component.translatable(kind.key()), list.wanted(kind));
+            }
+        }
+    }
+
+    /** Up to a layer he has passed or started below. */
+    private void climb() {
+        if (landing == null) {
+            BlockPos feet = companion.blockPosition();
+            int height = Math.max(1, companion.targetY() - feet.getY());
+            landing = feet.relative(companion.workDirection(), height).above(height);
+            trek = new Trek(companion);
+        }
+        remember();
+        Hands.Walk walk = trek.to(landing, 3.0D);
+        if (walk == Hands.Walk.MOVING && companion.blockPosition().getY() < companion.targetY()) {
+            return;
+        }
+        companion.stopMakingWay();
+        if (walk == Hands.Walk.STUCK && companion.blockPosition().getY() + 4 < companion.targetY()) {
+            companion.setWorkDirection(companion.workDirection().getClockWise());
+            landing = null;
+            if (++failures <= 6) {
+                return;
+            }
+            goBack(true);
+            return;
+        }
+        stage = Stage.DIG;
+        digHere();
     }
 
     private boolean isRunningOutOfPickaxes() {
         if (!hands.canHarvest(Blocks.STONE.defaultBlockState())) {
             return true;
         }
-        if (hands.count(stack -> stack.is(Items.STICK)) >= 2) {
+        if (Crafter.sticks(companion) >= 2) {
             return false;
         }
         int uses = usesOf(companion.getMainHandItem());
         for (int i = 0; i < companion.storage().getContainerSize(); i++) {
             uses += usesOf(companion.storage().getItem(i));
         }
-        return uses < RESERVE + 4 * climb();
+        return uses < RESERVE + 4 * drops();
     }
 
     /** How far he has dropped into caves on his way: there he has to cut steps to get up again. */
-    private int climb() {
+    private int drops() {
         int height = 0;
         for (int i = 1; i < thread.size(); i++) {
             int drop = thread.get(i - 1).getY() - thread.get(i).getY();
@@ -236,19 +476,16 @@ public final class ProspectJob implements Job {
     }
 
     private boolean hasEnough() {
-        if (deep && companion.tickCount % 20 == 0 && !canDigDiamonds()) {
-            deep = false;
-            failures = 99; // there is no point in going back down to the same place
-            companion.say("prospect_pickaxe", 0);
-            return true;
-        }
-        if (companion.tickCount % 20 == 0 && isRunningOutOfPickaxes()) {
-            failures = 99;
-            return true;
-        }
         int gained = goods() - goodsBefore;
-        return companion.isStorageFull() || gained >= LOAD || hands.count(stack -> stack.is(Items.DIAMOND)) - diamondsBefore >= DIAMONDS
-                || time > LONG_TRIP && gained > 0 || time > LONG_TRIP * 3 / 2 || failures > 3
+        OreList list = list();
+        if (companion.isStorageFull()) {
+            return true;
+        }
+        if (list != null) {
+            return list.isComplete(hands) || list.isEndless() && time > LONG_TRIP && gained > 0;
+        }
+        return gained >= LOAD || hands.count(stack -> stack.is(Items.DIAMOND)) - diamondsBefore >= DIAMONDS
+                || time > LONG_TRIP && gained > 0 || time > LONG_TRIP * 3 / 2
                 || companion.getHealth() < companion.getMaxHealth() * 0.35F && companion.getTarget() == null;
     }
 
@@ -295,6 +532,10 @@ public final class ProspectJob implements Job {
     // ------------------------------------------------------------------ there and back
 
     private void comeBack() {
+        if (toEntrance) {
+            goToTheEntrance();
+            return;
+        }
         Player owner = companion.owner();
         if (owner == null) {
             companion.getNavigation().stop();
@@ -324,6 +565,10 @@ public final class ProspectJob implements Job {
             companion.makeWay(owner.position());
             return;
         }
+        followThread();
+    }
+
+    private void followThread() {
         BlockPos next = thread.get(index);
         if (cutting > 0) { // the steps are gone, or he has fallen into a cave: up again
             if (hands.distanceTo(next, false) <= 1.9D || companion.tickCount % 40 == 0 && companion.onGround() && canWalkTo(next)) {
@@ -351,6 +596,21 @@ public final class ProspectJob implements Job {
             cutting = 1;
             nearest = Double.MAX_VALUE;
         }
+    }
+
+    /** Up the way he has come, to cut wood for new pickaxes or to try somewhere else. */
+    private void goToTheEntrance() {
+        if (index < 0 || stuck > 2 || cutting > LONG_CUT) {
+            stopCutting();
+            if (Crafter.sticks(companion) < STICKS) {
+                wood = ChopJob.trip(companion, LOGS); // finds the way out by himself, too
+                stage = Stage.WOOD;
+            } else {
+                stage = Stage.SEEK;
+            }
+            return;
+        }
+        followThread();
     }
 
     /** Ticks without getting any closer to the goal by digging and building. */
@@ -407,6 +667,14 @@ public final class ProspectJob implements Job {
         } else if (pause == 60 && companion.isStorageFull()) { // no room for anything, there or here
             companion.say("full", 0);
             companion.setOrder(Order.FOLLOW);
+        } else if (pause == 30 && list() != null && list().isComplete(hands)) {
+            companion.syncOreList();
+            if (!list().isEndless()) {
+                companion.say("list_done", 0, list().describe());
+                companion.setOrder(Order.FOLLOW);
+                return;
+            }
+            list().restart();
         } else if (pause > 120 && (companion.getHealth() > companion.getMaxHealth() * 0.6F || pause > 2400)) {
             BlockPos entrance = thread.isEmpty() ? null : thread.get(0);
             boolean near = entrance != null && failures <= 3 && entrance.closerThan(companion.blockPosition(), 40.0D);
@@ -420,7 +688,7 @@ public final class ProspectJob implements Job {
     private void deliver(ServerPlayer owner) {
         Map<Item, Integer> given = new LinkedHashMap<>();
         boolean noRoom = false;
-        int coal = hands.count(stack -> stack.is(Items.COAL)) - TORCH_COAL;
+        int coal = OreList.carried(OreKind.COAL, hands);
         for (int i = 0; i < companion.storage().getContainerSize(); i++) {
             ItemStack stack = companion.storage().getItem(i);
             if (stack.isEmpty() || !ItemSense.isMined(stack) || stack.is(Items.COAL) && coal <= 0) {
@@ -434,6 +702,7 @@ public final class ProspectJob implements Job {
             coal -= item == Items.COAL ? taken : 0;
             if (taken > 0) {
                 given.merge(item, taken, Integer::sum);
+                companion.countDelivery(new ItemStack(item, taken));
             }
             if (!part.isEmpty()) {
                 companion.stash(part);

@@ -130,6 +130,12 @@ public final class ItemSense {
                 || stack.is(Items.REDSTONE) || stack.is(Items.QUARTZ) || stack.is(Items.GOLD_NUGGET);
     }
 
+    /** Raw or done. */
+    public static boolean isMeat(ItemStack stack) {
+        String path = path(stack).replace("cooked_", "");
+        return path.equals("beef") || path.equals("porkchop") || path.equals("mutton") || path.equals("chicken") || path.equals("rabbit");
+    }
+
     public static boolean isPickaxe(ItemStack stack) {
         return stack.getItem() instanceof PickaxeItem;
     }

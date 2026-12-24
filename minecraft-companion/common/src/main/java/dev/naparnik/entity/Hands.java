@@ -19,12 +19,14 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /** Physical skills shared by all jobs: walking up to a block, digging with the right tool, placing blocks. */
@@ -34,6 +36,8 @@ public final class Hands {
     public enum Walk { ARRIVED, MOVING, STUCK }
 
     public static final double REACH = 4.5D;
+    private static final int SPARE_USES = 120;
+    private static final float SPARED = 1.5F;
 
     private final CompanionEntity companion;
 
@@ -84,7 +88,20 @@ public final class Hands {
     }
 
     private void navigate(BlockPos pos) {
-        companion.getNavigation().moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, 1.15D);
+        Path path = pathTo(pos);
+        if (path != null) {
+            companion.getNavigation().moveTo(path, 1.15D);
+        }
+    }
+
+    /**
+     * The way to a block, or as near as he can get. For a solid block the game itself would look for the nearest free
+     * place above it, and send him up to the surface for an ore in the wall of a mine.
+     */
+    @Nullable
+    public Path pathTo(BlockPos pos) {
+        boolean solid = !companion.level().getBlockState(pos).getCollisionShape(companion.level(), pos).isEmpty();
+        return solid ? companion.getNavigation().createPath(Set.of(pos), 1) : companion.getNavigation().createPath(pos, 1);
     }
 
     public double distanceTo(BlockPos pos, boolean ignoreHeight) {
@@ -137,7 +154,8 @@ public final class Hands {
         if (speed > 1.0F && efficiency > 0) {
             speed += efficiency * efficiency + 1;
         }
-        speed *= 1.0F + (companion.companionLevel() - 1) * 0.02F;
+        speed *= 1.0F + (companion.companionLevel() - 1) * 0.04F;
+        speed *= companion.order() == Order.LEAD ? 5.0F : companion.order() == Order.PROSPECT ? 1.5F : 1.0F; // the owner is waiting for him
         boolean harvest = !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
         digProgress += hardness == 0.0F ? 1.0F : speed / hardness / (harvest ? 30.0F : 100.0F);
         if (digProgress < 1.0F) {
@@ -160,7 +178,7 @@ public final class Hands {
         level.destroyBlock(pos, false, companion);
         if (tool.isDamageableItem() && state.getDestroySpeed(level, pos) != 0.0F) {
             Compat.damageHeldTool(companion);
-            if (companion.getMainHandItem().isEmpty()) {
+            if (companion.getMainHandItem().isEmpty() && !canHarvest(state)) {
                 companion.say("tool_broken", 100);
             }
         }
@@ -225,6 +243,9 @@ public final class Hands {
                 best = i;
             }
         }
+        if (bestScore <= SPARED && state.is(BlockTags.MINEABLE_WITH_PICKAXE) && Crafter.craftStonePickaxe(companion, state)) {
+            return wieldToolFor(state);
+        }
         if (best >= 0) {
             companion.wield(best);
         } else if (bestScore <= 1.0F && state.is(BlockTags.MINEABLE_WITH_AXE) && Crafter.craftAxe(companion)) {
@@ -233,9 +254,19 @@ public final class Hands {
         return true;
     }
 
+    /** His last good pickaxe is for the ores nothing else can break, not for the stone on the way there. */
+    private static boolean isSpared(ItemStack stack, BlockState state) {
+        return ItemSense.isPickaxe(stack) && stack.isDamageableItem() && stack.getMaxDamage() - stack.getDamageValue() <= SPARE_USES
+                && stack.isCorrectToolForDrops(Blocks.DIAMOND_ORE.defaultBlockState())
+                && new ItemStack(Items.STONE_PICKAXE).isCorrectToolForDrops(state);
+    }
+
     private static float toolScore(ItemStack stack, BlockState state) {
         if (stack.isEmpty() || GunBridge.isGun(stack)) {
             return 1.0F;
+        }
+        if (isSpared(stack, state)) {
+            return SPARED;
         }
         float speed = stack.getDestroySpeed(state);
         return state.requiresCorrectToolForDrops() && stack.isCorrectToolForDrops(state) ? speed + 100.0F : speed;

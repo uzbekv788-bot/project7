@@ -6,9 +6,7 @@ import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Hands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
@@ -25,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Mining. Digs a two-block-high tunnel (or stairs down to the requested depth), collects every ore that comes into
@@ -36,8 +35,6 @@ public final class MineJob implements Job {
     private static final int SHORT_LEG = 4;
     /** The longest way round to an ore he can see. */
     private static final int DETOUR = 32;
-    /** Alone he does not fill his bag with the cheap stuff. */
-    private static final int PLENTY = 24;
 
     private final CompanionEntity companion;
     private final Hands hands;
@@ -45,8 +42,12 @@ public final class MineJob implements Job {
     private final boolean helper;
     /** On his own, with nobody there to show his finds to. */
     private boolean alone;
+    private Predicate<BlockState> wanted = state -> true;
+    /** Where the tunnel has come from, in case there is no way on. */
+    private final ArrayDeque<BlockPos> past = new ArrayDeque<>();
+    private int retreats;
     private int stairs;
-    private final Map<BlockPos, Integer> skipped = new HashMap<>();
+    private Map<BlockPos, Integer> skipped = new HashMap<>();
     private final Set<BlockPos> vein = new HashSet<>();
 
     private BlockPos cell;
@@ -60,10 +61,31 @@ public final class MineJob implements Job {
     /** He has just filled lava in the tunnel itself with rubble. */
     private boolean plugged;
 
-    static MineJob prospecting(CompanionEntity companion) {
+    /** On his own, and only after the ores somebody has asked for. */
+    static MineJob prospecting(CompanionEntity companion, Predicate<BlockState> wanted, Map<BlockPos, Integer> skipped) {
         MineJob job = new MineJob(companion, false);
         job.alone = true;
+        job.wanted = wanted;
+        job.skipped = skipped;
         return job;
+    }
+
+    @Override
+    public String state() {
+        return ore == null ? "cell " + cell.toShortString() : "ore " + ore.toShortString() + " " + BlockSense.path(level.getBlockState(ore)) + " " + oreTime;
+    }
+
+    /** Whether there is still something worth taking right here. */
+    boolean hasMore() {
+        if (ore == null && companion.onGround()) {
+            nextScan = 0;
+            lookForOre();
+        }
+        return ore != null;
+    }
+
+    boolean isDiggingOre() {
+        return ore != null;
     }
 
     public MineJob(CompanionEntity companion, boolean helper) {
@@ -104,8 +126,8 @@ public final class MineJob implements Job {
     }
 
     private void lookForOre() {
-        if (ore != null || companion.tickCount < nextScan) {
-            return;
+        if (ore != null || companion.tickCount < nextScan || !companion.onGround() && !companion.isInWater()) {
+            return; // in mid-air there is no telling how to get anywhere
         }
         ore = findOre();
         oreTime = 0;
@@ -115,15 +137,13 @@ public final class MineJob implements Job {
         if (ore != null && !alone) {
             companion.scout().notice(ore);
         }
-        nextScan = companion.tickCount + 10;
+        nextScan = companion.tickCount + (alone ? 15 : 10);
     }
 
     @Nullable
     private BlockPos findOre() {
         BlockPos center = companion.blockPosition();
-        int radius = alone ? 9 : helper ? 8 : 6;
-        boolean enoughCoal = alone && hands.count(stack -> stack.is(Items.COAL)) >= PLENTY;
-        boolean enoughCopper = alone && hands.count(stack -> stack.is(Items.RAW_COPPER)) >= PLENTY;
+        int radius = alone ? 11 : helper ? 8 : 6;
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.betweenClosed(center.offset(-radius, -4, -radius), center.offset(radius, 5, radius))) {
@@ -131,7 +151,7 @@ public final class MineJob implements Job {
             if (!BlockSense.isWantedOre(state) || helper && isAwayFromOwner(pos)) {
                 continue;
             }
-            if (enoughCoal && state.is(BlockTags.COAL_ORES) || enoughCopper && state.is(BlockTags.COPPER_ORES)) {
+            if (!wanted.test(state)) {
                 continue;
             }
             double distance = pos.distSqr(center);
@@ -176,7 +196,7 @@ public final class MineJob implements Job {
             }
             next = obstacle;
         }
-        if (hands.distanceTo(next, false) > Hands.REACH + 1.0D) {
+        if (hands.distanceTo(target, false) > Hands.REACH + 1.0D) {
             skipOre();
             return;
         }
@@ -206,9 +226,9 @@ public final class MineJob implements Job {
         if (hands.distanceTo(target, false) <= Hands.REACH + 1.0D) {
             return true;
         }
-        Path path = companion.getNavigation().createPath(target, 1);
+        Path path = hands.pathTo(target);
         if (path == null) {
-            return true; // cannot tell in mid-air: let him try
+            return false;
         }
         Node end = path.getEndNode();
         return end != null && path.getNodeCount() <= DETOUR
@@ -322,10 +342,15 @@ public final class MineJob implements Job {
         if (companion.placesTorches() && steps % 7 == 3 && level.getBrightness(LightLayer.BLOCK, cell) < 6) {
             hands.placeTorch(cell);
         }
+        past.addLast(cell);
+        if (past.size() > 48) {
+            past.removeFirst();
+        }
         moveCell(next);
         plugged = false;
         blockedTurns = 0;
         steps++;
+        retreats = steps % 12 == 0 ? 0 : retreats;
         if (descend && alone && ++stairs % 9 == 0) { // round and round, so that he does not end up a hundred blocks away
             companion.setWorkDirection(companion.workDirection().getClockWise());
         }
@@ -352,6 +377,15 @@ public final class MineJob implements Job {
 
     private boolean turnedTooOften() {
         if (blockedTurns < 4) {
+            return false;
+        }
+        if (blockedTurns < 99 && !alone && !past.isEmpty() && retreats++ < 5) { // a few steps back and off to another side
+            for (int i = 0; i < 3 + retreats * 2 && past.size() > 1; i++) {
+                past.removeLast();
+            }
+            moveCell(past.getLast());
+            companion.setWorkDirection(Direction.Plane.HORIZONTAL.getRandomDirection(companion.getRandom()));
+            blockedTurns = 0;
             return false;
         }
         if (blockedTurns < 99) {

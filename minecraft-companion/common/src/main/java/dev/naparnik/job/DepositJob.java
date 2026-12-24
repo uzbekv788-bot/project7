@@ -2,11 +2,13 @@ package dev.naparnik.job;
 
 import dev.naparnik.data.Companions;
 import dev.naparnik.entity.CompanionEntity;
+import dev.naparnik.entity.Crafter;
 import dev.naparnik.entity.Hands;
 import dev.naparnik.entity.ItemSense;
 import dev.naparnik.entity.Order;
 import dev.naparnik.entity.Voice;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -14,6 +16,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -53,7 +56,12 @@ public final class DepositJob implements Job {
             }
         }
         boolean stored = unload(home);
-        companion.say(stored ? "deposited" : "chests_full", 20);
+        boolean rest = companion.hands().findSlot(this::belongsInChest) >= 0;
+        if (rest && putUpChest(home)) {
+            stored |= unload(home);
+            rest = companion.hands().findSlot(this::belongsInChest) >= 0;
+        }
+        companion.say(stored ? "deposited" : !rest ? "nothing_to_store" : findChests(companion.level(), home).isEmpty() ? "no_chest" : "chests_full", 20);
         companion.finishDeposit();
         if (!stored && companion.isStorageFull() && companion.order().isJob()) {
             companion.setOrder(Order.STAY);
@@ -65,11 +73,9 @@ public final class DepositJob implements Job {
         smelt(home);
         List<Container> chests = findChests(companion.level(), home);
         boolean stored = false;
-        boolean building = companion.resumeOrder() == Order.BUILD;
         for (int i = 0; i < companion.storage().getContainerSize(); i++) {
             ItemStack stack = companion.storage().getItem(i);
-            if (stack.isEmpty() || ItemSense.isPersonal(stack, companion)
-                    || building && (ItemSense.isBuildingBlock(stack) || ItemSense.isLog(stack))) {
+            if (!belongsInChest(stack)) {
                 continue;
             }
             for (Container chest : chests) {
@@ -83,6 +89,37 @@ public final class DepositJob implements Job {
             companion.storage().setItem(i, stack);
         }
         return stored;
+    }
+
+    private boolean belongsInChest(ItemStack stack) {
+        boolean building = companion.resumeOrder() == Order.BUILD;
+        return !stack.isEmpty() && !ItemSense.isPersonal(stack, companion)
+                && !(building && (ItemSense.isBuildingBlock(stack) || ItemSense.isLog(stack)));
+    }
+
+    /** No room at home: he makes a chest of his own wood and puts it up beside him. */
+    private boolean putUpChest(BlockPos home) {
+        Level level = companion.level();
+        for (BlockPos pos : BlockPos.withinManhattan(home, 3, 1, 3)) {
+            boolean free = level.getBlockState(pos).isAir() && level.getBlockState(pos.above()).isAir()
+                    && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) && pos.distManhattan(home) > 1;
+            boolean open = true;
+            for (Direction side : Direction.Plane.HORIZONTAL) { // not in a doorway, and not in front of another chest
+                open &= !(level.getBlockState(pos.relative(side)).getBlock() instanceof DoorBlock);
+            }
+            if (free && open && companion.position().distanceToSqr(pos.getCenter()) > 1.5D) {
+                if (companion.hands().findSlot(stack -> stack.is(Items.CHEST)) < 0 && !Crafter.craftChest(companion)) {
+                    return false;
+                }
+                BlockPos spot = pos.immutable();
+                if (companion.hands().place(spot, Blocks.CHEST.defaultBlockState())) {
+                    companion.hands().consume(companion.hands().findSlot(stack -> stack.is(Items.CHEST)));
+                    companion.say("made_chest", 0);
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Puts raw ore and coal into the furnaces at home and takes out what is ready. */

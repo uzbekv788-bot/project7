@@ -1,5 +1,6 @@
 package dev.naparnik.entity;
 
+import dev.naparnik.job.HelpKind;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -104,7 +105,7 @@ public final class Scout {
     public void notice(BlockPos pos) {
         BlockState state = companion.level().getBlockState(pos);
         Kind kind = classify(state, false);
-        if (pending == null && companion.owner() != null && kind != null && isNews(kind, pos)) {
+        if (pending == null && companion.owner() != null && kind != null && isNews(kind, pos) && !isOwnersWork(kind, pos)) {
             pending = new Find(kind, pos, state.getBlock().getName(), kind != Kind.TREASURE);
             last = pending;
             remember(pending);
@@ -124,7 +125,7 @@ public final class Scout {
             }
             Kind kind = classify(state, underground);
             if (kind == null || best != null && best.kind.ordinal() <= kind.ordinal() || !isNews(kind, pos)
-                    || isOre(kind) && !isInRock(level, pos) || !canSee(pos)) {
+                    || isOre(kind) && !isInRock(level, pos) || isOwnersWork(kind, pos) || !canSee(pos)) {
                 continue;
             }
             best = new Find(kind, pos.immutable(), state.getBlock().getName(),
@@ -167,6 +168,17 @@ public final class Scout {
 
     private static boolean isOre(Kind kind) {
         return kind == Kind.TREASURE || kind == Kind.ORE || kind == Kind.COMMON;
+    }
+
+    /** The owner is digging ore as it is, or stands right in front of it. */
+    private boolean isOwnersWork(Kind kind, BlockPos pos) {
+        if (kind != Kind.ORE && kind != Kind.COMMON) {
+            return false;
+        }
+        if (companion.order() == Order.MINE) {
+            return companion.isOwnerMining();
+        }
+        return companion.order() == Order.FOLLOW && (companion.helpKind() == HelpKind.ORE || companion.owner() != null && companion.owner().distanceToSqr(Vec3.atCenterOf(pos)) < 36.0D);
     }
 
     private boolean isNews(Kind kind, BlockPos pos) {

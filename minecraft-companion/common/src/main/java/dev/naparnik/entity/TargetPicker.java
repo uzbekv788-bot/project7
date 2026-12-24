@@ -92,7 +92,8 @@ final class TargetPicker {
 
     private boolean isIgnored(LivingEntity target) {
         Integer until = ignored.get(target.getId());
-        return until != null && companion.tickCount <= until && companion.distanceToSqr(target) > 9.0D;
+        return until != null && companion.tickCount <= until
+                && (companion.distanceToSqr(target) > 9.0D || !companion.getSensing().hasLineOfSight(target));
     }
 
     private boolean tryTarget(LivingEntity candidate) {
@@ -159,8 +160,12 @@ final class TargetPicker {
     @Nullable
     private LivingEntity nearestGame() {
         return companion.level().getEntitiesOfClass(Mob.class, companion.getBoundingBox().inflate(28.0D, 14.0D, 28.0D),
-                        mob -> mob.isAlive() && isAllowed(mob) && !isIgnored(mob) && isGame(mob))
+                        this::isHuntable)
                 .stream().min(Comparator.comparingDouble(companion::distanceToSqr)).orElse(null);
+    }
+
+    boolean isHuntable(Mob mob) {
+        return mob.isAlive() && isAllowed(mob) && !isIgnored(mob) && isGame(mob);
     }
 
     private static boolean isGame(Mob mob) {

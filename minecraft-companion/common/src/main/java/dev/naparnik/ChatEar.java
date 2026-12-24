@@ -8,6 +8,7 @@ import dev.naparnik.entity.GunBridge;
 import dev.naparnik.entity.ItemSense;
 import dev.naparnik.entity.Stance;
 import dev.naparnik.entity.Voice;
+import dev.naparnik.job.OreKind;
 import dev.naparnik.platform.Compat;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -18,6 +19,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Understands ordinary chat phrases in Russian and English. Works on word stems, so "копай", "копать" and "покопай"
@@ -27,18 +31,42 @@ public final class ChatEar {
     /** Checked in order: put the specific phrases before the general ones. Every stem of a key must be present. */
     private static final Map<String, Action> PHRASES = new LinkedHashMap<>();
 
+    /** A number and one or two words after it. */
+    private static final Pattern AMOUNT = Pattern.compile("(\\d{1,3}) (\\p{L}+)(?: (\\p{L}+))?");
+    private static final Map<String, OreKind> ORES = new LinkedHashMap<>();
+
+    static {
+        ORES.put("алмаз", OreKind.DIAMOND);
+        ORES.put("diamond", OreKind.DIAMOND);
+        ORES.put("желез", OreKind.IRON);
+        ORES.put("iron", OreKind.IRON);
+        ORES.put("золот", OreKind.GOLD);
+        ORES.put("gold", OreKind.GOLD);
+        ORES.put("угл", OreKind.COAL);
+        ORES.put("угол", OreKind.COAL);
+        ORES.put("coal", OreKind.COAL);
+        ORES.put("мед", OreKind.COPPER);
+        ORES.put("copper", OreKind.COPPER);
+        ORES.put("редстоун", OreKind.REDSTONE);
+        ORES.put("redstone", OreKind.REDSTONE);
+        ORES.put("лазурит", OreKind.LAPIS);
+        ORES.put("lapis", OreKind.LAPIS);
+    }
+
     private static final String[] HERO_NAMES = {"patrick", "dexter", "sherlock"};
 
     static {
         put(Action.SET_HOME, "дом здесь", "дом тут", "наша база", "здесь база", "тут база", "home here", "set home");
         put(Action.DEPOSIT, "разгруз", "в сундук", "отнеси", "неси домой", "unload", "deposit");
         put(Action.LEAD_HOME, "домой", "на базу", "заблуд", "где дом", "дорогу дом", "lead home", "take home", "go home", "way home", "i'm lost", "are lost");
-        put(Action.PROSPECT, "ищи руд", "ищи алмаз", "найди руд", "найди алмаз", "ищи ресурс", "найди ресурс", "раздел", "сам копа", "иди в шахт", "добывай",
-                "split up", "prospect", "find ore", "find diamond", "go mining");
+        put(Action.DIAMONDS, "ищи алмаз", "найди алмаз", "добыва алмаз", "find diamond");
+        put(Action.PROSPECT, "ищи руд", "найди руд", "ищи ресурс", "найди ресурс", "раздел", "сам копа", "иди в шахт", "добывай",
+                "split up", "prospect", "find ore", "go mining");
         put(Action.DIAMONDS, "копа алмаз", "за алмаз", "добудь алмаз", "шахт алмаз", "mine diamond");
         put(Action.GOLD, "копа золот", "добудь золот", "шахт золот", "mine gold");
         put(Action.IRON, "копа желез", "добудь желез", "шахт желез", "mine iron");
         put(Action.COAL, "копа угол", "копа угл", "добудь угол", "mine coal");
+        put(Action.COLLECT, "по списк", "собери списк", "the list");
         put(Action.BUILD_TOWER, "стро башн", "tower");
         put(Action.BUILD_BRIDGE, "стро мост", "bridge");
         put(Action.BUILD_WALL, "стро стен", "build wall");
@@ -86,6 +114,9 @@ public final class ChatEar {
             Actions.hand(addressed.get(0), player, wanted, 64);
             return;
         }
+        if (writeList(addressed.get(0), player, text)) {
+            return;
+        }
         String ownName = normalize(addressed.get(0).getName().getString());
         if (setHabits(addressed.get(0), text.startsWith(ownName) ? text.substring(ownName.length()) : text)) {
             return;
@@ -100,6 +131,30 @@ public final class ChatEar {
         } else {
             smallTalk(addressed.get(0), text);
         }
+    }
+
+    /** "принеси 20 железа и 5 алмазов", "bring 20 iron and 5 diamonds". */
+    private static boolean writeList(CompanionEntity companion, ServerPlayer player, String text) {
+        if (Stream.of("принес", "добуд", "добыва", "собер", "накопа", "копа", "найди", "нужн", "bring", "collect", "get", "mine", "fetch", "need", "find").noneMatch(text::contains)) {
+            return false;
+        }
+        Matcher amounts = AMOUNT.matcher(text);
+        boolean any = false;
+        while (amounts.find()) {
+            OreKind kind = ORES.entrySet().stream().filter(ore -> amounts.group(2).startsWith(ore.getKey()) || amounts.group(3) != null && amounts.group(3).startsWith(ore.getKey()))
+                    .map(Map.Entry::getValue).findFirst().orElse(null);
+            if (kind != null) {
+                if (!any) {
+                    companion.wishes().clear();
+                }
+                any = true;
+                companion.wishes().want(kind, Integer.parseInt(amounts.group(1)));
+            }
+        }
+        if (any && !companion.isDowned()) {
+            Actions.collect(companion, player);
+        }
+        return any;
     }
 
     /** Fighting style, shouting and looks: "в атаку", "не дерись", "не ори", "стань Декстером". */
