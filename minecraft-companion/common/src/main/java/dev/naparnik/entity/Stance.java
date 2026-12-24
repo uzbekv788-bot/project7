@@ -10,8 +10,9 @@ public enum Stance {
         return id >= 0 && id < VALUES.length ? VALUES[id] : AGGRESSIVE;
     }
 
+    /** The button in the menu never leads to {@link #PASSIVE}: too easily pressed, and then he watches his owner die. */
     public Stance next() {
-        return VALUES[(ordinal() + 1) % VALUES.length];
+        return this == AGGRESSIVE ? DEFENSIVE : AGGRESSIVE;
     }
 
     public String key() {

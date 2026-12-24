@@ -83,7 +83,7 @@ public final class BuildJob implements Job {
             woodRun = null;
             if (blocksInBag() < 32) {
                 companion.say("need_blocks", 0, stepsLeft());
-                companion.wit().say(Voice.NO_YOU_CANT);
+                companion.wit().quip(Voice.NO_YOU_CANT);
                 waitUntil = companion.tickCount + 400;
             }
             return true;

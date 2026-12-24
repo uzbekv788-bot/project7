@@ -15,6 +15,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -45,6 +46,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
@@ -52,6 +54,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.Comparator;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -60,7 +63,8 @@ import java.util.UUID;
 
 /** The companion himself: state, survival, inventory and speech. Behaviour lives in goals and jobs. */
 public class CompanionEntity extends PlatformCompanion {
-    public static final int STORAGE_SIZE = 27;
+    public static final int STORAGE_SIZE = 45;
+    private static final TicketType<ChunkPos> FAR_AWAY = TicketType.create("naparnik_prospector", Comparator.comparingLong(ChunkPos::toLong), 200);
     /** Names that come with the looks; the first three are Patrick Jane, Dexter Morgan and Sherlock Holmes. */
     private static final String[] SKIN_NAMES = {"Патрик", "Декстер", "Шерлок", "Лёха", "Макс", "Саня", "Тимур"};
     public static final int SKINS = SKIN_NAMES.length;
@@ -69,6 +73,7 @@ public class CompanionEntity extends PlatformCompanion {
     private static final int XP_PER_LEVEL = 60;
 
     private final SimpleContainer storage = new SimpleContainer(STORAGE_SIZE);
+    private final Trailblazer trailblazer = new Trailblazer(this);
     private final Hands hands = new Hands(this);
     private final GunHandler gun = new GunHandler(this);
     private final Scout scout = new Scout(this);
@@ -135,9 +140,14 @@ public class CompanionEntity extends PlatformCompanion {
     /** Where he is heading during a running jump, when the path has no say. */
     @Nullable
     private Vec3 steering;
+    /** The height he is diving or rising to on his way out of the water. Null if he may stay at the surface. */
+    @Nullable
+    private Double swimTo;
+    private int lastSwim = -1000;
 
     public CompanionEntity(EntityType<? extends CompanionEntity> type, Level level) {
         super(type, level);
+        moveControl = new Steering(this);
         setPersistenceRequired();
         setCanPickUpLoot(false);
         for (EquipmentSlot slot : EquipmentSlot.values()) {
@@ -165,6 +175,7 @@ public class CompanionEntity extends PlatformCompanion {
     protected void registerGoals() {
         goalSelector.addGoal(0, new SwimGoal(this));
         goalSelector.addGoal(1, new OpenDoorGoal(this, true));
+        goalSelector.addGoal(1, new LeaveWaterGoal(this));
         goalSelector.addGoal(2, new CombatGoal(this));
         goalSelector.addGoal(2, new NapGoal(this));
         goalSelector.addGoal(3, new SaveLootGoal(this));
@@ -215,7 +226,7 @@ public class CompanionEntity extends PlatformCompanion {
 
     /** He goes where the owner goes. */
     public boolean isFollowing() {
-        return order() == Order.FOLLOW || catchingUp && order() == Order.MINE;
+        return order() == Order.FOLLOW || catchingUp && (order() == Order.MINE || order() == Order.PROSPECT);
     }
 
     /** He is there to look after the owner, so he does not run off after every monster. */
@@ -270,6 +281,7 @@ public class CompanionEntity extends PlatformCompanion {
             setCustomName(Component.literal(skinName(skin)));
         }
         setSkin(skin);
+        wit.introduce();
     }
 
     public UUID companionId() {
@@ -392,6 +404,32 @@ public class CompanionEntity extends PlatformCompanion {
         this.targetY = targetY;
     }
 
+    /** Off on his own to look for ore. */
+    public void startProspecting(Direction direction) {
+        setOrder(Order.PROSPECT);
+        this.workDirection = direction;
+    }
+
+    public void setMiningDepth(int targetY) {
+        this.targetY = targetY;
+    }
+
+    /** One tick of cutting and building steps. */
+    public void makeWay(Vec3 goal) {
+        getNavigation().stop();
+        trailblazer.tick(goal, true);
+    }
+
+    public void stopMakingWay() {
+        trailblazer.reset();
+    }
+
+    /** Interrupts his trip until he stands next to the owner. */
+    public void goToOwner() {
+        catchingUp = true;
+        hands.stopDigging();
+    }
+
     public void startBuilding(Blueprint blueprint) {
         this.blueprint = blueprint;
         setOrder(Order.BUILD);
@@ -439,12 +477,17 @@ public class CompanionEntity extends PlatformCompanion {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        if (isInWater()) {
+            lastSwim = tickCount;
+        }
         if (steering != null) {
             getMoveControl().setWantedPosition(steering.x, steering.y, steering.z, 0.95D);
         }
         tickRide();
-        if (tickCount % 10 == 0) {
+        if (tickCount % 5 == 0) {
             targets.update();
+        }
+        if (tickCount % 10 == 0) {
             watchOwner();
             tickCalling();
             wit.tick();
@@ -465,6 +508,9 @@ public class CompanionEntity extends PlatformCompanion {
         if (tickCount % 5 == 0 && owner() != null) {
             Companions.rememberFootstep(owner());
             trail.record(owner());
+        }
+        if (tickCount % 80 == 0 && order() == Order.PROSPECT && owner() != null) { // far away from every player, but at work
+            serverLevel().getChunkSource().addRegionTicket(FAR_AWAY, chunkPosition(), 3, chunkPosition());
         }
         if (tickCount % 40 == 0) {
             wearBestArmor();
@@ -519,7 +565,9 @@ public class CompanionEntity extends PlatformCompanion {
             say("your_things", 0);
             shout(Voice.SOFT);
         }
-        if (order() != Order.MINE) {
+        if (order() == Order.PROSPECT) {
+            catchingUp &= distanceToSqr(owner) > 25.0D || Math.abs(owner.getY() - getY()) > 2.5D;
+        } else if (order() != Order.MINE) {
             catchingUp = false;
         } else if (catchingUp) {
             if (distanceToSqr(owner) < 25.0D) {
@@ -589,7 +637,7 @@ public class CompanionEntity extends PlatformCompanion {
         boolean found = owner != null && tickCount - callingSince > 60 && distanceToSqr(owner) < 25.0D && hasLineOfSight(owner);
         if (found || tickCount > callingUntil) {
             if (found && order().isJob() && hasOwnerComeFromAfar()) { // he has stayed, so it is the owner who has come
-                wit.sayWhenQuiet(Voice.FINALLY);
+                wit.say(Voice.FINALLY);
             }
             setCalling(false);
         }
@@ -809,6 +857,12 @@ public class CompanionEntity extends PlatformCompanion {
             }
             return;
         }
+        if (stance() == Stance.PASSIVE) {
+            if (owner.getLastHurtByMob() instanceof Mob && owner.tickCount - owner.getLastHurtByMobTimestamp() < 60) {
+                say("peaceful", 600);
+                return;
+            }
+        }
         Vec3 view = owner.getViewVector(1.0F);
         for (Mob mob : level().getEntitiesOfClass(Mob.class, owner.getBoundingBox().inflate(9.0D, 4.0D, 9.0D), mob -> mob.isAlive() && mob.getTarget() == owner)) {
             if (mob.position().subtract(owner.position()).normalize().dot(view) < -0.2D && mob.hasLineOfSight(owner) && say("behind_you", 500, mob.getName())) {
@@ -859,9 +913,7 @@ public class CompanionEntity extends PlatformCompanion {
     }
 
     private void admire(ItemStack gift) {
-        if (Wit.isWelcome(gift, this)) {
-            wit.say(Voice.THANKS);
-        }
+        wit.say(Voice.THANKS);
         if (GunBridge.isGun(gift)) {
             say("got_gun", 100);
         } else if (GunBridge.isAmmo(gift)) {
@@ -922,6 +974,24 @@ public class CompanionEntity extends PlatformCompanion {
     @Nullable
     Vec3 steering() {
         return steering;
+    }
+
+    void swimTo(@Nullable Double height) {
+        swimTo = height;
+    }
+
+    @Nullable
+    Double swimTo() {
+        return swimTo;
+    }
+
+    /** When he was last in the water. */
+    int lastSwim() {
+        return lastSwim;
+    }
+
+    boolean isUsingTool() {
+        return tickCount - lastToolUse < 40;
     }
 
     void usedTool() {
@@ -1186,7 +1256,7 @@ public class CompanionEntity extends PlatformCompanion {
     /** Says it out loud in any case, even if he is not to call by himself. */
     public void shoutNow(Voice voice) {
         saidLine = voice.isLine();
-        quietUntil = tickCount + (saidLine ? 75 : 50);
+        quietUntil = tickCount + voice.length;
         level().playSound(null, getX(), getEyeY(), getZ(), Naparnik.voices.get(voice).get(), SoundSource.NEUTRAL, voice.volume, 1.0F);
         say(voice.key, 0);
     }
@@ -1272,7 +1342,8 @@ public class CompanionEntity extends PlatformCompanion {
         setOwnerId(tag.hasUUID("OwnerId") ? tag.getUUID("OwnerId") : null);
         setOrderRaw(Order.byId(tag.getInt("Order")));
         resumeOrder = Order.byId(tag.getInt("ResumeOrder"));
-        setStance(Stance.byId(tag.getInt("Stance")));
+        Stance stance = Stance.byId(tag.getInt("Stance"));
+        setStance(stance == Stance.PASSIVE ? Stance.AGGRESSIVE : stance); // holding fire is for the moment only
         setSkin(tag.getInt("Skin"));
         xp = tag.getInt("Xp");
         setCompanionLevel(Math.min(MAX_LEVEL, 1 + xp / XP_PER_LEVEL));

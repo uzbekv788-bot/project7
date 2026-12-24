@@ -65,7 +65,7 @@ public abstract class PlatformCompanion extends PathfinderMob {
 
     @Override
     protected float getStandingEyeHeight(Pose pose, EntityDimensions size) {
-        return pose == Pose.SLEEPING ? 0.2F : 1.62F;
+        return pose == Pose.SLEEPING ? 0.2F : pose == Pose.SWIMMING ? 0.4F : 1.62F;
     }
 
     @Override
@@ -200,5 +200,11 @@ public abstract class PlatformCompanion extends PathfinderMob {
 
     public void setShouts(boolean value) {
         entityData.set(SHOUTS, value);
+    }
+
+    /** As flat as a swimming player, or he would not fit through a gap one block high. */
+    @Override
+    public EntityDimensions getDimensions(Pose pose) {
+        return pose == Pose.SWIMMING ? EntityDimensions.scalable(0.6F, 0.6F) : super.getDimensions(pose);
     }
 }

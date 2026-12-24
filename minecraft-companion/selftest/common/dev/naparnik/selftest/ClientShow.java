@@ -61,7 +61,7 @@ public final class ClientShow {
             case 230 -> shot(minecraft, "squad");
             case 240 -> server(minecraft, player -> Compat.openMenu(player, Companions.loaded(player).get(0)));
             case 280 -> shot(minecraft, "menu");
-            case 285 -> press(minecraft, 12);
+            case 285 -> press(minecraft, 17);
             case 310 -> shot(minecraft, "menu_build");
             case 315 -> press(minecraft, 6); // tower, bridge or wall: the order must reach the server
             case 345 -> {

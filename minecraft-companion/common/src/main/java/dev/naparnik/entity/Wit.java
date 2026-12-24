@@ -19,14 +19,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Drops one of his lines when the moment is right. They are the lines of one particular man, so only that look has them,
- * and he keeps them rare: a minute between any two, and much longer before he repeats himself.
+ * Drops one of his lines when the moment is right. They are the lines of one particular man, so only that look has them.
+ * Answers to the owner come every time. Remarks are rare: a minute between any two, and much longer before he repeats himself.
  */
 public final class Wit {
     private static final int GAP = 1200;
     /** The one whose voice it is. */
     private static final int SKIN = 0;
     private static final int CROWD = 4;
+    /** Between two merry remarks in a fight. */
+    private static final int CHEER_GAP = 400;
 
     private final CompanionEntity companion;
     private final Map<Voice, Integer> resting = new EnumMap<>(Voice.class);
@@ -34,11 +36,13 @@ public final class Wit {
     @Nullable
     private LivingEntity warnedAbout;
     private int warnedUntil;
-    private int kills;
-    private int lastKill;
-    private boolean lastKillHis;
+    private boolean won;
+    /** The owner has killed somebody who was after him. */
+    private boolean saved;
+    private int nextCheer;
+    private int cheers;
     private int recited;
-    /** To be said as soon as he has finished shouting. */
+    /** An answer to be given as soon as he has finished shouting. */
     @Nullable
     private Voice next;
     @Nullable
@@ -49,19 +53,26 @@ public final class Wit {
         this.companion = companion;
     }
 
-    /** Says the line unless he has talked enough lately. */
+    /** Remarks on something that has happened, unless he has remarked on something else lately. */
     public boolean quip(Voice line) {
-        return companion.tickCount >= nextLine && say(line);
+        if (companion.tickCount < nextLine || companion.isShouting() || !say(line)) {
+            return false;
+        }
+        nextLine = companion.tickCount + GAP;
+        return true;
     }
 
-    /** The same for lines that belong to the moment so much that the last one does not matter. */
+    /** Answers the owner: every time, and if he is in the middle of a sentence, right after it. */
     public boolean say(Voice line) {
-        if (companion.level().isClientSide || !line.isLine() || companion.skin() != SKIN || !companion.shouts() || companion.isShouting()
+        if (companion.level().isClientSide || !line.isLine() || companion.skin() != SKIN || !companion.shouts()
                 || companion.isDowned() || companion.isNapping() || companion.tickCount < resting.getOrDefault(line, 0)) {
             return false;
         }
+        if (companion.isShouting()) {
+            next = line;
+            return true;
+        }
         resting.put(line, companion.tickCount + line.rest);
-        nextLine = companion.tickCount + GAP;
         last = line;
         said++;
         companion.shoutNow(line);
@@ -73,13 +84,15 @@ public final class Wit {
         return said;
     }
 
-    void sayWhenQuiet(Voice line) {
-        next = line;
-    }
-
     @Nullable
     public Voice last() {
         return last;
+    }
+
+    /** Tells his name even if he has told it lately. */
+    void introduce() {
+        resting.remove(Voice.MY_NAME);
+        say(Voice.MY_NAME);
     }
 
     /** The owner asks for his lines: one after another, every time the next one. */
@@ -103,10 +116,16 @@ public final class Wit {
 
     /** He or the owner has killed a monster. */
     public void onKill(LivingEntity victim, boolean his) {
-        if (victim instanceof Enemy) {
-            kills++;
-            lastKill = companion.tickCount;
-            lastKillHis = his;
+        won |= victim instanceof Enemy;
+        saved |= !his && victim instanceof Mob mob && mob.getTarget() == companion;
+    }
+
+    /** Fighting side by side puts him in a good mood. */
+    private void cheer() {
+        Voice line = saved && last != Voice.THANKS ? Voice.THANKS : cheers % 3 == 1 ? Voice.THANKS_FOR_TIME : Voice.BOYS;
+        if (companion.tickCount >= nextCheer && !companion.isShouting() && say(line)) {
+            nextCheer = companion.tickCount + CHEER_GAP;
+            cheers++;
         }
     }
 
@@ -124,13 +143,12 @@ public final class Wit {
         }
         boolean near = companion.distanceToSqr(owner) < 144.0D;
         if (next != null) {
-            if (near) {
-                say(next);
-            }
+            Voice answer = next;
             next = null;
+            say(answer);
+            return;
         }
         if (near && owner.tickCount > 80 && Companions.isBack(owner)) {
-            resting.remove(Voice.HI);
             say(Voice.HI);
         }
         if (warnedAbout != null) {
@@ -150,16 +168,13 @@ public final class Wit {
         if (attackers.size() >= CROWD) {
             quip(Voice.OUT_OF_ORDER);
         }
-        if (kills > 0 && attackers.isEmpty() && companion.getTarget() == null && companion.tickCount - lastKill > 25) {
-            if (companion.tickCount - lastKill < 200 && near) {
-                if (kills >= CROWD) {
-                    quip(Voice.BOYS);
-                } else if (lastKillHis) {
-                    quip(Voice.THANKS_FOR_TIME);
-                }
-            }
-            kills = 0;
+        boolean together = companion.getTarget() != null && owner.getLastHurtMob() instanceof Enemy
+                && owner.tickCount - owner.getLastHurtMobTimestamp() < 60;
+        if (near && (won || together)) {
+            cheer();
         }
+        won = false;
+        saved = false;
         if (companion.tickCount % 40 < 10 && companion.getTarget() == null) {
             meetVillagers();
         }

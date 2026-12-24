@@ -158,4 +158,11 @@ public abstract class PlatformCompanion extends PathfinderMob {
     public void setShouts(boolean value) {
         entityData.set(SHOUTS, value);
     }
+
+    /** As flat as a swimming player, or he would not fit through a gap one block high. */
+    @Override
+    protected net.minecraft.world.entity.EntityDimensions getDefaultDimensions(net.minecraft.world.entity.Pose pose) {
+        return pose == net.minecraft.world.entity.Pose.SWIMMING
+                ? net.minecraft.world.entity.EntityDimensions.scalable(0.6F, 0.6F).withEyeHeight(0.4F) : super.getDefaultDimensions(pose);
+    }
 }

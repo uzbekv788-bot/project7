@@ -37,7 +37,7 @@ public final class DepositJob implements Job {
         BlockPos home = companion.homeHere();
         if (home == null) {
             companion.say("no_home", 100);
-            companion.wit().say(Voice.NO_YOU_CANT);
+            companion.wit().quip(Voice.NO_YOU_CANT);
             companion.finishDeposit();
             return false;
         }

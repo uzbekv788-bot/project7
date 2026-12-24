@@ -36,6 +36,12 @@ public final class Actions {
             case GOLD -> mine(companion, player, -16);
             case IRON -> mine(companion, player, 16);
             case COAL -> mine(companion, player, 45);
+            case PROSPECT -> {
+                companion.startProspecting(ahead);
+                companion.say("prospect", 0);
+                companion.wit().say(Voice.POINT_TAKEN);
+            }
+            case PHRASE -> companion.wit().recite();
             case BUILD_HOUSE -> build(companion, player, Blueprint.Type.HOUSE, 3, ahead);
             case BUILD_TOWER -> build(companion, player, Blueprint.Type.TOWER, 3, ahead);
             case BUILD_BRIDGE -> build(companion, player, Blueprint.Type.BRIDGE, 1, ahead);
@@ -43,7 +49,7 @@ public final class Actions {
             case SET_HOME -> {
                 companion.setHome(player.blockPosition());
                 companion.say("home_set", 0);
-                companion.wit().quip(Voice.POINT_TAKEN);
+                companion.wit().say(Voice.POINT_TAKEN);
                 Companions.track(companion);
             }
             case DEPOSIT -> {
@@ -52,7 +58,7 @@ public final class Actions {
                     companion.wit().say(Voice.NO_YOU_CANT);
                 } else {
                     companion.goDeposit();
-                    companion.wit().quip(Voice.POINT_TAKEN);
+                    companion.wit().say(Voice.POINT_TAKEN);
                 }
             }
             case LEAD_HOME -> leadHome(companion, player);
@@ -61,10 +67,16 @@ public final class Actions {
             case STANCE -> {
                 companion.setStance(companion.stance().next());
                 companion.say("stance_" + companion.stance().name().toLowerCase(Locale.ROOT), 0);
-                companion.wit().quip(Voice.POINT_TAKEN);
+                companion.wit().say(Voice.POINT_TAKEN);
             }
-            case PICKUP -> companion.setPicksUpItems(!companion.picksUpItems());
-            case TORCHES -> companion.setPlacesTorches(!companion.placesTorches());
+            case PICKUP -> {
+                companion.setPicksUpItems(!companion.picksUpItems());
+                companion.wit().say(Voice.POINT_TAKEN);
+            }
+            case TORCHES -> {
+                companion.setPlacesTorches(!companion.placesTorches());
+                companion.wit().say(Voice.POINT_TAKEN);
+            }
             case SHOUT -> {
                 companion.wit().say(Voice.POINT_TAKEN); // his last word, if he is told to be quiet
                 companion.setShouts(!companion.shouts());
@@ -74,7 +86,10 @@ public final class Actions {
                 }
             }
             case SKIN -> companion.changeSkin((companion.skin() + 1) % CompanionEntity.SKINS);
-            case STATUS -> status(companion);
+            case STATUS -> {
+                companion.wit().say(Voice.OKAY_WELL);
+                status(companion);
+            }
         }
     }
 
@@ -84,7 +99,7 @@ public final class Actions {
         if (order == Order.STAY) {
             companion.wit().say(Voice.OKAY_WELL);
         } else {
-            companion.wit().quip(Voice.POINT_TAKEN);
+            companion.wit().say(Voice.POINT_TAKEN);
         }
     }
 
@@ -96,6 +111,7 @@ public final class Actions {
         }
         if (companion.homeHere() != null && companion.homeHere().closerThan(player.blockPosition(), 8.0D)) {
             companion.say("home_here", 0);
+            companion.wit().say(Voice.OKAY_WELL);
             return;
         }
         order(companion, Order.LEAD, "lead");
@@ -105,7 +121,7 @@ public final class Actions {
         int target = companion.level().dimension() == Level.OVERWORLD ? depth : Integer.MIN_VALUE;
         companion.startMining(player.getDirection(), target);
         companion.say("mine", 0);
-        companion.wit().quip(Voice.POINT_TAKEN);
+        companion.wit().say(Voice.POINT_TAKEN);
     }
 
     private static void build(CompanionEntity companion, ServerPlayer player, Blueprint.Type type, int distance, Direction ahead) {
@@ -113,7 +129,7 @@ public final class Actions {
         Blueprint blueprint = new Blueprint(type, origin, ahead);
         companion.startBuilding(blueprint);
         companion.say("build", 0, Component.translatable(blueprint.key()));
-        companion.wit().quip(Voice.POINT_TAKEN);
+        companion.wit().say(Voice.POINT_TAKEN);
     }
 
     /** Hands matching items to the player. */
@@ -128,9 +144,7 @@ public final class Actions {
             }
         }
         companion.say(given > 0 ? "take_it" : "nothing", 0);
-        if (given == 0) {
-            companion.wit().say(Voice.NO_YOU_CANT);
-        }
+        companion.wit().say(given > 0 ? Voice.POINT_TAKEN : Voice.NO_YOU_CANT);
     }
 
     /** The owner used up a stack while building: pass them the same block. */

@@ -43,20 +43,20 @@ public class CompanionMenu extends AbstractContainerMenu {
         this.belongings = belongings();
         for (int i = 0; i < EQUIPMENT.length; i++) {
             boolean armor = i < 4;
-            addSlot(new EquipmentSlotView(equipment, i, armor ? 8 : 80 + (i - 4) * 18, armor ? 18 + i * 18 : 76, EQUIPMENT[i]));
+            addSlot(new EquipmentSlotView(equipment, i, armor ? 8 : 34 + (i - 4) * 20, armor ? 18 + i * 18 : 91, EQUIPMENT[i]));
         }
-        for (int row = 0; row < 3; row++) {
+        for (int row = 0; row < CompanionEntity.STORAGE_SIZE / 9; row++) {
             for (int column = 0; column < 9; column++) {
                 addSlot(new Slot(bag, column + row * 9, 80 + column * 18, 18 + row * 18));
             }
         }
         for (int row = 0; row < 3; row++) {
             for (int column = 0; column < 9; column++) {
-                addSlot(new Slot(inventory, column + row * 9 + 9, 8 + column * 18, 110 + row * 18));
+                addSlot(new Slot(inventory, column + row * 9 + 9, 8 + column * 18, 138 + row * 18));
             }
         }
         for (int column = 0; column < 9; column++) {
-            addSlot(new Slot(inventory, column, 8 + column * 18, 168));
+            addSlot(new Slot(inventory, column, 8 + column * 18, 196));
         }
     }
 

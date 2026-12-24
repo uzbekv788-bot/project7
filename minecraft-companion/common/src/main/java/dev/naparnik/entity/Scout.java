@@ -217,7 +217,7 @@ public final class Scout {
         return false;
     }
 
-    static boolean isUnderground(Level level, BlockPos pos) {
+    public static boolean isUnderground(Level level, BlockPos pos) {
         return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ()) - pos.getY() > 7;
     }
 

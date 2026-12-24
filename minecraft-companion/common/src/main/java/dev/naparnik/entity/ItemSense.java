@@ -117,6 +117,19 @@ public final class ItemSense {
         return stack.is(Items.RAW_IRON) || stack.is(Items.RAW_GOLD) || stack.is(Items.RAW_COPPER) || stack.is(Items.ANCIENT_DEBRIS);
     }
 
+    /** What piles up when somebody digs a tunnel and nobody wants to have. */
+    public static boolean isRubble(ItemStack stack) {
+        return isFiller(stack) || stack.is(Items.GRAVEL) || stack.is(Items.FLINT) || stack.is(Items.SAND) || stack.is(Items.RED_SAND)
+                || stack.is(Items.CLAY_BALL) || stack.is(Items.SNOWBALL) || stack.is(Items.POINTED_DRIPSTONE) || stack.is(Items.DRIPSTONE_BLOCK)
+                || stack.is(Items.WHEAT_SEEDS) || stack.is(Items.MOSS_BLOCK) || stack.is(Items.MOSS_CARPET);
+    }
+
+    /** What comes out of ores. */
+    public static boolean isMined(ItemStack stack) {
+        return isRawOre(stack) || stack.is(Items.DIAMOND) || stack.is(Items.COAL) || stack.is(Items.EMERALD) || stack.is(Items.LAPIS_LAZULI)
+                || stack.is(Items.REDSTONE) || stack.is(Items.QUARTZ) || stack.is(Items.GOLD_NUGGET);
+    }
+
     public static boolean isPickaxe(ItemStack stack) {
         return stack.getItem() instanceof PickaxeItem;
     }

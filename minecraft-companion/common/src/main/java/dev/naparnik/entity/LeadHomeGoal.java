@@ -24,6 +24,7 @@ final class LeadHomeGoal extends Goal {
 
     private final CompanionEntity companion;
     private final Trailblazer trail;
+    private final LadderClimb ladder;
     private Player owner;
     private boolean waiting;
     private int waited;
@@ -36,10 +37,16 @@ final class LeadHomeGoal extends Goal {
     private int point;
     private boolean digging;
     private int farewell;
+    /** The owner has run ahead of him. */
+    private boolean overtaken;
+    /** How much of the thread there was when he set out. What has been added since is where the owner is running about now. */
+    private int known;
+    private int trip = -1;
 
     LeadHomeGoal(CompanionEntity companion) {
         this.companion = companion;
         this.trail = new Trailblazer(companion);
+        this.ladder = new LadderClimb(companion);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -59,8 +66,13 @@ final class LeadHomeGoal extends Goal {
         point = -1;
         digging = false;
         waiting = false;
+        overtaken = false;
         waited = 0;
         resetProgress();
+        if (trip != companion.jobRevision()) {
+            trip = companion.jobRevision();
+            known = companion.trail().here().size();
+        }
     }
 
     @Override
@@ -68,12 +80,25 @@ final class LeadHomeGoal extends Goal {
         companion.getNavigation().stop();
         companion.setSprinting(false);
         trail.reset();
+        ladder.reset();
     }
 
     @Override
     public void tick() {
+        if (ladder.isActive()) {
+            ladder.tick();
+            resetProgress();
+            pathTimer = 0;
+            return;
+        }
         double behind = companion.distanceTo(owner);
-        waiting = behind > (waiting ? CLOSE : TOO_FAR);
+        if (companion.tickCount % 5 == 0) {
+            overtaken = isOvertaken();
+        }
+        if (overtaken && behind > 3.0D && catchUp(behind)) {
+            return;
+        }
+        waiting = !overtaken && behind > (waiting ? CLOSE : TOO_FAR);
         if (waiting) {
             waitForOwner(behind);
             return;
@@ -97,6 +122,9 @@ final class LeadHomeGoal extends Goal {
             next = headFor(next); // off the thread, or the owner was teleported on the way
         }
         measureProgress(next);
+        if (blocked > 10 && blocked % 20 == 0 && ladder.start(Vec3.atBottomCenterOf(next))) {
+            return;
+        }
         if (blocked > BLOCKED) {
             digging = true;
             resetProgress();
@@ -116,7 +144,58 @@ final class LeadHomeGoal extends Goal {
             pathTimer = 8;
             walk(thread, next);
         }
-        companion.getNavigation().setSpeedModifier(owner.isSprinting() ? 1.1D : 0.85D);
+        boolean hurry = owner.isSprinting() || overtaken;
+        companion.setSprinting(hurry);
+        companion.getNavigation().setSpeedModifier(overtaken ? 0.9D : hurry ? 0.8D : 0.85D); // as fast as the owner
+    }
+
+    /** Closer to home than he is, along the thread if both of them are on it. */
+    private boolean isOvertaken() {
+        List<BlockPos> thread = companion.trail().here();
+        BlockPos home = companion.homeHere();
+        known = Math.min(known, thread.size());
+        int his = nearest(thread, companion.blockPosition());
+        int owners = nearest(thread, owner.blockPosition());
+        if (known > 2 && his >= 0 && owners >= 0) {
+            return owners < his;
+        }
+        BlockPos end = home != null ? home : thread.isEmpty() ? null : thread.get(0);
+        return end != null && Math.sqrt(end.distSqr(owner.blockPosition())) + 2.0D < Math.sqrt(end.distSqr(companion.blockPosition()));
+    }
+
+    private int nearest(List<BlockPos> thread, BlockPos pos) {
+        int best = -1;
+        double bestDistance = 12.0D;
+        for (int i = 0; i < known; i++) {
+            double distance = thread.get(i).distSqr(pos);
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** The owner knows the way for the moment: run after them instead of standing there and calling. */
+    private boolean catchUp(double behind) {
+        if (--pathTimer <= 0 && (companion.onGround() || companion.isInWater())) {
+            pathTimer = 6;
+            Path path = companion.getNavigation().createPath(owner, 1);
+            if (path == null || !path.canReach() && behind > 6.0D) {
+                overtaken = false;
+                return false; // leads on by his own way
+            }
+            companion.getNavigation().moveTo(path, 1.0D);
+        }
+        trail.reset();
+        digging = false;
+        waiting = false;
+        waited = 0;
+        point = -1;
+        resetProgress();
+        companion.setSprinting(true);
+        companion.getNavigation().setSpeedModifier(behind > 5.0D ? 1.1D : 0.95D);
+        return true;
     }
 
     private void waitForOwner(double behind) {

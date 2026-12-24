@@ -24,10 +24,15 @@ final class FollowOwnerGoal extends Goal {
 
     private final CompanionEntity companion;
     private final Trailblazer trail;
+    private final LadderClimb ladder;
     private Player owner;
     private int pathTimer;
     private int hopTimer;
     private int blocked;
+    /** The closest he has been to the place where the owner is standing, and when. */
+    private double record;
+    private int recordTime;
+    private Vec3 ownerSpot = Vec3.ZERO;
     private double closest;
     private boolean direct;
     private int hopAge;
@@ -37,6 +42,7 @@ final class FollowOwnerGoal extends Goal {
     FollowOwnerGoal(CompanionEntity companion) {
         this.companion = companion;
         this.trail = new Trailblazer(companion);
+        this.ladder = new LadderClimb(companion);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -48,18 +54,28 @@ final class FollowOwnerGoal extends Goal {
         }
         double start = companion.isExploring() ? ExploreGoal.LEASH : isLeftInWater() ? 1.5D : START;
         return !owner.isSpectator() && companion.isFollowing() && !companion.isDowned()
-                && !companion.isPassenger() && companion.distanceToSqr(owner) > start * start;
+                && !companion.isPassenger() && (companion.distanceToSqr(owner) > start * start || !companion.isExploring() && isOnAnotherFloor());
     }
 
     @Override
     public boolean canContinueToUse() {
         return owner == companion.owner() && owner.isAlive() && !owner.isSpectator() && companion.isFollowing() && !companion.isDowned()
-                && !companion.isPassenger() && (companion.distanceToSqr(owner) > STOP * STOP || isLeftInWater() && companion.distanceToSqr(owner) > 2.0D);
+                && !companion.isPassenger() && (ladder.isOnIt() || isOnAnotherFloor() || companion.distanceToSqr(owner) > STOP * STOP || isLeftInWater() && companion.distanceToSqr(owner) > 2.0D);
+    }
+
+    /** Upstairs or downstairs: close as the crow flies, but not with him. */
+    private boolean isOnAnotherFloor() {
+        return Math.abs(owner.getY() - companion.getY()) > 2.2D && owner.onGround() && !companion.isInWater() && !companion.hasLineOfSight(owner);
     }
 
     /** The owner is ashore already, so he should get out too. */
     private boolean isLeftInWater() {
-        return companion.isInWater() && !BlockSense.isSwimming(owner);
+        return isWet() && !BlockSense.isSwimming(owner);
+    }
+
+    /** In the water, or in the middle of the leap out of it: if he stopped now he would drop straight back. */
+    private boolean isWet() {
+        return companion.isInWater() || !companion.onGround() && companion.tickCount - companion.lastSwim() < 20;
     }
 
     @Override
@@ -73,6 +89,7 @@ final class FollowOwnerGoal extends Goal {
         blocked = 0;
         direct = false;
         closest = Double.MAX_VALUE;
+        record = Double.MAX_VALUE;
     }
 
     @Override
@@ -81,16 +98,31 @@ final class FollowOwnerGoal extends Goal {
         companion.setSprinting(false);
         companion.steer(null);
         trail.reset();
+        ladder.reset();
     }
 
     @Override
     public void tick() {
+        if (ladder.isActive()) {
+            blocked = 0;
+            pathTimer = 0;
+            closest = Double.MAX_VALUE;
+            ladder.tick();
+            return;
+        }
         companion.getLookControl().setLookAt(owner, 30.0F, companion.getMaxHeadXRot());
         double distance = companion.distanceTo(owner);
         boolean running = distance > RUN || companion.isSprinting() && distance > STOP + 1.0D;
         companion.setSprinting(running);
         double speed = !running ? 1.0D : distance > 14.0D ? 1.08D : 0.95D;
         measureProgress(distance);
+        if (hasGivenUp(distance)) {
+            closest = Double.MAX_VALUE;
+            blocked = 0;
+            trail.reset();
+            Companions.catchUp(companion, owner);
+            return;
+        }
         if (companion.steering() != null) {
             if (++hopAge < 3 || !companion.onGround() && hopAge < 30 && !companion.isInWater()) {
                 return; // in the middle of a running jump
@@ -99,7 +131,7 @@ final class FollowOwnerGoal extends Goal {
             pathTimer = 0;
         }
 
-        if (companion.isInWater() && companion.hasLineOfSight(owner) && (BlockSense.isSwimming(owner) || blocked <= BLOCKED && companion.tickCount > detourUntil)) {
+        if (isWet() && companion.hasLineOfSight(owner) && (BlockSense.isSwimming(owner) || blocked <= BLOCKED && companion.tickCount > detourUntil)) {
             blocked = BlockSense.isSwimming(owner) ? 0 : blocked;
             direct = true;
             companion.getNavigation().stop();
@@ -110,7 +142,7 @@ final class FollowOwnerGoal extends Goal {
             direct = false;
             pathTimer = 0;
         }
-        if (blocked > BLOCKED && owner.onGround()) {
+        if (blocked > BLOCKED && owner.onGround() && (distance > START || !isOnAnotherFloor())) {
             makeWay(distance);
             return;
         }
@@ -140,12 +172,29 @@ final class FollowOwnerGoal extends Goal {
         }
     }
 
+    /** He is busy all the time, but climbs up and falls down again. */
+    private boolean hasGivenUp(double distance) {
+        if (distance < record - 1.0D || owner.position().distanceToSqr(ownerSpot) > 36.0D) {
+            record = distance;
+            recordTime = companion.tickCount;
+            ownerSpot = owner.position();
+        }
+        if (companion.tickCount - recordTime <= LOST * 3 / 2) {
+            return false;
+        }
+        recordTime = companion.tickCount;
+        return true;
+    }
+
     /** Straight to the owner, or along the footsteps of the owner if that leads nowhere. */
     private void findWay(double speed) {
         Path path = companion.getNavigation().createPath(owner, 1);
         if (path == null || !path.canReach()) {
             BlockPos step = Companions.nextFootstep(owner, companion.blockPosition());
             Path detour = step == null ? null : companion.getNavigation().createPath(step, 1);
+            if (ladder.start(owner.position())) {
+                return;
+            }
             if (detour != null && detour.canReach()) {
                 path = detour;
             }

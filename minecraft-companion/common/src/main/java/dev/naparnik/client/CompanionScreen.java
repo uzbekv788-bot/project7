@@ -3,8 +3,10 @@ package dev.naparnik.client;
 import dev.naparnik.entity.Action;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.CompanionMenu;
+import dev.naparnik.entity.Stance;
 import dev.naparnik.entity.Order;
 import dev.naparnik.platform.ClientCompat;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -18,8 +20,8 @@ import java.util.List;
 
 /** Bag, equipment and order buttons. Drawn with plain rectangles in the vanilla colours, so it needs no texture. */
 public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
-    private static final Action[] MAIN = {Action.FOLLOW, Action.STAY, Action.MINE, Action.DIAMONDS, Action.CHOP, Action.FARM,
-            Action.HUNT, null, Action.SET_HOME, Action.LEAD_HOME, Action.DEPOSIT, Action.GIVE_ALL, Action.CALL, Action.STATUS};
+    private static final Action[] MAIN = {Action.FOLLOW, Action.STAY, Action.PROSPECT, Action.MINE, Action.DIAMONDS, Action.CHOP,
+            Action.FARM, Action.HUNT, Action.SET_HOME, Action.LEAD_HOME, Action.DEPOSIT, Action.GIVE_ALL, null, Action.CALL, Action.STATUS, Action.PHRASE};
     private static final Action[] BUILDINGS = {Action.BUILD_HOUSE, Action.BUILD_TOWER, Action.BUILD_BRIDGE, Action.BUILD_WALL};
     private static final Action[] SETTINGS = {Action.STANCE, Action.PICKUP, Action.TORCHES, Action.SHOUT, Action.SKIN};
     private static final int LABEL = 0x404040;
@@ -33,9 +35,9 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     public CompanionScreen(CompanionMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         imageWidth = 306;
-        imageHeight = 206;
+        imageHeight = 226;
         inventoryLabelX = 8;
-        inventoryLabelY = 99;
+        inventoryLabelY = 127;
         titleLabelX = 8;
         titleLabelY = 6;
     }
@@ -49,7 +51,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
             settings.add(addRenderableWidget(button));
         }
         int x = 176;
-        int y = 98;
+        int y = 111;
         if (choosingBuilding) {
             for (int i = 0; i < BUILDINGS.length; i++) {
                 addRenderableWidget(button(BUILDINGS[i], x, y + i * 18, 124));
@@ -59,7 +61,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         }
         for (int i = 0; i < MAIN.length; i++) {
             int left = x + (i % 2) * 63;
-            int top = y + (i / 2) * 15;
+            int top = y + (i / 2) * 14;
             addRenderableWidget(MAIN[i] == null ? toggle("naparnik.button.build", left, top, 61) : button(MAIN[i], left, top, 61));
         }
     }
@@ -69,7 +71,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
             if (minecraft != null && minecraft.gameMode != null) {
                 minecraft.gameMode.handleInventoryButtonClick(menu.containerId, action.ordinal());
             }
-        }).bounds(leftPos + x, topPos + y, width, choosingBuilding && x != 246 ? 16 : 14)
+        }).bounds(leftPos + x, topPos + y, width, choosingBuilding && x != 246 ? 16 : x == 246 ? 14 : 13)
                 .tooltip(Tooltip.create(Component.translatable(action.key() + ".tip"))).build();
     }
 
@@ -77,7 +79,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         return Button.builder(Component.translatable(key), pressed -> {
             choosingBuilding = !choosingBuilding;
             rebuildWidgets();
-        }).bounds(leftPos + x, topPos + y, width, choosingBuilding ? 16 : 14).build();
+        }).bounds(leftPos + x, topPos + y, width, choosingBuilding ? 16 : 13).build();
     }
 
     @Override
@@ -87,7 +89,8 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         if (companion == null || settings.size() < SETTINGS.length) {
             return;
         }
-        settings.get(0).setMessage(Component.translatable(companion.stance().key()));
+        boolean peaceful = companion.stance() == Stance.PASSIVE;
+        settings.get(0).setMessage(Component.translatable(companion.stance().key()).withStyle(peaceful ? ChatFormatting.RED : ChatFormatting.WHITE));
         settings.get(1).setMessage(onOff(Action.PICKUP, companion.picksUpItems()));
         settings.get(2).setMessage(onOff(Action.TORCHES, companion.placesTorches()));
         settings.get(3).setMessage(onOff(Action.SHOUT, companion.shouts()));
@@ -143,6 +146,6 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         Component info = Component.translatable("naparnik.gui.info", companion.companionLevel(),
                 (int) Math.ceil(companion.getHealth()), (int) companion.getMaxHealth());
         graphics.drawString(font, info, 300 - font.width(info), titleLabelY, LABEL, false);
-        graphics.drawString(font, Component.translatable(order.key()), 120, 80, 0x2E6B2E, false);
+        graphics.drawString(font, Component.translatable(order.key()), 80, 113, 0x2E6B2E, false);
     }
 }

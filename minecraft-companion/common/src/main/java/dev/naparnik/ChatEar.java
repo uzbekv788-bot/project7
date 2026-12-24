@@ -33,6 +33,8 @@ public final class ChatEar {
         put(Action.SET_HOME, "дом здесь", "дом тут", "наша база", "здесь база", "тут база", "home here", "set home");
         put(Action.DEPOSIT, "разгруз", "в сундук", "отнеси", "неси домой", "unload", "deposit");
         put(Action.LEAD_HOME, "домой", "на базу", "заблуд", "где дом", "дорогу дом", "lead home", "take home", "go home", "way home", "i'm lost", "are lost");
+        put(Action.PROSPECT, "ищи руд", "ищи алмаз", "найди руд", "найди алмаз", "ищи ресурс", "найди ресурс", "раздел", "сам копа", "иди в шахт", "добывай",
+                "split up", "prospect", "find ore", "find diamond", "go mining");
         put(Action.DIAMONDS, "копа алмаз", "за алмаз", "добудь алмаз", "шахт алмаз", "mine diamond");
         put(Action.GOLD, "копа золот", "добудь золот", "шахт золот", "mine gold");
         put(Action.IRON, "копа желез", "добудь желез", "шахт желез", "mine iron");
@@ -140,6 +142,7 @@ public final class ChatEar {
     private static void setStance(CompanionEntity companion, Stance stance) {
         companion.setStance(stance);
         companion.say("stance_" + stance.name().toLowerCase(Locale.ROOT), 0);
+        companion.wit().say(Voice.POINT_TAKEN);
     }
 
     @Nullable

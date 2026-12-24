@@ -6,6 +6,7 @@ import dev.naparnik.Naparnik;
 import dev.naparnik.data.Companions;
 import dev.naparnik.entity.Action;
 import dev.naparnik.entity.Actions;
+import dev.naparnik.entity.BlockSense;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.CompanionMenu;
 import dev.naparnik.entity.ItemSense;
@@ -29,6 +30,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -188,8 +190,35 @@ public final class SelfTest {
             cave();
             return;
         }
+        if ("ore".equals(System.getenv("SELFTEST_ONLY"))) {
+            prospecting(false);
+            prospecting(true);
+            lostProspector();
+            bagAndMenu();
+            return;
+        }
+        if (String.valueOf(System.getenv("SELFTEST_ONLY")).startsWith("wild")) { // needs level-type=normal
+            for (int i = 0; i < 3; i++) {
+                wilderness(i);
+            }
+            level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(), "tick sprint 40000");
+            return;
+        }
+        if ("ladder".equals(System.getenv("SELFTEST_ONLY"))) {
+            ladders();
+            return;
+        }
+        if ("water".equals(System.getenv("SELFTEST_ONLY"))) {
+            ladders();
+            waterTraps();
+            swimming();
+            leftAlone();
+            shootsAtOnce();
+            return;
+        }
         if ("home".equals(System.getenv("SELFTEST_ONLY"))) {
             wayHome();
+            overtaken();
             diggingHome();
             return;
         }
@@ -202,7 +231,65 @@ public final class SelfTest {
             partners();
             return;
         }
+        if ("steps".equals(System.getenv("SELFTEST_ONLY"))) { // the whole water part, with a log
+            swimming();
+            waterTraps();
+            return;
+        }
+        if ("part1".equals(System.getenv("SELFTEST_ONLY"))) {
+            lines();
+            phrases();
+            mining();
+            stairs();
+            chopping();
+            farming();
+            lastRounds();
+            inTheWay();
+            monstersHuntHim();
+            walkingPastOres();
+            deeperIntoTheMine();
+            wayHome();
+            overtaken();
+            diggingHome();
+            savingLoot();
+            directions();
+            olderSave();
+            return;
+        }
+        if ("part2".equals(System.getenv("SELFTEST_ONLY"))) {
+            building(Action.BUILD_HOUSE, "house", 3200);
+            building(Action.BUILD_TOWER, "tower", 3200);
+            bridge();
+            fighting();
+            unloading();
+            helping();
+            lostAndFound();
+            discovery();
+            cave();
+            sleeping();
+            fightingTogether();
+            caring();
+            smelting();
+            bagAndMenu();
+            weaponInHand();
+            return;
+        }
+        if ("part3".equals(System.getenv("SELFTEST_ONLY"))) {
+            lostProspector();
+            shooting();
+            shootsAtOnce();
+            archery();
+            knockout();
+            travelling();
+            swimming();
+            waterTraps();
+            ladders();
+            keepingUp();
+            leftAlone();
+            return;
+        }
         partners();
+        lostProspector();
         lines();
         phrases();
         mining();
@@ -214,6 +301,7 @@ public final class SelfTest {
         bridge();
         fighting();
         shooting();
+        shootsAtOnce();
         archery();
         knockout();
         travelling();
@@ -228,6 +316,8 @@ public final class SelfTest {
         smelting();
         bagAndMenu();
         swimming();
+        waterTraps();
+        ladders();
         keepingUp();
         leftAlone();
         weaponInHand();
@@ -241,7 +331,10 @@ public final class SelfTest {
         walkingPastOres();
         deeperIntoTheMine();
         wayHome();
+        overtaken();
         diggingHome();
+        prospecting(false);
+        prospecting(true);
         savingLoot();
         directions();
         olderSave();
@@ -286,15 +379,19 @@ public final class SelfTest {
                     Companions.onLogin(owner); // the very first time, that is for the contract
                     Companions.onLogin(owner);
                 }, Voice.HI),
-                new Beat("keeps quiet so soon after the last line", () -> Actions.perform(companion, owner, Action.FOLLOW), null),
-                new Beat("takes an order", () -> {
-                    later.run();
+                new Beat("takes an order right after another line", () -> Actions.perform(companion, owner, Action.FOLLOW), Voice.POINT_TAKEN),
+                new Beat("answers the same order again", () -> Actions.perform(companion, owner, Action.FOLLOW), Voice.POINT_TAKEN),
+                new Beat("answers mine", () -> Actions.perform(companion, owner, Action.MINE), Voice.POINT_TAKEN),
+                new Beat("answers mine again", () -> Actions.perform(companion, owner, Action.MINE), Voice.POINT_TAKEN),
+                new Beat("answers in the middle of a sentence", () -> {
+                    companion.shoutNow(Voice.OKAY_WELL);
                     Actions.perform(companion, owner, Action.FOLLOW);
                 }, Voice.POINT_TAKEN),
-                new Beat("is called", () -> {
-                    later.run();
-                    Companions.callAll(owner);
-                }, Voice.HI),
+                new Beat("answers stay again", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_WELL),
+                new Beat("answers a chat order", () -> ChatEar.hear(owner, "за мной"), Voice.POINT_TAKEN),
+                new Beat("answers a question", () -> Actions.perform(companion, owner, Action.STATUS), Voice.OKAY_WELL),
+                new Beat("is called", () -> Companions.callAll(owner), Voice.HI),
+                new Beat("is called again", () -> Companions.callAll(owner), Voice.HI),
                 new Beat("meets a crowd", () -> {
                     later.run();
                     for (int i = 0; i < 5; i++) {
@@ -310,6 +407,23 @@ public final class SelfTest {
                     threat.accept(EntityType.HUSK, feet.offset(0, 0, 9));
                     slay.run();
                 }, Voice.THANKS_FOR_TIME),
+                new Beat("cheers when they fight together", () -> {
+                    later.run();
+                    companion.setStance(dev.naparnik.entity.Stance.AGGRESSIVE);
+                    threat.accept(EntityType.HUSK, feet.offset(0, 0, 9));
+                    owner.setLastHurtMob(crowd.get(0));
+                }, Voice.BOYS),
+                new Beat("does not cheer all the time", () -> {
+                    companion.setStance(dev.naparnik.entity.Stance.PASSIVE);
+                    slay.run();
+                }, null),
+                new Beat("thanks the owner for saving him", () -> {
+                    later.run();
+                    threat.accept(EntityType.HUSK, feet.offset(0, 0, 9));
+                    crowd.get(0).setTarget(companion);
+                    crowd.get(0).hurt(level.damageSources().playerAttack(owner), 1000.0F);
+                    crowd.clear();
+                }, Voice.THANKS),
                 new Beat("warns", () -> {
                     later.run();
                     threat.accept(EntityType.HUSK, feet.offset(0, 0, -7));
@@ -330,7 +444,7 @@ public final class SelfTest {
                     later.run();
                     CompanionMenu menu = new CompanionMenu(1, owner.getInventory(), companion);
                     owner.getInventory().setItem(9, new ItemStack(Items.IRON_SWORD));
-                    menu.quickMoveStack(owner, 33);
+                    menu.quickMoveStack(owner, 6 + CompanionEntity.STORAGE_SIZE);
                     menu.removed(owner);
                 }, Voice.THANKS),
                 new Beat("walks up to a villager", () -> {
@@ -421,7 +535,7 @@ public final class SelfTest {
         }, () -> "heard=" + heard));
         net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
         companion.addAdditionalSaveData(tag);
-        check("remembers his lines", tag.getCompound("Lines").getInt("line_name") > 23000 && tag.getCompound("Lines").getInt("next") > 1000);
+        check("remembers his lines", tag.getCompound("Lines").getInt("line_name") > 23000);
     }
 
     private static void lastRounds() {
@@ -616,6 +730,89 @@ public final class SelfTest {
         }, () -> describe(companion) + " owner=" + owner.blockPosition().toShortString() + " points=" + points + "->" + companion.trail().here().size()));
     }
 
+    /** The owner has run on ahead or runs beside him: he has to keep up, not to stand there and call. */
+    private static void overtaken() {
+        for (int i = 0; i < 3; i++) {
+            boolean sprint = i > 0;
+            boolean ahead = i == 2;
+            BlockPos feet = arena();
+            BlockPos home = feet.offset(0, 0, 42);
+            ServerPlayer owner = player(feet.offset(0, 0, ahead ? -22 : -36), "racer" + i);
+            owner.setOnGround(true);
+            CompanionEntity companion = hire(owner);
+            companion.setHome(home);
+            companion.teleportTo(feet.getX() + 1.5D, feet.getY(), feet.getZ() - 37.5D);
+            Actions.perform(companion, owner, Action.LEAD_HOME);
+            double[] worst = {0, 0, 0}; // distance, ticks on the spot, last z
+            CASES.add(new Case("lead an owner who " + (ahead ? "is far ahead" : sprint ? "runs" : "walks"), 500, () -> {
+                if (owner.getZ() < home.getZ() - 1.0D) {
+                    owner.setPos(owner.getX(), owner.getY(), owner.getZ() + (sprint ? 0.28D : 0.216D));
+                    owner.setSprinting(sprint);
+                    worst[0] = ahead && time < 130 ? 0 : Math.max(worst[0], companion.distanceTo(owner));
+                    worst[1] = time > 20 && companion.getZ() - worst[2] < 0.02D ? worst[1] + 1 : 0;
+                    if (worst[0] > 8.5D || worst[1] > 25) {
+                        throw new IllegalStateException("too far apart: " + java.util.Arrays.toString(worst) + " owner z " + owner.getZ() + " " + describe(companion));
+                    }
+                }
+                worst[2] = companion.getZ();
+                return companion.order() == Order.FOLLOW && companion.distanceTo(owner) < 8.0F;
+            }, () -> describe(companion) + " owner=" + owner.blockPosition().toShortString() + java.util.Arrays.toString(worst)));
+        }
+    }
+
+    /** A hill full of ore. He goes in alone, and every single thing he brings must be missing from the rock. */
+    private static void prospecting(boolean fromBelow) {
+        BlockPos feet = arena();
+        int top = 24;
+        fill(feet.offset(-24, 0, -24), feet.offset(24, top - 1, 24), Blocks.STONE.defaultBlockState());
+        List<Block> kinds = List.of(Blocks.IRON_ORE, Blocks.COAL_ORE, Blocks.COPPER_ORE, Blocks.GOLD_ORE, Blocks.IRON_ORE, Blocks.DIAMOND_ORE);
+        java.util.Random random = new java.util.Random(7);
+        java.util.Map<Block, Integer> before = new java.util.HashMap<>();
+        for (int i = 0; i < 700; i++) {
+            BlockPos ore = feet.offset(random.nextInt(47) - 23, random.nextInt(top - 1), random.nextInt(47) - 23);
+            level.setBlock(ore, kinds.get(i % kinds.size()).defaultBlockState(), 2);
+        }
+        if (fromBelow) { // they are in a cave together
+            fill(feet.offset(-3, 8, -3), feet.offset(3, 11, 3), AIR);
+        }
+        java.util.function.ToIntFunction<Block> left = kind -> {
+            int count = 0;
+            for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-24, -1, -24), feet.offset(24, top, 24))) {
+                count += level.getBlockState(pos).is(kind) ? 1 : 0;
+            }
+            return count;
+        };
+        kinds.forEach(kind -> before.put(kind, left.applyAsInt(kind)));
+        ServerPlayer owner = player(feet.offset(0, fromBelow ? 8 : top, 0), fromBelow ? "caver" : "hillwalker");
+        owner.setOnGround(true);
+        CompanionEntity companion = hire(owner);
+        companion.storage().addItem(new ItemStack(Items.IRON_PICKAXE));
+        companion.storage().addItem(new ItemStack(Items.IRON_PICKAXE));
+        Actions.perform(companion, owner, Action.PROSPECT);
+        double[] far = {0, 0, 0}; // furthest, when he came back, furthest on the second trip
+        CASES.add(new Case("bring ore from " + (fromBelow ? "a cave" : "a mine of his own"), 9000, () -> {
+            double distance = companion.distanceTo(owner);
+            java.util.function.ToIntFunction<Item> has = item -> owner.getInventory().countItem(item);
+            int brought = has.applyAsInt(Items.RAW_IRON) + has.applyAsInt(Items.COAL) + has.applyAsInt(Items.RAW_COPPER) + has.applyAsInt(Items.DIAMOND) + has.applyAsInt(Items.RAW_GOLD);
+            if (far[1] == 0) {
+                far[0] = Math.max(far[0], distance);
+                if (brought > 0 && time > 200) {
+                    far[1] = time;
+                }
+                return false;
+            }
+            if (time == far[1] + 5) {
+                Naparnik.LOG.info("SELFTEST prospector was {} blocks away, back at tick {} with {} things, {} diamonds", (int) far[0], (int) far[1], brought, has.applyAsInt(Items.DIAMOND));
+                int iron = before.get(Blocks.IRON_ORE) - left.applyAsInt(Blocks.IRON_ORE);
+                int diamonds = before.get(Blocks.DIAMOND_ORE) - left.applyAsInt(Blocks.DIAMOND_ORE);
+                check("has really dug up the iron", iron == has.applyAsInt(Items.RAW_IRON) + count(companion, Items.RAW_IRON) + count(companion, Items.IRON_INGOT) && iron > 0);
+                check("has really dug up the diamonds", diamonds == has.applyAsInt(Items.DIAMOND) + count(companion, Items.DIAMOND));
+            }
+            far[2] = Math.max(far[2], distance);
+            return far[0] > 9.0D && far[2] > 9.0D && companion.order() == Order.PROSPECT;
+        }, () -> describe(companion) + " far=" + java.util.Arrays.toString(far) + " owner=" + owner.blockPosition().toShortString() + " trail " + companion.position()));
+    }
+
     /** No memory of the way at all, and rock all around. */
     private static void diggingHome() {
         BlockPos feet = arena();
@@ -675,6 +872,8 @@ public final class SelfTest {
         String behind = companion.where(feet.offset(0, -9, -20)).toString();
         check("tells left from right", left.contains("side.left") && behind.contains("where.down") && behind.contains("side.behind'")
                 && companion.where(feet.offset(-9, 0, 9)).toString().contains("side.ahead_right"));
+        check("phrase find ore", ChatEar.understand("иди найди руду") == Action.PROSPECT && ChatEar.understand("Патрик, давай разделимся") == Action.PROSPECT
+                && ChatEar.understand("ищи алмазы") == Action.PROSPECT && ChatEar.understand("копай алмазы") == Action.DIAMONDS && ChatEar.understand("копай") == Action.MINE);
         check("phrase lead home", ChatEar.understand("Патрик, веди домой!") == Action.LEAD_HOME && ChatEar.understand("неси домой") == Action.DEPOSIT
                 && ChatEar.understand("мы заблудились") == Action.LEAD_HOME && ChatEar.understand("дом здесь") == Action.SET_HOME && ChatEar.understand("построй дом") == Action.BUILD_HOUSE);
     }
@@ -756,6 +955,185 @@ public final class SelfTest {
             dived[0] |= track.lowest < surface - 4.0D && track.companion.distanceTo(owner) < 5.0F;
             return dived[0] && track.companion.getHealth() == track.companion.getMaxHealth() && track.companion.getY() > surface - 1.8D && time > 300;
         });
+    }
+
+    /** A solid block with a hole for water in it: the ways a companion can get trapped. */
+    private static BlockPos basin(BlockState rock) {
+        BlockPos feet = arena();
+        fill(feet.offset(-12, 0, -4), feet.offset(12, 11, 30), rock);
+        return feet;
+    }
+
+    private static final BlockState WATER = Blocks.WATER.defaultBlockState();
+    private static final BlockState AIR = Blocks.AIR.defaultBlockState();
+
+    private static boolean isBack(Track track, ServerPlayer owner) {
+        return track.companion.distanceTo(owner) < 5.5F && track.companion.onGround() && !track.companion.isInWater()
+                && track.companion.getHealth() == track.companion.getMaxHealth();
+    }
+
+    private static void waterTraps() {
+        BlockState stone = Blocks.STONE.defaultBlockState();
+        BlockState planks = Blocks.OAK_PLANKS.defaultBlockState();
+
+        BlockPos feet = basin(stone); // the water is five blocks below the edge
+        fill(feet.offset(-4, 3, 8), feet.offset(4, 11, 16), AIR);
+        fill(feet.offset(-4, 3, 8), feet.offset(4, 6, 16), WATER);
+        follow("cut steps out of a deep pool", 45, feet.offset(0, 6, 12), feet.offset(0, 12, 19), c -> {
+        }, SelfTest::isBack);
+
+        feet = basin(planks); // nothing he may break, but rubble in his bag
+        fill(feet.offset(-4, 5, 8), feet.offset(4, 11, 16), AIR);
+        fill(feet.offset(-4, 5, 8), feet.offset(4, 8, 16), WATER);
+        follow("build steps out of a walled pool", 45, feet.offset(0, 8, 12), feet.offset(0, 12, 19),
+                c -> c.stash(new ItemStack(Items.COBBLESTONE, 40)), SelfTest::isBack);
+
+        feet = basin(planks); // the owner is behind the wall, the only stairs are at the far end
+        fill(feet.offset(-8, 5, 4), feet.offset(8, 11, 24), AIR);
+        fill(feet.offset(-8, 5, 4), feet.offset(8, 8, 24), WATER);
+        fill(feet.offset(-8, 5, 14), feet.offset(5, 11, 14), planks);
+        for (int i = 0; i < 4; i++) {
+            fill(feet.offset(-8, 8, 4 + i), feet.offset(-7, 11 - i, 4 + i), planks);
+        }
+        follow("swim round to the only stairs", 45, feet.offset(-4, 8, 20), feet.offset(-4, 12, 27), c -> {
+        }, SelfTest::isBack);
+
+        feet = basin(planks); // a flooded chamber, out through a narrow tunnel under water
+        fill(feet.offset(-3, 3, 4), feet.offset(3, 6, 9), WATER);
+        fill(feet.offset(2, 3, 10), feet.offset(2, 3, 15), WATER);
+        fill(feet.offset(-4, 3, 16), feet.offset(4, 11, 22), WATER);
+        follow("dive through a flooded tunnel", 30, feet.offset(-2, 5, 6), feet.offset(0, 12, 25), c -> {
+        }, SelfTest::isBack);
+
+        feet = basin(stone); // under the ice
+        fill(feet.offset(-10, 6, 0), feet.offset(10, 10, 20), WATER);
+        fill(feet.offset(-10, 11, 0), feet.offset(10, 11, 20), Blocks.ICE.defaultBlockState());
+        follow("break through the ice", 30, feet.offset(0, 8, 10), feet.offset(0, 12, 23), c -> {
+        }, SelfTest::isBack);
+
+        feet = basin(stone); // a narrow shaft
+        fill(feet.offset(0, 2, 10), feet.offset(0, 11, 10), AIR);
+        fill(feet.offset(0, 2, 10), feet.offset(0, 4, 10), WATER);
+        follow("get out of a flooded shaft", 60, feet.offset(0, 3, 10), feet.offset(2, 12, 13), c -> {
+        }, SelfTest::isBack);
+
+        feet = basin(stone); // a stream that carries him against the bank
+        fill(feet.offset(-10, 10, 8), feet.offset(10, 11, 13), AIR);
+        fill(feet.offset(-10, 9, 8), feet.offset(10, 9, 13), AIR);
+        level.setBlock(feet.offset(-10, 9, 8), WATER, 3);
+        level.setBlock(feet.offset(-10, 9, 10), WATER, 3);
+        level.setBlock(feet.offset(-10, 9, 12), WATER, 3);
+        follow("leave a stream between high banks", 40, feet.offset(-6, 9, 10), feet.offset(0, 12, 18), c -> {
+        }, SelfTest::isBack);
+
+        feet = basin(planks); // both of them in the water, a wall between them
+        fill(feet.offset(-8, 5, 4), feet.offset(8, 11, 24), WATER);
+        fill(feet.offset(-8, 5, 14), feet.offset(5, 11, 14), planks);
+        fill(feet.offset(-8, 12, 14), feet.offset(5, 13, 14), planks);
+        follow("swim round a wall to the owner", 25, feet.offset(-5, 11, 9), feet.offset(-5, 11, 19), c -> {
+        }, (track, owner) -> track.companion.distanceTo(owner) < 5.0F);
+
+        feet = basin(stone); // sent to work, not following
+        fill(feet.offset(-3, 6, 8), feet.offset(3, 11, 14), AIR);
+        fill(feet.offset(-3, 6, 8), feet.offset(3, 8, 14), WATER);
+        fill(feet.offset(0, 11, 20), feet.offset(0, 11, 20), Blocks.DIRT.defaultBlockState());
+        fill(feet.offset(-2, 15, 18), feet.offset(2, 16, 22), Blocks.OAK_LEAVES.defaultBlockState());
+        fill(feet.offset(0, 12, 20), feet.offset(0, 16, 20), Blocks.OAK_LOG.defaultBlockState());
+        follow("get out of the water to work", 70, feet.offset(0, 8, 11), feet.offset(-8, 12, 20),
+                c -> c.setOrder(dev.naparnik.entity.Order.CHOP), (track, owner) -> !track.companion.isInWater() && count(track.companion, Items.OAK_LOG) >= 4);
+
+        // The river bank from the owner's photo: shallow water, sand, grass one block higher, the owner a few steps away.
+        for (int depth = 1; depth <= 3; depth++) {
+            for (int corner = 0; corner < 3; corner++) {
+                feet = basin(Blocks.SAND.defaultBlockState());
+                fill(feet.offset(-12, 11 - depth, 0), feet.offset(12, 10, 12), WATER);
+                fill(feet.offset(-12, 11, 0), feet.offset(12, 11, 14), AIR);
+                fill(feet.offset(-12, 11, 15), feet.offset(12, 11, 30), Blocks.GRASS_BLOCK.defaultBlockState());
+                if (corner > 0) { // a nook in the bank, he comes at it at an angle
+                    fill(feet.offset(-12, 10, 11), feet.offset(-1, 10, 12), Blocks.SAND.defaultBlockState());
+                    fill(feet.offset(1, 10, 12), feet.offset(12, 10, 12), Blocks.SAND.defaultBlockState());
+                }
+                int side = corner == 2 ? 4 : 0;
+                follow("walk out of the river " + depth + " deep" + (corner == 0 ? "" : ", nook " + corner), 8, feet.offset(0, 11 - depth, 11),
+                        feet.offset(side, corner == 1 ? 11 : 12, corner == 1 ? 14 : 16), c -> {
+                        }, (track, owner) -> isBack(track, owner) && track.companion.distanceTo(owner) < 4.5F);
+            }
+        }
+
+        // Nothing to break, nothing to build with: the only case where he may be moved.
+        feet = basin(planks);
+        fill(feet.offset(-4, 5, 8), feet.offset(4, 11, 16), AIR);
+        fill(feet.offset(-4, 5, 8), feet.offset(4, 8, 16), WATER);
+        ServerPlayer owner = player(feet.offset(0, 12, 19), "helper");
+        owner.setOnGround(true);
+        CompanionEntity companion = hire(owner);
+        companion.teleportTo(feet.getX() + 0.5D, feet.getY() + 8, feet.getZ() + 12.5D);
+        CASES.add(new Case("is not left behind in a walled pool", 900, () -> time > 60 && companion.distanceTo(owner) < 6.0F && companion.onGround()
+                && !companion.isInWater(), () -> describe(companion) + " far=" + companion.distanceTo(owner)));
+    }
+
+    /** A two-storey house of planks. Ladder against the north wall, hole in the ceiling above it. */
+    private static BlockPos house(int height, boolean trapdoor) {
+        BlockPos feet = arena();
+        BlockState planks = Blocks.OAK_PLANKS.defaultBlockState();
+        fill(feet.offset(-5, 0, 0), feet.offset(5, 2 * height + 2, 10), planks);
+        fill(feet.offset(-4, 1, 1), feet.offset(4, height, 9), AIR);
+        fill(feet.offset(-4, height + 2, 1), feet.offset(4, 2 * height + 1, 9), AIR);
+        BlockState ladder = Blocks.LADDER.defaultBlockState().setValue(net.minecraft.world.level.block.LadderBlock.FACING, net.minecraft.core.Direction.SOUTH);
+        fill(feet.offset(2, 1, 1), feet.offset(2, trapdoor ? height : height + 1, 1), ladder);
+        if (trapdoor) {
+            level.setBlock(feet.offset(2, height + 1, 1), Blocks.OAK_TRAPDOOR.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.TrapDoorBlock.HALF, net.minecraft.world.level.block.state.properties.Half.TOP), 2);
+        }
+        return feet;
+    }
+
+    private static void ladders() {
+        java.util.function.BiPredicate<Track, ServerPlayer> there = (track, owner) -> track.companion.onGround() && Math.abs(track.companion.getY() - owner.getY()) < 0.6D
+                && track.companion.distanceTo(owner) < 6.0F && track.companion.getHealth() == track.companion.getMaxHealth()
+                && count(track.companion, Items.OAK_PLANKS) == 0 && track.companion.level().getBlockState(track.companion.blockPosition().below()).is(Blocks.OAK_PLANKS);
+        for (int height : new int[]{3, 7}) {
+            BlockPos feet = house(height, false);
+            follow("climb a ladder " + height + " high", 15, feet.offset(-3, 1, 7), feet.offset(-3, height + 2, 7), c -> {
+            }, there);
+            feet = house(height, false);
+            follow("climb down a ladder " + height + " high", 15, feet.offset(-3, height + 2, 7), feet.offset(-3, 1, 7), c -> {
+            }, there);
+        }
+        BlockPos feet = house(4, true);
+        BlockPos hatch = feet.offset(2, 5, 1);
+        follow("climb through a trapdoor", 15, feet.offset(-3, 1, 7), feet.offset(-3, 6, 7), c -> {
+        }, (track, owner) -> there.test(track, owner) && !level.getBlockState(hatch).getValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN));
+        BlockPos second = house(4, true);
+        follow("climb down through a trapdoor", 15, second.offset(-3, 6, 7), second.offset(-3, 1, 7), c -> {
+        }, (track, owner) -> there.test(track, owner) && !level.getBlockState(second.offset(2, 5, 1)).getValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN));
+
+        feet = arena(); // up the outside of a tower, and the owner is in a hurry
+        fill(feet.offset(0, 0, 10), feet.offset(6, 14, 16), Blocks.OAK_PLANKS.defaultBlockState());
+        fill(feet.offset(3, 0, 9), feet.offset(3, 14, 9), Blocks.LADDER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LadderBlock.FACING, net.minecraft.core.Direction.NORTH));
+        follow("climb a tower", 25, feet.offset(-6, 0, 0), feet.offset(4, 15, 14), c -> {
+        }, there);
+
+        feet = arena(); // a mine shaft with a ladder
+        fill(feet.offset(-6, 0, 0), feet.offset(6, 11, 14), Blocks.STONE.defaultBlockState());
+        fill(feet.offset(-4, 1, 3), feet.offset(4, 3, 9), AIR);
+        fill(feet.offset(0, 4, 4), feet.offset(0, 11, 4), AIR);
+        fill(feet.offset(0, 1, 4), feet.offset(0, 11, 4), Blocks.LADDER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LadderBlock.FACING, net.minecraft.core.Direction.SOUTH));
+        fill(feet.offset(0, 1, 3), feet.offset(0, 3, 3), Blocks.STONE.defaultBlockState());
+        follow("climb out of a mine", 20, feet.offset(-3, 1, 7), feet.offset(3, 12, 9), c -> {
+        }, (track, owner) -> isBack(track, owner) && count(track.companion, Items.COBBLESTONE) == 0);
+
+        feet = arena(); // ordinary stairs
+        fill(feet.offset(-4, 0, 0), feet.offset(4, 0, 14), Blocks.OAK_PLANKS.defaultBlockState());
+        for (int i = 0; i < 6; i++) {
+            fill(feet.offset(-1, 1 + i, 3 + i), feet.offset(1, 1 + i, 3 + i), Blocks.OAK_STAIRS.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.StairBlock.FACING, net.minecraft.core.Direction.SOUTH));
+        }
+        fill(feet.offset(-4, 6, 9), feet.offset(4, 6, 14), Blocks.OAK_PLANKS.defaultBlockState());
+        follow("walk up stairs", 10, feet.offset(0, 1, 0), feet.offset(2, 7, 13), c -> {
+        }, there);
     }
 
     /** The owner leaves for another dimension while he is in the water. */
@@ -1011,6 +1389,34 @@ public final class SelfTest {
         }
     }
 
+    /** Hands off the menu: a gun in the bag and a monster near the owner are all it takes. */
+    private static void shootsAtOnce() {
+        for (int late = 0; late < 2; late++) {
+            BlockPos feet = arena();
+            ServerPlayer owner = player(feet, "guarded" + late);
+            CompanionEntity companion = hire(owner);
+            companion.setStance(dev.naparnik.entity.Stance.PASSIVE);
+            net.minecraft.nbt.CompoundTag saved = new net.minecraft.nbt.CompoundTag();
+            companion.saveWithoutId(saved);
+            companion.load(saved); // a world saved in the peaceful mode of the last version
+            check("fights again after loading", companion.stance() == dev.naparnik.entity.Stance.AGGRESSIVE);
+            companion.storage().addItem(GunRange.gun(GunRange.GUNS.get(0)));
+            companion.storage().addItem(GunRange.ammo(GunRange.GUNS.get(0)));
+            Mob[] husk = {null};
+            boolean behind = late == 1;
+            CASES.add(new Case("shoots at once" + (behind ? " at one behind his back" : ""), 170, () -> {
+                if (time == 100) {
+                    husk[0] = enemy(EntityType.HUSK, feet.offset(behind ? 3 : 0, 0, behind ? -13 : 14));
+                }
+                boolean hit = husk[0] != null && husk[0].getHealth() < husk[0].getMaxHealth();
+                if (hit) {
+                    Naparnik.LOG.info("SELFTEST first hit after {} ticks", time - 100);
+                }
+                return hit;
+            }, () -> describe(companion) + " husk=" + (husk[0] == null ? null : husk[0].getHealth() + " " + husk[0].distanceTo(companion))));
+        }
+    }
+
     /** The zombie hugs the owner: he must not shoot, and must not just watch either. */
     private static void rescue() {
         BlockPos feet = arena();
@@ -1066,6 +1472,71 @@ public final class SelfTest {
         }, () -> "came=" + came + " " + Companions.loaded(player).stream().map(SelfTest::describe).toList()));
     }
 
+    /** Down from the surface of a real world to where the diamonds are, and back up again. */
+    private static void wilderness(int number) {
+        BlockPos corner = arena();
+        BlockPos feet = corner;
+        while (!BlockSense.isNatural(level.getBlockState(feet.below())) || BlockSense.isNaturalLeaves(level.getBlockState(feet.below())) || !BlockSense.isFloor(level, feet.below())) {
+            feet = feet.below(); // not in the top of a tree
+        }
+        BlockPos start = feet;
+        ServerPlayer owner = player(feet, "settler" + number);
+        owner.setOnGround(true);
+        CompanionEntity companion = hire(owner);
+        companion.storage().addItem(new ItemStack(Items.IRON_PICKAXE));
+        companion.storage().addItem(new ItemStack(Items.IRON_PICKAXE));
+        companion.storage().addItem(new ItemStack(Items.TORCH, 64));
+        Actions.perform(companion, owner, Action.PROSPECT);
+        int[] seen = {0, 0, 0, 0}; // trips, things so far, longest leap, last trip
+        Vec3[] last = {companion.position()};
+        java.util.function.IntSupplier brought = () -> {
+            int sum = 0;
+            for (Item item : List.of(Items.RAW_IRON, Items.RAW_COPPER, Items.RAW_GOLD, Items.COAL, Items.DIAMOND, Items.REDSTONE, Items.LAPIS_LAZULI, Items.EMERALD)) {
+                sum += owner.getInventory().countItem(item);
+            }
+            return sum;
+        };
+        CASES.add(new Case("live off a real world " + number, 36000, () -> {
+            double leap = companion.position().distanceTo(last[0]);
+            if (leap > 3.0D) {
+                Naparnik.LOG.info("SELFTEST wild{} tick {} leapt {} blocks from {} to {}", number, time, (int) leap, BlockPos.containing(last[0]).toShortString(), companion.blockPosition().toShortString());
+                seen[2]++;
+            }
+            last[0] = companion.position();
+            int now = brought.getAsInt();
+            if (now > seen[1]) {
+                seen[0] += time - seen[3] > 200 ? 1 : 0;
+                seen[1] = now;
+                seen[3] = time;
+                Naparnik.LOG.info("SELFTEST wild{} tick {} trip {}: {} things, {} diamonds, {} iron, {} gold", number, time, seen[0], now, owner.getInventory().countItem(Items.DIAMOND),
+                        owner.getInventory().countItem(Items.RAW_IRON), owner.getInventory().countItem(Items.RAW_GOLD));
+            }
+            if (time % 1000 == 0) {
+                Naparnik.LOG.info("SELFTEST wild{} tick {} {}", number, time, describe(companion));
+            }
+            boolean toolless = companion.order() == Order.FOLLOW; // his pickaxes are worn out, and he says so
+            return (seen[0] >= 2 || seen[0] == 1 && toolless) && time > seen[3] + 400;
+        }, () -> describe(companion) + " owner=" + start.toShortString() + " seen=" + java.util.Arrays.toString(seen)));
+    }
+
+    /** The game was closed while he was down in his mine. */
+    private static void lostProspector() {
+        BlockPos feet = arena();
+        ServerPlayer player = player(feet, "homecomer");
+        CompanionEntity companion = hire(player);
+        companion.storage().addItem(new ItemStack(Items.EMERALD, 7));
+        companion.storage().setItem(44, new ItemStack(Items.DIAMOND, 5)); // the very last slot
+        Actions.perform(companion, player, Action.PROSPECT);
+        companion.setRemoved(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        Companions.stayTogether(player);
+        Companions.stayTogether(player);
+        CASES.add(new Case("come back from the mine after a restart", 200, () -> {
+            List<CompanionEntity> found = Companions.loaded(player);
+            return found.size() == 1 && found.get(0) != companion && found.get(0).tickCount > 40 && found.get(0).order() == Order.PROSPECT
+                    && count(found.get(0), Items.EMERALD) == 7 && found.get(0).storage().getItem(44).getCount() == 5;
+        }, () -> Companions.loaded(player).stream().map(SelfTest::describe).toList().toString()));
+    }
+
     private static void unloading() {
         BlockPos feet = arena();
         BlockPos chest = feet.offset(8, 0, 8);
@@ -1119,8 +1590,8 @@ public final class SelfTest {
         CompanionMenu menu = new CompanionMenu(1, player.getInventory(), companion);
         player.getInventory().setItem(9, new ItemStack(Items.IRON_HELMET));
         player.getInventory().setItem(10, new ItemStack(Items.DIAMOND, 12));
-        menu.quickMoveStack(player, 33);
-        menu.quickMoveStack(player, 34);
+        menu.quickMoveStack(player, 6 + CompanionEntity.STORAGE_SIZE);
+        menu.quickMoveStack(player, 7 + CompanionEntity.STORAGE_SIZE);
         check("menu moves armour and items", menu.slots.get(0).getItem().is(Items.IRON_HELMET) && count(companion, Items.DIAMOND) == 12
                 && player.getInventory().getItem(9).isEmpty() && player.getInventory().getItem(10).isEmpty());
         menu.clickMenuButton(player, Action.STAY.ordinal());
@@ -1136,6 +1607,11 @@ public final class SelfTest {
         check("shouts when told to", companion.isShouting() && !companion.shouts());
         ChatEar.hear(player, "не дерись");
         check("stops fighting", companion.stance() == dev.naparnik.entity.Stance.PASSIVE);
+        Actions.perform(companion, player, Action.STANCE);
+        check("the button makes him fight again", companion.stance() == dev.naparnik.entity.Stance.AGGRESSIVE);
+        Actions.perform(companion, player, Action.STANCE);
+        Actions.perform(companion, player, Action.STANCE);
+        check("the button never makes him peaceful", companion.stance() == dev.naparnik.entity.Stance.AGGRESSIVE);
         check("sorts blocks", ItemSense.isBuildingBlock(new ItemStack(Items.COBBLESTONE)) && !ItemSense.isBuildingBlock(new ItemStack(Items.DIAMOND_BLOCK))
                 && !ItemSense.isBuildingBlock(new ItemStack(Items.SAND)) && !ItemSense.isBuildingBlock(new ItemStack(Items.TNT)));
     }

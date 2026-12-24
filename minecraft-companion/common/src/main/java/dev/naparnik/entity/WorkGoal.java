@@ -7,6 +7,7 @@ import dev.naparnik.job.FarmJob;
 import dev.naparnik.job.HelpKind;
 import dev.naparnik.job.Job;
 import dev.naparnik.job.MineJob;
+import dev.naparnik.job.ProspectJob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
 
@@ -117,6 +118,7 @@ final class WorkGoal extends Goal {
             case FARM -> new FarmJob(companion, 12, false);
             case BUILD -> new BuildJob(companion);
             case DEPOSIT -> new DepositJob(companion);
+            case PROSPECT -> new ProspectJob(companion);
             default -> null;
         };
     }

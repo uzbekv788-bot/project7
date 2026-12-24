@@ -266,6 +266,14 @@ public final class Hands {
         return total;
     }
 
+    public int freeSlots() {
+        int free = 0;
+        for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+            free += companion.storage().getItem(i).isEmpty() ? 1 : 0;
+        }
+        return free;
+    }
+
     public void consume(int slot) {
         companion.storage().removeItem(slot, 1);
     }

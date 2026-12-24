@@ -270,11 +270,16 @@ public final class Companions {
             if (player.tickCount < 60 || !player.isAlive() || player.isSpectator() || player.isPassenger()) {
                 continue;
             }
-            for (CompanionStore.Entry entry : store(server).ownedBy(player.getUUID())) {
-                if (!entry.following) {
-                    continue;
-                }
-                CompanionEntity companion = live(entry);
+            stayTogether(player);
+        }
+    }
+
+    public static void stayTogether(ServerPlayer player) {
+        for (CompanionStore.Entry entry : store(player.server).ownedBy(player.getUUID())) {
+            CompanionEntity companion = live(entry);
+            if (companion == null && Order.byId(entry.snapshot.getInt("Order")) == Order.PROSPECT) {
+                bring(player, entry, false); // was in his mine when the game was closed: nobody would ever load him there again
+            } else if (entry.following) {
                 if (companion == null || companion.level() != player.level()
                         || companion.distanceToSqr(player) > CATCH_UP_DISTANCE * CATCH_UP_DISTANCE) {
                     bring(player, entry, false);
@@ -301,7 +306,7 @@ public final class Companions {
                 came++;
                 if (came == 1) {
                     companion.say("called", 0);
-                    companion.wit().quip(Voice.HI);
+                    companion.wit().say(Voice.HI);
                 }
             }
         }
