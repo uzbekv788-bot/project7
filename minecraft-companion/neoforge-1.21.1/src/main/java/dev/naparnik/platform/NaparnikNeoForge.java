@@ -131,7 +131,7 @@ public final class NaparnikNeoForge {
 
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
-        CommonEvents.onDeath(event.getEntity());
+        CommonEvents.onDeath(event.getEntity(), event.getSource());
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

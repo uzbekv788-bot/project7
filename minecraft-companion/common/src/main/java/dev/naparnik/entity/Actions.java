@@ -43,13 +43,16 @@ public final class Actions {
             case SET_HOME -> {
                 companion.setHome(player.blockPosition());
                 companion.say("home_set", 0);
+                companion.wit().quip(Voice.POINT_TAKEN);
                 Companions.track(companion);
             }
             case DEPOSIT -> {
                 if (companion.homeHere() == null) {
                     companion.say("no_home", 0);
+                    companion.wit().say(Voice.NO_YOU_CANT);
                 } else {
                     companion.goDeposit();
+                    companion.wit().quip(Voice.POINT_TAKEN);
                 }
             }
             case LEAD_HOME -> leadHome(companion, player);
@@ -58,10 +61,12 @@ public final class Actions {
             case STANCE -> {
                 companion.setStance(companion.stance().next());
                 companion.say("stance_" + companion.stance().name().toLowerCase(Locale.ROOT), 0);
+                companion.wit().quip(Voice.POINT_TAKEN);
             }
             case PICKUP -> companion.setPicksUpItems(!companion.picksUpItems());
             case TORCHES -> companion.setPlacesTorches(!companion.placesTorches());
             case SHOUT -> {
+                companion.wit().say(Voice.POINT_TAKEN); // his last word, if he is told to be quiet
                 companion.setShouts(!companion.shouts());
                 companion.say(companion.shouts() ? "shout_on" : "shout_off", 0);
                 if (companion.shouts()) {
@@ -76,11 +81,17 @@ public final class Actions {
     private static void order(CompanionEntity companion, Order order, String phrase) {
         companion.setOrder(order);
         companion.say(phrase, 0);
+        if (order == Order.STAY) {
+            companion.wit().say(Voice.OKAY_WELL);
+        } else {
+            companion.wit().quip(Voice.POINT_TAKEN);
+        }
     }
 
     private static void leadHome(CompanionEntity companion, ServerPlayer player) {
         if (!companion.hasHome()) {
             companion.say("no_home", 0);
+            companion.wit().say(Voice.NO_YOU_CANT);
             return;
         }
         if (companion.homeHere() != null && companion.homeHere().closerThan(player.blockPosition(), 8.0D)) {
@@ -94,6 +105,7 @@ public final class Actions {
         int target = companion.level().dimension() == Level.OVERWORLD ? depth : Integer.MIN_VALUE;
         companion.startMining(player.getDirection(), target);
         companion.say("mine", 0);
+        companion.wit().quip(Voice.POINT_TAKEN);
     }
 
     private static void build(CompanionEntity companion, ServerPlayer player, Blueprint.Type type, int distance, Direction ahead) {
@@ -101,6 +113,7 @@ public final class Actions {
         Blueprint blueprint = new Blueprint(type, origin, ahead);
         companion.startBuilding(blueprint);
         companion.say("build", 0, Component.translatable(blueprint.key()));
+        companion.wit().quip(Voice.POINT_TAKEN);
     }
 
     /** Hands matching items to the player. */
@@ -115,6 +128,9 @@ public final class Actions {
             }
         }
         companion.say(given > 0 ? "take_it" : "nothing", 0);
+        if (given == 0) {
+            companion.wit().say(Voice.NO_YOU_CANT);
+        }
     }
 
     /** The owner used up a stack while building: pass them the same block. */

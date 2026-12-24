@@ -6,6 +6,7 @@ import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Crafter;
 import dev.naparnik.entity.Hands;
 import dev.naparnik.entity.ItemSense;
+import dev.naparnik.entity.Voice;
 import dev.naparnik.job.Blueprint.Part;
 import dev.naparnik.job.Blueprint.Step;
 import net.minecraft.core.BlockPos;
@@ -82,6 +83,7 @@ public final class BuildJob implements Job {
             woodRun = null;
             if (blocksInBag() < 32) {
                 companion.say("need_blocks", 0, stepsLeft());
+                companion.wit().say(Voice.NO_YOU_CANT);
                 waitUntil = companion.tickCount + 400;
             }
             return true;

@@ -34,6 +34,10 @@ public final class ClientShow {
             swim(minecraft);
             return;
         }
+        if ("lines".equals(System.getenv("SELFTEST_ONLY"))) {
+            lines(minecraft);
+            return;
+        }
         if ("marker".equals(System.getenv("SELFTEST_ONLY"))) {
             marker(minecraft);
             return;
@@ -101,6 +105,33 @@ public final class ClientShow {
             }
             default -> {
             }
+        }
+    }
+
+    /** Does the client find and play every line? */
+    private static void lines(Minecraft minecraft) {
+        dev.naparnik.entity.Voice[] voices = dev.naparnik.entity.Voice.values();
+        if (time == 60) {
+            server(minecraft, player -> {
+                player.serverLevel().setDayTime(5000);
+                player.getServer().setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
+            });
+        } else if (time == 100) {
+            server(minecraft, player -> Actions.perform(Companions.hire(player, null), player, Action.STAY));
+        } else if (time >= 200 && (time - 200) % 30 == 0 && (time - 200) / 30 < voices.length) {
+            dev.naparnik.entity.Voice voice = voices[(time - 200) / 30];
+            server(minecraft, player -> Companions.loaded(player).get(0).shoutNow(voice));
+        } else if (time >= 200 && (time - 200) % 30 == 8 && (time - 200) / 30 < voices.length) {
+            dev.naparnik.entity.Voice voice = voices[(time - 200) / 30];
+            net.minecraft.client.sounds.WeighedSoundEvents event = minecraft.getSoundManager().getSoundEvent(Compat.id(voice.key));
+            boolean file = event != null && minecraft.getResourceManager().getResource(event.getSound(minecraft.level.random).getPath()).isPresent();
+            dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT sound {} file={} {}", voice, file, minecraft.getSoundManager().getDebugString());
+            if (time % 90 == 28 || voice == dev.naparnik.entity.Voice.OUT_OF_ORDER) {
+                shot(minecraft, "line_" + voice);
+            }
+        } else if (time == 220 + voices.length * 30) {
+            dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
+            minecraft.stop();
         }
     }
 

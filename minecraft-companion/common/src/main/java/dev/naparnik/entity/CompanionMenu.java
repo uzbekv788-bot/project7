@@ -24,6 +24,8 @@ public class CompanionMenu extends AbstractContainerMenu {
 
     @Nullable
     private final CompanionEntity companion;
+    /** How many useful things he had when the menu was opened. */
+    private final int belongings;
 
     /** Client side: the contents arrive through the usual slot updates. */
     public CompanionMenu(int id, Inventory inventory, int entityId) {
@@ -38,6 +40,7 @@ public class CompanionMenu extends AbstractContainerMenu {
     private CompanionMenu(int id, Inventory inventory, @Nullable CompanionEntity companion, Container equipment, Container bag) {
         super(Naparnik.menuType.get(), id);
         this.companion = companion;
+        this.belongings = belongings();
         for (int i = 0; i < EQUIPMENT.length; i++) {
             boolean armor = i < 4;
             addSlot(new EquipmentSlotView(equipment, i, armor ? 8 : 80 + (i - 4) * 18, armor ? 18 + i * 18 : 76, EQUIPMENT[i]));
@@ -113,6 +116,28 @@ public class CompanionMenu extends AbstractContainerMenu {
             }
         }
         return false;
+    }
+
+    @Override
+    public void removed(Player player) {
+        super.removed(player);
+        if (companion != null && !player.level().isClientSide && belongings() > belongings) {
+            companion.wit().say(Voice.THANKS);
+        }
+    }
+
+    private int belongings() {
+        int count = 0;
+        if (companion != null && !companion.level().isClientSide) {
+            for (int i = 0; i < CompanionEntity.STORAGE_SIZE; i++) {
+                ItemStack stack = companion.storage().getItem(i);
+                count += Wit.isWelcome(stack, companion) ? stack.getCount() : 0;
+            }
+            for (EquipmentSlot slot : EQUIPMENT) {
+                count += Wit.isWelcome(companion.getItemBySlot(slot), companion) ? 1 : 0;
+            }
+        }
+        return count;
     }
 
     @Override

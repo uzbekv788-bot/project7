@@ -5,6 +5,7 @@ import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Hands;
 import dev.naparnik.entity.ItemSense;
 import dev.naparnik.entity.Order;
+import dev.naparnik.entity.Voice;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
@@ -36,6 +37,7 @@ public final class DepositJob implements Job {
         BlockPos home = companion.homeHere();
         if (home == null) {
             companion.say("no_home", 100);
+            companion.wit().say(Voice.NO_YOU_CANT);
             companion.finishDeposit();
             return false;
         }
@@ -91,7 +93,11 @@ public final class DepositJob implements Job {
             if (!state.is(Blocks.FURNACE) && !state.is(Blocks.BLAST_FURNACE) || !(level.getBlockEntity(pos) instanceof Container furnace)) {
                 continue;
             }
-            companion.stash(furnace.removeItem(2, 64));
+            ItemStack ready = furnace.removeItem(2, 64);
+            if (!ready.isEmpty()) {
+                companion.stash(ready);
+                companion.wit().quip(Voice.IF_I_MAY);
+            }
             load(furnace, 0, ItemSense::isRawOre, 64);
             if (!furnace.getItem(0).isEmpty()) {
                 load(furnace, 1, stack -> stack.is(Items.COAL) || stack.is(Items.CHARCOAL), 8);
@@ -139,6 +145,9 @@ public final class DepositJob implements Job {
                 companion.stash(part);
             }
             chest.setChanged();
+        }
+        if (taken > 0) {
+            companion.wit().quip(Voice.IF_I_MAY);
         }
         return taken;
     }

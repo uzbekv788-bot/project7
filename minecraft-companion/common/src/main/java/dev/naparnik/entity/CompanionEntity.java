@@ -73,6 +73,10 @@ public class CompanionEntity extends PlatformCompanion {
     private final GunHandler gun = new GunHandler(this);
     private final Scout scout = new Scout(this);
     private final Care care = new Care(this);
+    private final Wit wit = new Wit(this);
+    /** A call that has to wait until he has finished his sentence. */
+    @Nullable
+    private Voice nextShout;
     private final Beds beds = new Beds(this);
     private final TargetPicker targets = new TargetPicker(this);
     private final HomeTrail trail = new HomeTrail(this);
@@ -108,8 +112,12 @@ public class CompanionEntity extends PlatformCompanion {
     private boolean napping;
     private boolean exploring;
     private int quietUntil;
+    /** The last thing he said out loud was a line, not a call. */
+    private boolean saidLine;
     private int lastToolUse = -1000;
     private int callingSince;
+    /** How far away the owner has been during the call. */
+    private float ownerFarthest;
     private int callingUntil;
     /** He was sent to dig, but the owner has gone deeper into the mine: catch up first, then dig on over there. */
     private boolean catchingUp;
@@ -186,6 +194,10 @@ public class CompanionEntity extends PlatformCompanion {
 
     public Scout scout() {
         return scout;
+    }
+
+    public Wit wit() {
+        return wit;
     }
 
     TargetPicker targets() {
@@ -435,7 +447,12 @@ public class CompanionEntity extends PlatformCompanion {
             targets.update();
             watchOwner();
             tickCalling();
+            wit.tick();
             setSharedFlag(FLAG_GLOWING, isCurrentlyGlowing()); // the game itself only looks when an effect changes
+        }
+        if (nextShout != null && tickCount >= quietUntil) {
+            shout(nextShout);
+            nextShout = null;
         }
         gun.tick();
         scout.tick();
@@ -551,8 +568,14 @@ public class CompanionEntity extends PlatformCompanion {
     /** Glows and gets a marker on the owner's screen until they have found him. */
     void call(int ticks) {
         callingSince = tickCount;
+        ownerFarthest = 0.0F;
         callingUntil = tickCount + ticks;
         setCalling(true);
+    }
+
+    /** They were some way off when he called. */
+    boolean hasOwnerComeFromAfar() {
+        return ownerFarthest > 10.0F;
     }
 
     private void tickCalling() {
@@ -560,8 +583,14 @@ public class CompanionEntity extends PlatformCompanion {
             return;
         }
         Player owner = owner();
+        if (owner != null && owner.level() == level()) {
+            ownerFarthest = Math.max(ownerFarthest, distanceTo(owner));
+        }
         boolean found = owner != null && tickCount - callingSince > 60 && distanceToSqr(owner) < 25.0D && hasLineOfSight(owner);
         if (found || tickCount > callingUntil) {
+            if (found && order().isJob() && hasOwnerComeFromAfar()) { // he has stayed, so it is the owner who has come
+                wit.sayWhenQuiet(Voice.FINALLY);
+            }
             setCalling(false);
         }
     }
@@ -771,9 +800,11 @@ public class CompanionEntity extends PlatformCompanion {
         if (owner == null || !isWithOwner()) {
             return;
         }
-        if (!level().getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(7.0D),
-                creeper -> creeper.isAlive() && creeper.hasLineOfSight(owner)).isEmpty()) {
+        List<Creeper> creepers = level().getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(7.0D),
+                creeper -> creeper.isAlive() && creeper.hasLineOfSight(owner));
+        if (!creepers.isEmpty()) {
             if (say("creeper", 600)) {
+                wit.warned(creepers.get(0));
                 shout(Voice.NEAR);
             }
             return;
@@ -781,6 +812,7 @@ public class CompanionEntity extends PlatformCompanion {
         Vec3 view = owner.getViewVector(1.0F);
         for (Mob mob : level().getEntitiesOfClass(Mob.class, owner.getBoundingBox().inflate(9.0D, 4.0D, 9.0D), mob -> mob.isAlive() && mob.getTarget() == owner)) {
             if (mob.position().subtract(owner.position()).normalize().dot(view) < -0.2D && mob.hasLineOfSight(owner) && say("behind_you", 500, mob.getName())) {
+                wit.warned(mob);
                 shout(Voice.NEAR);
                 return;
             }
@@ -827,6 +859,9 @@ public class CompanionEntity extends PlatformCompanion {
     }
 
     private void admire(ItemStack gift) {
+        if (Wit.isWelcome(gift, this)) {
+            wit.say(Voice.THANKS);
+        }
         if (GunBridge.isGun(gift)) {
             say("got_gun", 100);
         } else if (GunBridge.isAmmo(gift)) {
@@ -981,6 +1016,9 @@ public class CompanionEntity extends PlatformCompanion {
         }
         boolean absolute = source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
         if (!absolute && (isDowned() || isFriend(source.getEntity()))) {
+            if (source.getEntity() instanceof Player player && isOwner(player)) {
+                wit.say(Voice.HUG_OR_HIT);
+            }
             return false;
         }
         if (source.is(DamageTypes.IN_WALL)) {
@@ -989,6 +1027,7 @@ public class CompanionEntity extends PlatformCompanion {
         }
         restTicks = 0;
         wakeUp();
+        wit.onHurt(source);
         return super.hurt(source, amount);
     }
 
@@ -1089,6 +1128,7 @@ public class CompanionEntity extends PlatformCompanion {
                 }
             }
             revive(share);
+            wit.say(Voice.THANKS);
             return InteractionResult.CONSUME;
         }
         wakeUp();
@@ -1096,6 +1136,7 @@ public class CompanionEntity extends PlatformCompanion {
             ItemStack bite = held.copy();
             bite.setCount(1);
             eat(bite);
+            wit.say(Voice.THANKS);
             if (!player.getAbilities().instabuild) {
                 held.shrink(1);
             }
@@ -1115,14 +1156,20 @@ public class CompanionEntity extends PlatformCompanion {
         anchor = blockPosition();
         Companions.track(this);
         say("hello", 0);
+        wit.say(Voice.MY_NAME);
     }
 
     // ------------------------------------------------------------------ speech
 
     /** Calls the owner out loud, so that they hear where he is. */
     public void shout(Voice voice) {
-        if (shouts() && tickCount >= quietUntil) {
+        if (!shouts()) {
+            return;
+        }
+        if (tickCount >= quietUntil) {
             shoutNow(voice);
+        } else if (saidLine) {
+            nextShout = voice;
         }
     }
 
@@ -1136,9 +1183,10 @@ public class CompanionEntity extends PlatformCompanion {
         call(300);
     }
 
-    /** Asked for by the owner, so it does not matter whether he is allowed to call by himself. */
+    /** Says it out loud in any case, even if he is not to call by himself. */
     public void shoutNow(Voice voice) {
-        quietUntil = tickCount + 50;
+        saidLine = voice.isLine();
+        quietUntil = tickCount + (saidLine ? 75 : 50);
         level().playSound(null, getX(), getEyeY(), getZ(), Naparnik.voices.get(voice).get(), SoundSource.NEUTRAL, voice.volume, 1.0F);
         say(voice.key, 0);
     }
@@ -1181,6 +1229,7 @@ public class CompanionEntity extends PlatformCompanion {
         tag.putBoolean("PickUp", picksUpItems());
         tag.putBoolean("Torches", placesTorches());
         tag.putBoolean("Shouts", shouts());
+        tag.put("Lines", wit.save());
         if (beds.own() != null) {
             tag.putLong("OwnBed", beds.own().asLong());
         }
@@ -1237,6 +1286,7 @@ public class CompanionEntity extends PlatformCompanion {
         setPicksUpItems(!tag.contains("PickUp") || tag.getBoolean("PickUp"));
         setPlacesTorches(!tag.contains("Torches") || tag.getBoolean("Torches"));
         setShouts(!tag.contains("Shouts") || tag.getBoolean("Shouts"));
+        wit.load(tag.getCompound("Lines"));
         beds.setOwn(tag.contains("OwnBed") ? BlockPos.of(tag.getLong("OwnBed")) : null);
         clearSleepingPos();
         targetY = tag.contains("TargetY") ? tag.getInt("TargetY") : Integer.MIN_VALUE;

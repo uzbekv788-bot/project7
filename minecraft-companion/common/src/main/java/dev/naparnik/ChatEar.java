@@ -7,6 +7,7 @@ import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.GunBridge;
 import dev.naparnik.entity.ItemSense;
 import dev.naparnik.entity.Stance;
+import dev.naparnik.entity.Voice;
 import dev.naparnik.platform.Compat;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -103,11 +104,14 @@ public final class ChatEar {
     private static boolean setHabits(CompanionEntity companion, String text) {
         boolean not = containsWordPart(text, "не") || containsWordPart(text, "хватит") || text.contains("don't");
         if (text.contains("тише") || not && (containsWordPart(text, "ори") || containsWordPart(text, "орать") || text.contains("крич") || text.contains("shout"))) {
+            companion.wit().say(Voice.POINT_TAKEN); // his last word
             companion.setShouts(false);
             companion.say("shout_off", 0);
         } else if (text.contains("крикн") || text.contains("лисбон") || text.contains("lisbon")
                 || text.contains("тереза") || text.contains("teresa")) {
             companion.shoutOnDemand();
+        } else if (containsWordPart(text, "фраз") || text.contains("phrase") || text.contains("say something")) {
+            companion.wit().recite();
         } else if (containsWordPart(text, "ори") || text.contains("кричи") || text.contains("shout")) {
             companion.setShouts(true);
             companion.say("shout_on", 0);

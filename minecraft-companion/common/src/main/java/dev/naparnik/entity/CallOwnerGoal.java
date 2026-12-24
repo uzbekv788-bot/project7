@@ -79,6 +79,9 @@ final class CallOwnerGoal extends Goal {
             companion.getLookControl().setLookAt(Vec3.atCenterOf(find.pos()));
             if (time < patience - 25) {
                 companion.say("look_here", 0);
+                if (companion.hasOwnerComeFromAfar()) {
+                    companion.wit().sayWhenQuiet(Voice.FINALLY);
+                }
                 companion.swing(InteractionHand.MAIN_HAND);
                 time = patience - 25; // points at it for a second and gets back to what he was doing
             }

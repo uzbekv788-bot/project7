@@ -4,6 +4,7 @@ import dev.naparnik.Naparnik;
 import dev.naparnik.entity.BlockSense;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Order;
+import dev.naparnik.entity.Voice;
 import dev.naparnik.platform.Compat;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -24,9 +25,11 @@ import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -43,6 +46,8 @@ public final class Companions {
     private static final Map<UUID, ArrayDeque<BlockPos>> FOOTSTEPS = new HashMap<>();
     /** When the owner last called: whoever calls twice does not want to wait. */
     private static final Map<UUID, Integer> CALLS = new HashMap<>();
+    /** Players who have just come back to the game and are not greeted yet. */
+    private static final Set<UUID> BACK = new HashSet<>();
 
     private Companions() {
     }
@@ -93,6 +98,7 @@ public final class Companions {
         LIVE.clear();
         FOOTSTEPS.clear();
         CALLS.clear();
+        BACK.clear();
     }
 
     @Nullable
@@ -165,7 +171,14 @@ public final class Companions {
             give(player, new ItemStack(Naparnik.contractItem.get()));
             give(player, new ItemStack(Naparnik.whistleItem.get()));
             player.sendSystemMessage(Component.translatable("naparnik.welcome"));
+        } else if (count(player) > 0) {
+            BACK.add(player.getUUID());
         }
+    }
+
+    /** True once after the player has come back to the game. */
+    public static boolean isBack(Player player) {
+        return BACK.remove(player.getUUID());
     }
 
     public static void give(ServerPlayer player, ItemStack stack) {
@@ -288,6 +301,7 @@ public final class Companions {
                 came++;
                 if (came == 1) {
                     companion.say("called", 0);
+                    companion.wit().quip(Voice.HI);
                 }
             }
         }

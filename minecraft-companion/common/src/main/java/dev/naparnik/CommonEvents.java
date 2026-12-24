@@ -32,11 +32,20 @@ public final class CommonEvents {
         }
     }
 
-    public static void onDeath(Entity victim) {
+    public static void onDeath(LivingEntity victim, DamageSource source) {
         if (victim instanceof ServerPlayer player) {
             for (CompanionEntity companion : Companions.loaded(player)) {
                 if (companion.level() == player.level()) {
                     companion.saveLoot(player.blockPosition());
+                }
+            }
+        }
+        if (source.getEntity() instanceof CompanionEntity companion) {
+            companion.wit().onKill(victim, true);
+        } else if (source.getEntity() instanceof ServerPlayer player) {
+            for (CompanionEntity companion : Companions.loaded(player)) {
+                if (companion.level() == victim.level() && companion.distanceToSqr(victim) < 1024.0D) {
+                    companion.wit().onKill(victim, false);
                 }
             }
         }
