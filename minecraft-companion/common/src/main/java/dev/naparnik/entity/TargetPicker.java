@@ -33,6 +33,8 @@ final class TargetPicker {
     private final CompanionEntity companion;
     /** Monsters he could not get at, and when to try again. */
     private final Map<Integer, Integer> ignored = new HashMap<>();
+    /** How often he has given up on somebody: every time he waits longer before he tries again. */
+    private final Map<Integer, Integer> tries = new HashMap<>();
 
     TargetPicker(CompanionEntity companion) {
         this.companion = companion;
@@ -86,7 +88,10 @@ final class TargetPicker {
     /** He cannot get at this one: leave it alone for a while instead of staring at it. */
     void ignore(LivingEntity target) {
         ignored.values().removeIf(until -> companion.tickCount > until);
-        ignored.put(target.getId(), companion.tickCount + 200);
+        if (tries.size() > 40) {
+            tries.clear();
+        }
+        ignored.put(target.getId(), companion.tickCount + 200 * Math.min(12, tries.merge(target.getId(), 1, Integer::sum)));
         companion.setTarget(null);
     }
 
@@ -147,6 +152,10 @@ final class TargetPicker {
 
     private boolean isThreat(Mob mob) {
         Player owner = companion.owner();
+        boolean visible = companion.getSensing().hasLineOfSight(mob);
+        if (!visible && mob.getTarget() == companion && mob != companion.getTarget()) {
+            return false; // somewhere behind a wall: let it come
+        }
         if (threatensUs(mob)) {
             return companion.stance() == Stance.AGGRESSIVE || companion.distanceToSqr(mob) < 100.0D || owner != null && mob.distanceToSqr(owner) < 100.0D;
         }
@@ -154,7 +163,7 @@ final class TargetPicker {
             return false; // do not pick a fight with calm ones
         }
         boolean near = owner == null || !companion.isWithOwner() || mob.distanceTo(owner) < LEASH || mob.distanceTo(companion) < 8.0F;
-        return near && companion.getSensing().hasLineOfSight(mob);
+        return near && visible;
     }
 
     @Nullable

@@ -23,6 +23,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -43,6 +44,8 @@ public final class MineJob implements Job {
     /** On his own, with nobody there to show his finds to. */
     private boolean alone;
     private Predicate<BlockState> wanted = state -> true;
+    /** Is told about ores he sees but cannot walk up to. */
+    private Consumer<BlockPos> outOfReach = pos -> { };
     /** Where the tunnel has come from, in case there is no way on. */
     private final ArrayDeque<BlockPos> past = new ArrayDeque<>();
     private int retreats;
@@ -60,13 +63,18 @@ public final class MineJob implements Job {
     private int nextScan;
     /** He has just filled lava in the tunnel itself with rubble. */
     private boolean plugged;
+    /** How many times he has plugged water since he last got on in the dry. */
+    private int wet;
+    /** The ore is right behind the wall: no use looking for a way round. */
+    private boolean throughTheWall;
 
     /** On his own, and only after the ores somebody has asked for. */
-    static MineJob prospecting(CompanionEntity companion, Predicate<BlockState> wanted, Map<BlockPos, Integer> skipped) {
+    static MineJob prospecting(CompanionEntity companion, Predicate<BlockState> wanted, Map<BlockPos, Integer> skipped, Consumer<BlockPos> outOfReach) {
         MineJob job = new MineJob(companion, false);
         job.alone = true;
         job.wanted = wanted;
         job.skipped = skipped;
+        job.outOfReach = outOfReach;
         return job;
     }
 
@@ -131,8 +139,14 @@ public final class MineJob implements Job {
         }
         ore = findOre();
         oreTime = 0;
-        if (ore != null && !isWithinReach(ore)) {
-            skipOre(); // behind a wall, or at the bottom of a cave: he would only run to and fro
+        if (ore != null) {
+            boolean close = hands.distanceTo(ore, false) <= Hands.REACH + 1.0D;
+            throughTheWall = !hasWayTo(ore);
+            if (throughTheWall && !close) { // behind a wall, or at the bottom of a cave: he would only run to and fro
+                BlockPos lost = ore;
+                skipOre();
+                outOfReach.accept(lost);
+            }
         }
         if (ore != null && !alone) {
             companion.scout().notice(ore);
@@ -182,15 +196,18 @@ public final class MineJob implements Job {
             skipOre();
             return;
         }
-        Hands.Walk walk = hands.walkTo(target, Hands.REACH);
-        if (walk == Hands.Walk.MOVING) {
-            return;
+        if (!throughTheWall || hands.distanceTo(target, false) > Hands.REACH + 1.0D) {
+            Hands.Walk walk = hands.walkTo(target, Hands.REACH);
+            if (walk == Hands.Walk.MOVING) {
+                return;
+            }
+            throughTheWall |= walk == Hands.Walk.STUCK;
         }
         // If the way there is closed he digs towards the ore, but only through natural rock.
         BlockPos next = target;
         BlockPos obstacle = hands.obstacleTo(target);
         if (obstacle != null) {
-            if (!BlockSense.isNatural(level.getBlockState(obstacle))) {
+            if (!hands.mayDig(obstacle)) {
                 skipOre();
                 return;
             }
@@ -222,8 +239,8 @@ public final class MineJob implements Job {
     }
 
     /** Close enough to dig, or a short walk away. */
-    private boolean isWithinReach(BlockPos target) {
-        if (hands.distanceTo(target, false) <= Hands.REACH + 1.0D) {
+    private boolean hasWayTo(BlockPos target) {
+        if (hands.distanceTo(target, false) <= Hands.REACH) {
             return true;
         }
         Path path = hands.pathTo(target);
@@ -312,7 +329,12 @@ public final class MineJob implements Job {
             turn();
             return Clearing.BLOCKED;
         }
-        if (!state.getFluidState().isEmpty() || !BlockSense.isNatural(state) && !isRubble(state)) {
+        if (BlockSense.isOpenWater(level, pos) && wet < 40 && !companion.isInWater() && hands.placeFiller(pos)) {
+            plugged = true;
+            wet++;
+            return Clearing.WORKING;
+        }
+        if (!state.getFluidState().isEmpty() || !hands.mayDig(pos) && !isRubble(state)) {
             turn();
             return Clearing.BLOCKED;
         }
@@ -326,6 +348,9 @@ public final class MineJob implements Job {
             companion.say("lava", 200);
             turn();
             return Clearing.BLOCKED;
+        }
+        if (result == Hands.Dig.DONE && wet < 40) {
+            hands.sealWater(pos);
         }
         return Clearing.WORKING;
     }
@@ -347,6 +372,7 @@ public final class MineJob implements Job {
             past.removeFirst();
         }
         moveCell(next);
+        wet = plugged ? wet : 0;
         plugged = false;
         blockedTurns = 0;
         steps++;
@@ -388,7 +414,7 @@ public final class MineJob implements Job {
             blockedTurns = 0;
             return false;
         }
-        if (blockedTurns < 99) {
+        if (blockedTurns < 99 && !alone) {
             companion.say("mine_blocked", 0);
         }
         Companions.track(companion);

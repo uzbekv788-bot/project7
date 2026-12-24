@@ -154,6 +154,7 @@ public class CompanionEntity extends PlatformCompanion {
     /** Where he is heading during a running jump, when the path has no say. */
     @Nullable
     private Vec3 steering;
+    private static int stumbles;
     /** The height he is diving or rising to on his way out of the water. Null if he may stay at the surface. */
     @Nullable
     private Double swimTo;
@@ -396,6 +397,9 @@ public class CompanionEntity extends PlatformCompanion {
 
     public void setOrder(Order order) {
         setOrderRaw(order);
+        if (!level().isClientSide) {
+            stayLoaded();
+        }
         resumeOrder = order;
         anchor = blockPosition();
         targetY = Integer.MIN_VALUE;
@@ -475,6 +479,10 @@ public class CompanionEntity extends PlatformCompanion {
         trailblazer.tick(goal, true);
     }
 
+    public String wayState() {
+        return trailblazer.toString();
+    }
+
     public void stopMakingWay() {
         trailblazer.reset();
     }
@@ -531,12 +539,35 @@ public class CompanionEntity extends PlatformCompanion {
 
     // ------------------------------------------------------------------ ticking
 
+    /** How often something has gone wrong with any of them since the game was started. */
+    public static int stumbles() {
+        return stumbles;
+    }
+
+    /** A mistake in his head must not take the whole world down with it: he forgets what he was doing and goes back to the owner. */
+    private void stumble(RuntimeException e) {
+        if (stumbles++ < 20) {
+            Naparnik.LOG.error("Companion lost his train of thought: {} {}", order(), busyWith(), e);
+        }
+        getNavigation().stop();
+        steering = null;
+        swimTo = null;
+        setTarget(null);
+        setOrder(Order.FOLLOW);
+        say("confused", 200);
+    }
+
     @Override
     public void aiStep() {
         updateSwingTime();
-        super.aiStep();
         if (level().isClientSide) {
+            super.aiStep();
             return;
+        }
+        try {
+            super.aiStep();
+        } catch (RuntimeException e) {
+            stumble(e);
         }
         if (tickCount % 5 == 0 && !isDowned()) {
             absorbNearbyItems();
@@ -588,6 +619,13 @@ public class CompanionEntity extends PlatformCompanion {
         }
     }
 
+    /** Far from every player, but at work or knocked out there. */
+    private void stayLoaded() {
+        if (order().isJob() && owner() != null) {
+            serverLevel().getChunkSource().addRegionTicket(FAR_AWAY, chunkPosition(), 3, chunkPosition());
+        }
+    }
+
     @Override
     public void tick() {
         if (!level().isClientSide && tickCount % 100 == 1) {
@@ -598,8 +636,8 @@ public class CompanionEntity extends PlatformCompanion {
             }
             Companions.track(this);
         }
-        if (!level().isClientSide && tickCount % 80 == 0 && order().isTrip() && owner() != null) { // far from every player, but at work or knocked out there
-            serverLevel().getChunkSource().addRegionTicket(FAR_AWAY, chunkPosition(), 3, chunkPosition());
+        if (!level().isClientSide && tickCount % 80 == 0) {
+            stayLoaded();
         }
         super.tick();
         if (!level().isClientSide && isDowned()) {
@@ -795,7 +833,7 @@ public class CompanionEntity extends PlatformCompanion {
         if (!level().isClientSide && isSwimming() && !isInWater()) {
             setSwimming(false);
             if (getPose() == Pose.SWIMMING) {
-                setPose(Pose.STANDING);
+                standUp();
             }
         }
     }
@@ -807,6 +845,15 @@ public class CompanionEntity extends PlatformCompanion {
             moveRelative(0.02F, new Vec3(0.0D, 0.0D, 1.0D));
         }
         super.travel(input);
+    }
+
+    /** The game lets anything that grows sink by half a block, which takes him back into the water he is just climbing out of. */
+    void standUp() {
+        Vec3 pos = position();
+        setPose(Pose.STANDING);
+        if (level().noCollision(this, getDimensions(Pose.STANDING).makeBoundingBox(pos).deflate(1.0E-3D))) {
+            setPos(pos.x, pos.y, pos.z);
+        }
     }
 
     /** Ducks when the owner sneaks. */

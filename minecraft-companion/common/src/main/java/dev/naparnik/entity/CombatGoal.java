@@ -16,6 +16,7 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShieldItem;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -255,7 +256,9 @@ final class CombatGoal extends Goal {
             }
             if (pathTimer == 0) {
                 pathTimer = 10;
-                companion.getNavigation().moveTo(target, SPEED);
+                Path path = companion.getNavigation().createPath(target, 1);
+                unseen += !visible && (path == null || !path.canReach()) ? 20 : 0; // behind a wall
+                companion.getNavigation().moveTo(path, SPEED);
             }
             return;
         }

@@ -188,6 +188,8 @@
   "naparnik.say.level_up.1": "New level: %s. More health and strength!",
   "naparnik.say.no_ammo.0": "Out of ammo! Put some more into my bag.",
   "naparnik.say.tool_broken.0": "My tool broke!",
+  "naparnik.say.confused.0": "Sorry, I lost my train of thought. What was I supposed to do?",
+  "naparnik.say.wood_first.0": "My pickaxes are worn out and I have no sticks, so I'm going up for wood. Give me a pickaxe or sticks and I'll start right away!",
   "naparnik.say.no_pickaxe.0": "I don't have the right pickaxe. Give me one, or cobblestone and sticks.",
   "naparnik.say.lava.0": "Lava here! Going around it.",
   "naparnik.say.mine_blocked.0": "I can't dig any further, everything is blocked. Coming back.",

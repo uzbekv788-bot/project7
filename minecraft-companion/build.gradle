@@ -20,6 +20,7 @@ subprojects {
         // ./gradlew runServer -Pselftest makes companions work on a test server and checks the results
         if (rootProject.hasProperty('selftest')) {
             java.srcDir rootProject.file('selftest/common')
+            resources.srcDir rootProject.file('selftest/scenes')
             // -Pselftest=tacz leaves the stand-in TaCZ API out and expects the real mod in the mods folder
             java.srcDir rootProject.file(rootProject.property('selftest') == 'tacz' ? 'selftest/realguns' : 'selftest/fakeguns')
             java.srcDir rootProject.file("selftest/${project.name.startsWith('neoforge') ? 'neoforge' : 'forge'}")

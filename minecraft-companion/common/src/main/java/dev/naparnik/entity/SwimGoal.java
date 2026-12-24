@@ -13,8 +13,8 @@ import java.util.EnumSet;
 
 /** Keeps him at the right depth: lying on the surface while he swims, head above water while he waits, diving after the owner. */
 final class SwimGoal extends Goal {
-    /** How deep his feet are below the surface. */
-    private static final double SWIMMING = 0.45D;
+    /** How deep his feet are below the surface. Any deeper, and his eyes are under water while he swims. */
+    private static final double SWIMMING = 0.26D;
     private static final double TREADING = 1.35D;
 
     private final CompanionEntity companion;
@@ -28,7 +28,7 @@ final class SwimGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return !companion.isPassenger() && (companion.isInLava() || companion.isInWater() && (depth() > 0.3D || isHangingOnTheEdge()));
+        return !companion.isPassenger() && (companion.isInLava() || companion.isInWater() && (depth() > 0.12D || isHangingOnTheEdge()));
     }
 
     @Override
@@ -49,6 +49,7 @@ final class SwimGoal extends Goal {
             return;
         }
         double depth = depth();
+        needsAir = companion.getAirSupply() < (needsAir ? 280 : 110);
         if (companion.isDowned() || companion.isNapping()) {
             return;
         }
@@ -70,11 +71,11 @@ final class SwimGoal extends Goal {
         if (owner != null && shouldDive(owner)) {
             rise = Mth.clamp((owner.getY() - companion.getY()) * 0.15D, -0.22D, 0.22D);
         }
-        if (companion.swimTo() != null) {
+        if (companion.swimTo() != null && !(needsAir && depth < 1.0D)) {
             rise = Mth.clamp((companion.swimTo() - companion.getY()) * 0.3D, -0.22D, 0.22D);
         }
         Vec3 motion = companion.getDeltaMovement();
-        if (stroke > 0 && depth < 1.0D && companion.horizontalCollision && canClimbOut()) {
+        if (stroke > 0 && depth < 1.0D && companion.swimTo() == null && companion.horizontalCollision && canClimbOut()) {
             companion.setDeltaMovement(motion.x, 0.34D, motion.z);
             return;
         }
@@ -114,11 +115,6 @@ final class SwimGoal extends Goal {
     }
 
     private boolean shouldDive(Player owner) {
-        if (companion.getAirSupply() < 110) {
-            needsAir = true;
-        } else if (companion.getAirSupply() > 280) {
-            needsAir = false;
-        }
         return !needsAir && companion.isFollowing() && BlockSense.isDiving(owner) && companion.distanceTo(owner) < 24.0F;
     }
 
@@ -137,7 +133,7 @@ final class SwimGoal extends Goal {
         if (swim && companion.getPose() != Pose.SWIMMING && !companion.isDowned() && !companion.isNapping()) {
             companion.setPose(Pose.SWIMMING);
         } else if (!swim && companion.getPose() == Pose.SWIMMING && canStandUp()) {
-            companion.setPose(Pose.STANDING);
+            companion.standUp();
         }
     }
 }

@@ -107,6 +107,9 @@ public final class Companions {
         CompanionEntity companion = LIVE.get(entry.id);
         if (companion != null && (companion.isRemoved() || companion.generation() != entry.generation)) {
             LIVE.remove(entry.id);
+            if (companion.generation() == entry.generation && companion.getRemovalReason() == Entity.RemovalReason.UNLOADED_TO_CHUNK) {
+                track(companion); // the last thing he was given must not get lost
+            }
             return null;
         }
         return companion;

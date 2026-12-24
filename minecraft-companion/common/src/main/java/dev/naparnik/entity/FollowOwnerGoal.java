@@ -35,6 +35,7 @@ final class FollowOwnerGoal extends Goal {
     private Vec3 ownerSpot = Vec3.ZERO;
     private double closest;
     private boolean direct;
+    private boolean cutting;
     private int hopAge;
     /** Until then he takes the long way instead of swimming straight at a cliff. */
     private int detourUntil;
@@ -44,6 +45,11 @@ final class FollowOwnerGoal extends Goal {
         this.trail = new Trailblazer(companion);
         this.ladder = new LadderClimb(companion);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
+    }
+
+    @Override
+    public String toString() {
+        return "FollowOwnerGoal" + (blocked > BLOCKED ? " blocked " + blocked + " " + trail : "");
     }
 
     @Override
@@ -88,6 +94,7 @@ final class FollowOwnerGoal extends Goal {
         pathTimer = 0;
         blocked = 0;
         direct = false;
+        cutting = false;
         closest = Double.MAX_VALUE;
         record = Double.MAX_VALUE;
     }
@@ -142,7 +149,8 @@ final class FollowOwnerGoal extends Goal {
             direct = false;
             pathTimer = 0;
         }
-        if (blocked > BLOCKED && owner.onGround() && (distance > START || !isOnAnotherFloor())) {
+        // Close by but on another floor there are stairs somewhere: no holes in the ceiling, unless he is cutting through rock already.
+        if (blocked > BLOCKED && owner.onGround() && (cutting || distance > START || !isOnAnotherFloor())) {
             makeWay(distance);
             return;
         }
@@ -221,6 +229,7 @@ final class FollowOwnerGoal extends Goal {
             Path path = companion.getNavigation().createPath(owner, 1);
             if (path != null && path.canReach()) {
                 trail.reset();
+                cutting = false;
                 blocked = 0;
                 closest = distance;
                 pathTimer = 0;
@@ -228,6 +237,7 @@ final class FollowOwnerGoal extends Goal {
                 return;
             }
         }
+        cutting = true;
         trail.tick(owner);
     }
 

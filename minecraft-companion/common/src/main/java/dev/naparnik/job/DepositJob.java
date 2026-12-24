@@ -14,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DoorBlock;
@@ -108,7 +109,7 @@ public final class DepositJob implements Job {
                 open &= !(level.getBlockState(pos.relative(side)).getBlock() instanceof DoorBlock);
             }
             if (free && open && companion.position().distanceToSqr(pos.getCenter()) > 1.5D) {
-                if (companion.hands().findSlot(stack -> stack.is(Items.CHEST)) < 0 && !Crafter.craftChest(companion)) {
+                if (companion.hands().findSlot(stack -> stack.is(Items.CHEST)) < 0 && !craftChest()) {
                     return false;
                 }
                 BlockPos spot = pos.immutable();
@@ -120,6 +121,17 @@ public final class DepositJob implements Job {
             }
         }
         return false;
+    }
+
+    /** He needs his hands free for that: with a full bag he puts something down first. */
+    private boolean craftChest() {
+        int slot = companion.isStorageFull() ? companion.hands().findSlot(stack -> belongsInChest(stack) && !ItemSense.isLog(stack) && !ItemSense.isPlanks(stack)) : -1;
+        ItemStack aside = slot < 0 ? ItemStack.EMPTY : companion.storage().removeItemNoUpdate(slot);
+        boolean made = Crafter.craftChest(companion);
+        if (!aside.isEmpty()) {
+            Block.popResource(companion.level(), companion.blockPosition(), aside);
+        }
+        return made;
     }
 
     /** Puts raw ore and coal into the furnaces at home and takes out what is ready. */

@@ -69,8 +69,9 @@ public final class Crafter {
                 || craftFromPlanks(companion, Items.WOODEN_SWORD, 1, 2, 1);
     }
 
+    /** Not of the last sticks: he is lost without a pickaxe, but not without a light. */
     public static boolean craftTorches(CompanionEntity companion) {
-        return craft(companion, Items.TORCH, 4, stack -> stack.is(ItemTags.COALS), 1, 1);
+        return sticks(companion) > 4 && craft(companion, Items.TORCH, 4, stack -> stack.is(ItemTags.COALS), 1, 1);
     }
 
     /** Fries the raw meat he carries, eight pieces to a coal, if he has got enough stone for a furnace. */

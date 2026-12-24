@@ -16,6 +16,26 @@ final class Steering extends MoveControl {
         if (operation == Operation.JUMPING && mob.isInWater()) {
             operation = Operation.MOVE_TO;
         }
+        if (operation == Operation.MOVE_TO && mob.isInWater() && mob.horizontalCollision && mob.tickCount % 24 < 16) {
+            lineUp();
+        }
         super.tick();
+    }
+
+    /**
+     * With one shoulder against the corner of an opening the current can hold him there for good. So first he gets in front
+     * of the opening, and only then swims through. Every now and then he pushes on all the same, in case there is none.
+     */
+    private void lineUp() {
+        double dx = Math.abs(wantedX - mob.getX());
+        double dz = Math.abs(wantedZ - mob.getZ());
+        if (Math.min(dx, dz) < 0.12D) {
+            return;
+        }
+        if (dx < dz) {
+            wantedZ = mob.getZ();
+        } else {
+            wantedX = mob.getX();
+        }
     }
 }

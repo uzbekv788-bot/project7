@@ -165,6 +165,8 @@ final class Play {
         Naparnik.LOG.info("SELFTEST {} {}:{} [{}] {}", name, String.format("%02d", age / 1200), String.format("%02d", age / 20 % 60), step == null ? "" : step.name, text);
     }
 
+    private static int stumbles;
+
     private void fault(String kind, String text) {
         faults.merge(kind, 1, Integer::sum);
         note("!! " + kind + ": " + text);
@@ -223,6 +225,9 @@ final class Play {
             List<CompanionEntity> alive = Companions.loaded(owner);
             if (alive.isEmpty()) {
                 level.getChunkSource().move(owner);
+                if (gone % 20 == 10) {
+                    Companions.stayTogether(owner);
+                }
                 if (++gone == 200) {
                     fault("vanished", "");
                 }
@@ -316,6 +321,10 @@ final class Play {
         lastPos = pat.position();
         if (age % 40 == 0 && (pat.order() == Order.MINE || pat.order() == Order.PROSPECT) && pat.getTarget() == null && pat.blockPosition().distManhattan(pat.anchor()) > 12) {
             note("away from the face: " + where());
+        }
+        if (CompanionEntity.stumbles() > stumbles) {
+            stumbles = CompanionEntity.stumbles();
+            fault("lost his train of thought", where());
         }
         boolean busy = pat.swinging || pat.getTarget() != null || pat.position().distanceTo(idleSpot) > 1.0D;
         if (busy) {

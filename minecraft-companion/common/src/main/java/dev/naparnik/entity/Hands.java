@@ -33,6 +33,9 @@ import java.util.function.Predicate;
 public final class Hands {
     public enum Dig { WORKING, DONE, FAILED }
 
+    /** Where he has put rubble. */
+    private final java.util.Set<Long> own = new java.util.HashSet<>();
+
     public enum Walk { ARRIVED, MOVING, STUCK }
 
     public static final double REACH = 4.5D;
@@ -122,6 +125,15 @@ public final class Hands {
 
     /** One tick of digging. Breaking speed follows the vanilla rules for the tool in hand. */
     public Dig dig(BlockPos pos) {
+        return dig(pos, false);
+    }
+
+    /** To get out of somewhere: without a pickaxe he beats his way through with his fists. */
+    public Dig digThrough(BlockPos pos) {
+        return dig(pos, true);
+    }
+
+    private Dig dig(BlockPos pos, boolean withFists) {
         ServerLevel level = companion.serverLevel();
         BlockState state = level.getBlockState(pos);
         if (state.isAir() || (!state.getFluidState().isEmpty() && state.getCollisionShape(level, pos).isEmpty())) {
@@ -135,7 +147,7 @@ public final class Hands {
         }
         if (!pos.equals(digPos)) {
             stopDigging();
-            if (!wieldToolFor(state)) {
+            if (!wieldToolFor(state) && (!withFists || hardness > 4.5F)) {
                 return Dig.FAILED;
             }
             digPos = pos.immutable();
@@ -157,6 +169,7 @@ public final class Hands {
         speed *= 1.0F + (companion.companionLevel() - 1) * 0.04F;
         speed *= companion.order() == Order.LEAD ? 5.0F : companion.order() == Order.PROSPECT ? 1.5F : 1.0F; // the owner is waiting for him
         boolean harvest = !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
+        speed *= harvest ? 1.0F : 2.0F;
         digProgress += hardness == 0.0F ? 1.0F : speed / hardness / (harvest ? 30.0F : 100.0F);
         if (digProgress < 1.0F) {
             level.destroyBlockProgress(companion.getId(), pos, (int) (digProgress * 10.0F));
@@ -186,6 +199,12 @@ public final class Hands {
         if (ore && (state.is(BlockTags.DIAMOND_ORES) || state.is(Blocks.ANCIENT_DEBRIS))) {
             companion.say("diamond", 100);
         }
+    }
+
+    /** The block he has begun to break. */
+    @Nullable
+    public BlockPos digging() {
+        return digPos;
     }
 
     public void stopDigging() {
@@ -355,7 +374,27 @@ public final class Hands {
             return false;
         }
         consume(slot);
+        if (own.size() > 4000) {
+            own.clear();
+        }
+        own.add(pos.asLong());
         return true;
+    }
+
+    /** Whether he may break it to get on: rock, earth and the like, or rubble he has put there himself. */
+    public boolean mayDig(BlockPos pos) {
+        BlockState state = companion.level().getBlockState(pos);
+        return BlockSense.isNatural(state) || own.contains(pos.asLong()) && ItemSense.isFiller(new ItemStack(state.getBlock()));
+    }
+
+    /** Stops water from running in where he has just dug. */
+    public void sealWater(BlockPos pos) {
+        for (Direction side : Direction.values()) {
+            BlockPos next = pos.relative(side);
+            if (BlockSense.isOpenWater(companion.level(), next) && !companion.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(next))) {
+                placeFiller(next);
+            }
+        }
     }
 
     /** Plugs lava touching a freshly dug spot. Returns false if some of it could not be stopped. */

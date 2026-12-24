@@ -55,7 +55,9 @@ final class LeadHomeGoal extends Goal {
     private int nextLook;
     /** He has cut his way up: the part of the thread that runs through the mine is of no use any more. */
     private boolean climbed;
+    private int noWayTo;
     private int highest;
+    private double nearestExit;
     private int highestSince;
 
     LeadHomeGoal(CompanionEntity companion) {
@@ -67,7 +69,7 @@ final class LeadHomeGoal extends Goal {
 
     @Override
     public String toString() {
-        return "LeadHomeGoal point " + point + (exit != null ? " exit " + exit.toShortString() : "") + (digging ? " digging" : "") + (waiting ? " waiting" : "")
+        return "LeadHomeGoal point " + point + " of " + known + (exit != null ? " exit " + exit.toShortString() : "") + (digging ? " digging" : "") + (waiting ? " waiting" : "")
                 + (overtaken ? " overtaken" : "") + (climbed ? " climbed" : "") + " blocked " + blocked + " to " + (headedFor == null ? "?" : headedFor.toShortString());
     }
 
@@ -123,12 +125,12 @@ final class LeadHomeGoal extends Goal {
             nextLook = companion.tickCount + 60;
             lookForWayUp();
         }
-        if (exit != null && owner.getY() > companion.getY() + 6.0D) {
-            exit = null; // the owner is on their own way up
-            nextLook = companion.tickCount + 400;
+        if (exit != null && isOwnerAbove(6.0D)) {
+            exit = null; // the owner is on their own way up, or has got further on his steps
+            nextLook = companion.tickCount + 40;
         }
         if (companion.tickCount % 5 == 0) {
-            overtaken = exit == null && isOvertaken();
+            overtaken = exit == null && (isOvertaken() || isOwnerAbove(3.0D) && Scout.isUnderground(companion.level(), companion.blockPosition()));
         }
         if (overtaken && behind > 3.0D && catchUp(behind)) {
             return;
@@ -189,18 +191,23 @@ final class LeadHomeGoal extends Goal {
 
     // ------------------------------------------------------------------ out of the mine
 
+    /** So far up that it is better to follow them than to make another way. Unless there is no following them. */
+    private boolean isOwnerAbove(double height) {
+        return owner.getY() > companion.getY() + height && companion.tickCount > noWayTo;
+    }
+
     /** Whether steps to the surface are quicker than the way they came, and where they can come out. */
     private void lookForWayUp() {
         Level level = companion.level();
         BlockPos feet = companion.blockPosition();
         BlockPos home = companion.homeHere();
-        if (level.dimensionType().hasCeiling() || !Scout.isUnderground(level, feet) || owner.getY() > feet.getY() + 6.0D
-                || !companion.hands().canHarvest(Blocks.STONE.defaultBlockState())) {
+        if (level.dimensionType().hasCeiling() || !Scout.isUnderground(level, feet) || isOwnerAbove(6.0D)) {
             return;
         }
         int height = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, feet.getX(), feet.getZ()) - feet.getY();
+        double worth = companion.hands().canHarvest(Blocks.STONE.defaultBlockState()) ? 1.5D : 5.0D; // with his fists it takes much longer
         if (height < LOW || home != null && Math.abs(home.getY() - feet.getY()) < LOW && home.closerThan(feet, 40.0D)
-                || wayOut(companion.trail().here(), feet) < height * 3 / 2 + 12) {
+                || wayOut(companion.trail().here(), feet) < height * worth + 12.0D) {
             return;
         }
         BlockPos best = null;
@@ -213,6 +220,7 @@ final class LeadHomeGoal extends Goal {
         if (best != null) {
             exit = best;
             highest = feet.getY();
+            nearestExit = Double.MAX_VALUE;
             highestSince = companion.tickCount;
             companion.getNavigation().stop();
             companion.say("dig_up", 1200);
@@ -265,16 +273,19 @@ final class LeadHomeGoal extends Goal {
     /** One tick of cutting steps. False once they are out, or if there is no getting on. */
     private boolean climbOut() {
         BlockPos feet = companion.blockPosition();
-        if (feet.getY() > highest) {
-            highest = feet.getY();
+        double left = Math.sqrt(exit.distSqr(feet));
+        if (feet.getY() > highest || left < nearestExit - 1.0D) {
+            highest = Math.max(highest, feet.getY());
+            nearestExit = Math.min(nearestExit, left);
             highestSince = companion.tickCount;
         }
-        boolean out = feet.getY() >= exit.getY() || companion.onGround() && isInTheOpen(companion.level(), feet);
+        // Inside a hill the way out may well be level, or lead down into the valley.
+        boolean out = feet.getY() >= exit.getY() && !Scout.isUnderground(companion.level(), feet) || companion.onGround() && isInTheOpen(companion.level(), feet);
         boolean hopeless = companion.tickCount - highestSince > HOPELESS;
         if (out || hopeless) {
             exit = null;
             climbed |= out;
-            nextLook = companion.tickCount + (out ? 20 : 1200);
+            nextLook = companion.tickCount + (out ? 200 : 1200);
             trail.reset();
             point = -1;
             resetProgress();
@@ -317,7 +328,7 @@ final class LeadHomeGoal extends Goal {
     private int nearest(List<BlockPos> thread, BlockPos pos) {
         int best = -1;
         double bestDistance = 12.0D;
-        for (int i = 0; i < known; i++) {
+        for (int i = 0; i < Math.min(known, thread.size()); i++) { // it gets shorter when they cut a corner
             double distance = thread.get(i).distSqr(pos);
             if (distance < bestDistance) {
                 bestDistance = distance;
@@ -334,6 +345,7 @@ final class LeadHomeGoal extends Goal {
             Path path = companion.getNavigation().createPath(owner, 1);
             if (path == null || !path.canReach() && behind > 6.0D) {
                 overtaken = false;
+                noWayTo = companion.tickCount + 600;
                 return false; // leads on by his own way
             }
             companion.getNavigation().moveTo(path, 1.0D);

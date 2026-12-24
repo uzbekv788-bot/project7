@@ -5,6 +5,7 @@ import dev.naparnik.entity.Hands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
@@ -32,6 +33,11 @@ final class Trek {
         this.hands = companion.hands();
     }
 
+    @Override
+    public String toString() {
+        return (cutting ? "cutting, " + companion.wayState() : "walking") + " idle " + idle;
+    }
+
     /** One tick on the way. STUCK means that he does not get there at all. */
     Hands.Walk to(BlockPos target, double reach) {
         double distance = companion.position().distanceTo(Vec3.atBottomCenterOf(target));
@@ -44,7 +50,7 @@ final class Trek {
         if (distance < nearest - 1.5D) {
             nearest = distance;
             idle = 0;
-        } else if (++idle > HOPELESS) {
+        } else if (++idle > HOPELESS && (idle > 3 * HOPELESS || hands.canHarvest(Blocks.STONE.defaultBlockState()))) { // with his fists it takes a while
             goal = null;
             stopCutting();
             return Hands.Walk.STUCK;
@@ -61,8 +67,8 @@ final class Trek {
             } else {
                 companion.makeWay(Vec3.atBottomCenterOf(target));
             }
-        } else if (hands.walkTo(target, reach) == Hands.Walk.STUCK) {
-            cutting = true;
+        } else if (hands.walkTo(target, reach) != Hands.Walk.MOVING) {
+            cutting = true; // no way on, or his arms would reach it but he has to stand there himself
         }
         return Hands.Walk.MOVING;
     }

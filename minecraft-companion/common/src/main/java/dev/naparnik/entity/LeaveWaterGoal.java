@@ -3,6 +3,7 @@ package dev.naparnik.entity;
 import dev.naparnik.data.Companions;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
@@ -24,6 +25,7 @@ final class LeaveWaterGoal extends Goal {
     private static final int IMPATIENT = 25;
     private static final int PATIENT = 120;
     private static final int LOW_AIR = 90;
+    private static final int ENOUGH_AIR = 240;
     /** After this long he is fetched, much sooner if there is nothing at all he can do. */
     private static final int HOPELESS = 1000;
     private static final int HELPLESS = 200;
@@ -45,6 +47,8 @@ final class LeaveWaterGoal extends Goal {
     private int idle;
     private int dry;
     private boolean gasping;
+    /** Ticks he has been at the surface for air. */
+    private int breathing;
     /** Stays set until the selector asks, which it only does every other tick. */
     private boolean finished;
     /** Where he was going before he fell in. */
@@ -68,7 +72,7 @@ final class LeaveWaterGoal extends Goal {
         }
         Path path = companion.getNavigation().getPath();
         destination = path != null ? path.getTarget() : destination;
-        gasping = companion.getAirSupply() < LOW_AIR && BlockSense.isDiving(companion);
+        gasping = companion.getAirSupply() < LOW_AIR && companion.isEyeInFluid(FluidTags.WATER);
         if (companion.position().distanceToSqr(anchor) > 1.5D * 1.5D) {
             anchor = companion.position();
             anchorTime = companion.tickCount;
@@ -91,6 +95,11 @@ final class LeaveWaterGoal extends Goal {
         }
         anchorTime = closestTime = companion.tickCount;
         return plan();
+    }
+
+    @Override
+    public String toString() {
+        return "LeaveWaterGoal" + (gasping ? " gasping" : "") + (dry > 0 ? " dry " + dry : route == null ? " no way " + idle : " " + route.end + " " + route.spot.toShortString() + " " + index + "/" + route.cells.size());
     }
 
     /** How long he may stay where he is, depending on what he is up to. */
@@ -149,7 +158,7 @@ final class LeaveWaterGoal extends Goal {
     }
 
     private boolean canDig(BlockPos pos) {
-        if (!BlockSense.isNatural(companion.level().getBlockState(pos))) {
+        if (!companion.hands().mayDig(pos)) {
             return false;
         }
         for (Direction side : Direction.values()) {
@@ -176,6 +185,7 @@ final class LeaveWaterGoal extends Goal {
         age = 0;
         dry = 0;
         idle = 0;
+        breathing = 0;
         companion.getNavigation().stop();
         companion.steer(null);
     }
@@ -218,8 +228,16 @@ final class LeaveWaterGoal extends Goal {
             }
             return;
         }
-        if (gasping && !BlockSense.isDiving(companion)) {
+        if (gasping && companion.getAirSupply() > ENOUGH_AIR) {
             finish(); // breathe first, and if there is still a problem he will be back
+            return;
+        }
+        if (gasping && index >= route.cells.size()) {
+            hold(route.cells.get(route.cells.size() - 1));
+            if (++breathing > 60 && companion.isEyeInFluid(FluidTags.WATER)) {
+                gasping = false; // there is no air here after all: out of the water, wherever that may be
+                plan();
+            }
             return;
         }
         if (++since > 60) {
@@ -241,7 +259,9 @@ final class LeaveWaterGoal extends Goal {
         boolean surface = WaterRoute.isAir(companion.level(), cell.above());
         double dy = surface ? 0.0D : cell.getY() + 0.2D - companion.getY();
         boolean straight = index + 1 < route.cells.size() && route.cells.get(index + 1).getY() == cell.getY();
-        if (dx * dx + dz * dz < (straight ? 0.3D : 0.09D) && Math.abs(dy) < 0.35D && (!surface || companion.getY() > cell.getY() - 0.7D)) {
+        // To dig from there he need not hit the middle: in shallow water he would only shuffle about.
+        boolean last = index + 1 == route.cells.size() && (route.end != WaterRoute.End.SHORE || since > 15);
+        if (dx * dx + dz * dz < (straight || last ? 0.3D : 0.09D) && Math.abs(dy) < 0.35D && (!surface || companion.getY() > cell.getY() - 0.7D)) {
             index++;
             since = 0;
             return;
@@ -264,7 +284,7 @@ final class LeaveWaterGoal extends Goal {
             case DIG -> {
                 since = Math.max(0, since - 1); // hard rock takes a while
                 hold(last);
-                Hands.Dig result = companion.hands().dig(way.spot);
+                Hands.Dig result = companion.hands().digThrough(way.spot);
                 if (result == Hands.Dig.FAILED) {
                     avoided.put(way.spot, companion.tickCount + 1200);
                 }

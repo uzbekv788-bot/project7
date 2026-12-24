@@ -3,6 +3,7 @@ package dev.naparnik.job;
 import dev.naparnik.data.Companions;
 import dev.naparnik.entity.BlockSense;
 import dev.naparnik.entity.CompanionEntity;
+import dev.naparnik.entity.Crafter;
 import dev.naparnik.entity.Hands;
 import dev.naparnik.entity.ItemSense;
 import dev.naparnik.entity.Voice;
@@ -54,6 +55,8 @@ public final class ChopJob implements Job {
     private boolean cutAny;
     private boolean bringing;
     private final Trek trek;
+    /** Once he has got some wood he stays around here. */
+    private final BlockPos start;
 
     /** The owner wants wood. */
     public static ChopJob order(CompanionEntity companion) {
@@ -77,6 +80,7 @@ public final class ChopJob implements Job {
         this.radius = radius;
         this.helper = helper;
         this.trek = new Trek(companion);
+        this.start = companion.blockPosition();
         this.logsBefore = hands.count(ItemSense::isLog);
     }
 
@@ -143,7 +147,7 @@ public final class ChopJob implements Job {
 
     @Override
     public String state() {
-        return (bringing ? "bringing" : travelling ? "travelling to " : "tree ") + base + " " + gathered() + "/" + quota;
+        return (bringing ? "bringing" : travelling ? "travelling to " : "tree ") + base + " " + gathered() + "/" + quota + (travelling || bringing ? " " + trek : "");
     }
 
     private int gathered() {
@@ -177,7 +181,8 @@ public final class ChopJob implements Job {
             return true;
         }
         int wood = hands.count(ItemSense::isLog);
-        int given = Companions.handOver(companion, owner, ItemSense::isLog, wood > OWN_LOGS * 2 ? wood - OWN_LOGS : wood);
+        int own = wood > OWN_LOGS * 2 ? OWN_LOGS : wood > 2 && Crafter.sticks(companion) - wood * 8 < 8 ? 2 : 0; // for pickaxes
+        int given = Companions.handOver(companion, owner, ItemSense::isLog, wood - own);
         companion.say(given > 0 ? "chop_brought" : "prospect_no_room", 0, given);
         companion.wit().say(Voice.HI);
         return false;
@@ -207,6 +212,8 @@ public final class ChopJob implements Job {
             return false;
         }
         BlockPos center = companion.blockPosition();
+        // Rather a bit further on level ground than up a mountain. From a mine he has to go up to the owner's home country anyway.
+        int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, center.getX(), center.getZ());
         List<BlockPos> tops = new ArrayList<>();
         for (int x = center.getX() - FAR; x <= center.getX() + FAR; x += 2) {
             for (int z = center.getZ() - FAR; z <= center.getZ() + FAR; z += 2) {
@@ -219,10 +226,10 @@ public final class ChopJob implements Job {
                 }
             }
         }
-        tops.sort(Comparator.comparingDouble(top -> Math.hypot(top.getX() - center.getX(), top.getZ() - center.getZ())));
+        tops.sort(Comparator.comparingDouble(top -> Math.hypot(top.getX() - center.getX(), top.getZ() - center.getZ()) + 3.0D * Math.abs(top.getY() - ground)));
         for (int i = 0; i < Math.min(tops.size(), 300); i++) {
             BlockPos log = logUnder(tops.get(i));
-            if (log != null && Trek.isOverLand(level, center, log) && collectTree(log)) {
+            if (log != null && (gathered() == 0 || log.closerThan(start.atY(log.getY()), FAR)) && Trek.isOverLand(level, center, log) && collectTree(log)) {
                 return true;
             }
         }

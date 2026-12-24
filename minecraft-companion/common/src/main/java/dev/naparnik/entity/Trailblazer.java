@@ -17,8 +17,16 @@ final class Trailblazer {
     private int detour;
     private int detourUntil;
     private Direction stairsWay;
+    /** Decided once for every block: exactly on the diagonal he would keep changing his mind. */
+    private Direction way;
+    private BlockPos wayFrom;
     private int stairsHeight;
+    /** The block he is working on and where he stood when he began: a current must not make him start on another one all the time. */
+    private BlockPos digging;
+    private BlockPos digFrom;
     private int refused;
+    /** What he has just been trying to do, for the log. */
+    private String doing = "";
 
     Trailblazer(CompanionEntity companion) {
         this.companion = companion;
@@ -26,9 +34,16 @@ final class Trailblazer {
 
     void reset() {
         companion.hands().stopDigging();
+        digging = null;
         pillar = null;
         detour = 0;
         stairsWay = null;
+        wayFrom = null;
+    }
+
+    @Override
+    public String toString() {
+        return doing + (stairsWay == null ? "" : " " + stairsWay) + (detour > 0 ? " detour " + detour : "") + (refused > 0 ? " refused " + refused : "");
     }
 
     /** One tick of work. Expects to be called every tick, with the navigation switched off. */
@@ -44,6 +59,15 @@ final class Trailblazer {
             finishPillar();
             return;
         }
+        if (digging != null) {
+            BlockPos pos = digging;
+            digging = null;
+            if (companion.isInWater() && !isFree(level, pos) && companion.hands().distanceTo(pos, false) < Hands.REACH && companion.hands().obstacleTo(pos) == null) {
+                doing = "still at " + pos.toShortString();
+                clear(level, pos);
+                return;
+            }
+        }
         double dx = goal.x - companion.getX();
         double dz = goal.z - companion.getZ();
         double dy = goal.y - companion.getY();
@@ -52,6 +76,7 @@ final class Trailblazer {
             return;
         }
         if (stairs && dy > 0.5D) {
+            doing = "in the air";
             return; // in the middle of a jump
         }
         if (dy > 1.2D && Math.max(Math.abs(dx), Math.abs(dz)) < 2.5D) {
@@ -61,7 +86,12 @@ final class Trailblazer {
         if (companion.tickCount > detourUntil) {
             detour = 0;
         }
-        BlockPos next = feet.relative(direction(dx, dz));
+        if (!feet.equals(wayFrom)) {
+            wayFrom = feet;
+            way = direction(dx, dz);
+        }
+        BlockPos next = feet.relative(way);
+        doing = "straight on to " + next.toShortString();
         // Prefer walking level; go up or down only as steeply as the owner's height asks for.
         int rise = dy > 1.2D ? 1 : dy < -1.2D ? -1 : 0;
         if (rise == 1 && isFree(level, next) && !isSolid(level, next)) {
@@ -92,6 +122,7 @@ final class Trailblazer {
     private void turnAside() {
         companion.hands().stopDigging();
         detour++;
+        wayFrom = null;
         detourUntil = companion.tickCount + 40;
     }
 
@@ -107,16 +138,25 @@ final class Trailblazer {
             }
             return false;
         }
-        if (!BlockSense.isNatural(state)) {
+        if (!companion.hands().mayDig(pos)) {
             turnAside();
             return false;
         }
-        companion.getMoveControl().setWantedPosition(companion.getX(), companion.getY(), companion.getZ(), 0.0D);
-        Hands.Dig result = companion.hands().dig(pos);
+        if (!pos.equals(companion.hands().digging())) {
+            digFrom = companion.blockPosition();
+        }
+        if (companion.isInWater() && digFrom != null) {
+            companion.getMoveControl().setWantedPosition(digFrom.getX() + 0.5D, companion.getY(), digFrom.getZ() + 0.5D, 0.6D);
+        } else {
+            companion.getMoveControl().setWantedPosition(companion.getX(), companion.getY(), companion.getZ(), 0.0D);
+        }
+        Hands.Dig result = companion.hands().digThrough(pos);
         if (result == Hands.Dig.FAILED) {
             turnAside();
         } else if (result == Hands.Dig.DONE) {
             companion.hands().sealLava(pos);
+        } else {
+            digging = pos;
         }
         return false;
     }
@@ -150,6 +190,7 @@ final class Trailblazer {
         if (!isSolid(level, feet.below()) && !companion.isInWater()) {
             BlockPos ledge = ledgeUnder(level, feet);
             if (ledge != null) { // only his heels are on the last step
+                doing = "onto the ledge " + ledge.toShortString();
                 moveTo(ledge);
                 return;
             }
@@ -163,6 +204,7 @@ final class Trailblazer {
             stairsWay = close ? stairsWay.getClockWise() : direction(dx, dz); // right below the goal: round and round
         }
         BlockPos step = feet.relative(stairsWay).above();
+        doing = "clearing " + step.toShortString();
         if (!clear(level, feet.above(2)) || !clear(level, step.above()) || !clear(level, step)) {
             if (detour > 0) {
                 detour = 0;
@@ -170,11 +212,13 @@ final class Trailblazer {
             }
             return;
         }
+        doing = "up to " + step.toShortString();
         if (isSolid(level, step.below())) {
             moveTo(step);
             return;
         }
         if (companion.hands().findSlot(ItemSense::isFiller) < 0) {
+            doing = "looking for stones";
             gatherFiller(level, feet);
         } else if (companion.hands().placeFiller(step.below())) {
             refused = 0;
@@ -241,7 +285,7 @@ final class Trailblazer {
             for (int height = 1; height >= -1; height--) {
                 BlockPos pos = feet.relative(side).above(height);
                 BlockState state = level.getBlockState(pos);
-                if (isSolid(level, pos) && BlockSense.isNatural(state) && companion.hands().canHarvest(state)
+                if (isSolid(level, pos) && companion.hands().mayDig(pos) && companion.hands().canHarvest(state)
                         && companion.hands().obstacleTo(pos) == null) {
                     companion.hands().dig(pos);
                     return;

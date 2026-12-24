@@ -35,6 +35,8 @@ final class WaterRoute {
     private static final int LIMIT = 9000;
     private static final double DIG_COST = 12.0D;
     private static final double BUILD_COST = 30.0D;
+    /** Through the ceiling. That is hardly ever the end of it. */
+    private static final double UP_COST = 36.0D;
 
     final List<BlockPos> cells;
     final BlockPos spot;
@@ -157,8 +159,8 @@ final class WaterRoute {
             }
         }
         // Under ice or in a flooded pocket the way out is up.
-        if (!surface && !isWater(level, cell.above()) && canDig.test(cell.above()) && !avoid.test(cell.above()) && (best == null || best.cost > DIG_COST)) {
-            best = new Use(cell.above(), End.DIG, DIG_COST);
+        if (!surface && !isWater(level, cell.above()) && canDig.test(cell.above()) && !avoid.test(cell.above()) && (best == null || best.cost > UP_COST)) {
+            best = new Use(cell.above(), End.DIG, UP_COST);
         }
         return best;
     }
