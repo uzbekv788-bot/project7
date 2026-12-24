@@ -160,22 +160,22 @@
       }
     ]
   },
-  "line_cant": {
-    "category": "neutral",
-    "subtitle": "subtitles.naparnik.line",
-    "sounds": [
-      {
-        "name": "naparnik:cant1",
-        "attenuation_distance": 16
-      }
-    ]
-  },
   "line_okay": {
     "category": "neutral",
     "subtitle": "subtitles.naparnik.line",
     "sounds": [
       {
         "name": "naparnik:okay1",
+        "attenuation_distance": 16
+      }
+    ]
+  },
+  "line_problem": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.line",
+    "sounds": [
+      {
+        "name": "naparnik:problem1",
         "attenuation_distance": 16
       }
     ]

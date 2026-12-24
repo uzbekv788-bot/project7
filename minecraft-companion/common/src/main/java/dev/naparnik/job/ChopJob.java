@@ -114,7 +114,7 @@ public final class ChopJob implements Job {
                     return true;
                 }
                 companion.say("no_trees", 0);
-                companion.wit().say(Voice.NO_YOU_CANT);
+                companion.wit().say(Voice.OKAY_WELL);
                 return false;
             }
             tree = List.copyOf(logs);

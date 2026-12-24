@@ -18,8 +18,8 @@ LINES = {
     "time": "Thanks for your time.",
     "hug": "I know, I know. You don't know whether to hug me or to hit me.",
     "order": "You're out of order. You're out of order! This whole trial is out of order!",
-    "cant": "No, you can't.",
     "okay": "Oh, okay. Well...",
+    "problem": "No problem.",
 }
 
 for folder in (FALLBACK, ROOT / "voice/assets/naparnik"):

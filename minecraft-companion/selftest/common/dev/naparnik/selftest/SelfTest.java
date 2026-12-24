@@ -463,7 +463,7 @@ public final class SelfTest {
                 new Beat("is hit by the owner", () -> companion.hurt(level.damageSources().playerAttack(owner), 1.0F), Voice.HUG_OR_HIT),
                 new Beat("does not repeat himself", () -> companion.hurt(level.damageSources().playerAttack(owner), 1.0F), null),
                 new Beat("is told to stay", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_WELL),
-                new Beat("has no home to lead to", () -> Actions.perform(companion, owner, Action.LEAD_HOME), Voice.NO_YOU_CANT),
+                new Beat("has no home to lead to", () -> Actions.perform(companion, owner, Action.LEAD_HOME), Voice.OKAY_WELL),
                 new Beat("gets bread", () -> {
                     ItemEntity bread = new ItemEntity(level, companion.getX() + 0.5D, companion.getY(), companion.getZ(), new ItemStack(Items.BREAD));
                     thrower.accept(bread, owner);
@@ -474,16 +474,16 @@ public final class SelfTest {
                     Companions.onLogin(owner); // the very first time, that is for the contract
                     Companions.onLogin(owner);
                 }, Voice.HI),
-                new Beat("takes an order right after another line", () -> Actions.perform(companion, owner, Action.FOLLOW), Voice.OKAY_WELL),
-                new Beat("answers the same order again", () -> Actions.perform(companion, owner, Action.FOLLOW), Voice.OKAY_WELL),
+                new Beat("takes an order right after another line", () -> Actions.perform(companion, owner, Action.FOLLOW), Voice.NO_PROBLEM),
+                new Beat("answers the same order again", () -> Actions.perform(companion, owner, Action.FOLLOW), Voice.NO_PROBLEM),
                 new Beat("answers mine", () -> Actions.perform(companion, owner, Action.MINE), Voice.POINT_TAKEN),
                 new Beat("answers mine again", () -> Actions.perform(companion, owner, Action.MINE), Voice.POINT_TAKEN),
                 new Beat("answers in the middle of a sentence", () -> {
                     companion.shoutNow(Voice.OKAY_WELL);
                     Actions.perform(companion, owner, Action.FOLLOW);
-                }, Voice.OKAY_WELL),
+                }, Voice.NO_PROBLEM),
                 new Beat("answers stay again", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_WELL),
-                new Beat("answers a chat order", () -> ChatEar.hear(owner, "за мной"), Voice.OKAY_WELL),
+                new Beat("answers a chat order", () -> ChatEar.hear(owner, "за мной"), Voice.NO_PROBLEM),
                 new Beat("answers a question", () -> Actions.perform(companion, owner, Action.STATUS), Voice.OKAY_WELL),
                 new Beat("is called", () -> Companions.callAll(owner), Voice.HI),
                 new Beat("is called again", () -> Companions.callAll(owner), Voice.HI),

@@ -92,7 +92,7 @@ SAY = {  # key: (russian variants, english variants)
     "line_time": (["§e«Спасибо, что уделили время»"], ["§e\"Thanks for your time\""]),
     "line_hug": (["§e«Знаю, знаю. Не знаешь, обнять меня или ударить»"], ["§e\"I know, I know. You don't know whether to hug me or to hit me\""]),
     "line_order": (["§e§l«Это вы нарушаете порядок. Это ВЫ нарушаете порядок! Весь этот суд — сплошной беспорядок!»"], ["§e§l\"You're out of order. YOU'RE out of order! This whole trial is out of order!\""]),
-    "line_cant": (["§e«Нет, не можешь»"], ["§e\"No, you can't\""]),
+    "line_problem": (["§e«Без проблем»"], ["§e\"No problem\""]),
     "line_okay": (["§e«О, ладно. Ну что ж…»"], ["§e\"Oh, okay. Well…\""]),
     "peaceful": (["§cТебя бьют, а у меня мирный режим! Меню (K), красная кнопка справа сверху — поставь «Атака»."], ["§cYou are being hit, but I am in peaceful mode! Menu (K), the red button at the top right: set it to Attack."]),
     "shout_on": (["Понял, буду звать тебя, когда что-то найду. Громко!"], ["Got it, I'll call you when I find something. Loudly!"]),

@@ -221,7 +221,7 @@
   "naparnik.say.line_time.0": "§e\"Thanks for your time\"",
   "naparnik.say.line_hug.0": "§e\"I know, I know. You don't know whether to hug me or to hit me\"",
   "naparnik.say.line_order.0": "§e§l\"You're out of order. YOU'RE out of order! This whole trial is out of order!\"",
-  "naparnik.say.line_cant.0": "§e\"No, you can't\"",
+  "naparnik.say.line_problem.0": "§e\"No problem\"",
   "naparnik.say.line_okay.0": "§e\"Oh, okay. Well…\"",
   "naparnik.say.peaceful.0": "§cYou are being hit, but I am in peaceful mode! Menu (K), the red button at the top right: set it to Attack.",
   "naparnik.say.shout_on.0": "Got it, I'll call you when I find something. Loudly!",

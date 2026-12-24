@@ -69,7 +69,7 @@ public final class Actions {
             case DEPOSIT -> {
                 if (companion.homeHere() == null) {
                     companion.say("no_home", 0);
-                    companion.wit().answer(Voice.NO_YOU_CANT);
+                    companion.wit().answer(Voice.OKAY_WELL);
                 } else {
                     companion.goDeposit();
                     companion.wit().answer(Voice.POINT_TAKEN);
@@ -110,17 +110,17 @@ public final class Actions {
     private static void order(CompanionEntity companion, Order order, String phrase) {
         companion.setOrder(order);
         companion.say(phrase, 0);
-        if (order == Order.STAY || order == Order.FOLLOW) {
-            companion.wit().answer(Voice.OKAY_WELL);
-        } else {
-            companion.wit().answer(Voice.POINT_TAKEN);
-        }
+        companion.wit().answer(switch (order) {
+            case FOLLOW -> Voice.NO_PROBLEM;
+            case STAY -> Voice.OKAY_WELL;
+            default -> Voice.POINT_TAKEN;
+        });
     }
 
     private static void leadHome(CompanionEntity companion, ServerPlayer player) {
         if (!companion.hasHome()) {
             companion.say("no_home", 0);
-            companion.wit().answer(Voice.NO_YOU_CANT);
+            companion.wit().answer(Voice.OKAY_WELL);
             return;
         }
         if (companion.homeHere() != null && companion.homeHere().closerThan(player.blockPosition(), 8.0D)) {
@@ -148,7 +148,7 @@ public final class Actions {
         boolean here = companion.level().dimension() == Level.OVERWORLD;
         if (list.isEmpty() || !here) {
             companion.say(here ? "list_empty" : "list_elsewhere", 0);
-            companion.wit().answer(Voice.NO_YOU_CANT);
+            companion.wit().answer(Voice.OKAY_WELL);
             return;
         }
         if (list.isDone()) {
@@ -192,7 +192,7 @@ public final class Actions {
             }
         }
         companion.say(given > 0 ? "take_it" : "nothing", 0);
-        companion.wit().answer(given > 0 ? Voice.POINT_TAKEN : Voice.NO_YOU_CANT);
+        companion.wit().answer(given > 0 ? Voice.POINT_TAKEN : Voice.OKAY_WELL);
     }
 
     /** The owner used up a stack while building: pass them the same block. */

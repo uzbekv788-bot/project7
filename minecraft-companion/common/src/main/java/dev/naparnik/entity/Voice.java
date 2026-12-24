@@ -24,9 +24,10 @@ public enum Voice {
     HUG_OR_HIT("line_hug", 57, 200),
     /** An explosion, or a crowd all at once. */
     OUT_OF_ORDER(3.0F, "line_order", 73, 6000, true),
-    /** The owner wants something that does not work. */
-    NO_YOU_CANT("line_cant", 18, 0),
-    OKAY_WELL("line_okay", 35, 0);
+    /** Told to wait, or asked for something that does not work. */
+    OKAY_WELL("line_okay", 35, 0),
+    /** Gladly does what the owner asks. */
+    NO_PROBLEM("line_problem", 14, 0);
 
     /** Sound volume; every whole unit carries 16 blocks. */
     public final float volume;
