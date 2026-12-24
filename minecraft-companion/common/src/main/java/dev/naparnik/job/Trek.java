@@ -13,7 +13,7 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 
 /** A long way on foot. Where there is no path he cuts steps and builds bridges, so he gets out of any hole. */
-final class Trek {
+public final class Trek {
     /** Ticks without getting any closer before he gives up. */
     private static final int HOPELESS = 500;
 
@@ -28,7 +28,7 @@ final class Trek {
     private int idle;
     private boolean cutting;
 
-    Trek(CompanionEntity companion) {
+    public Trek(CompanionEntity companion) {
         this.companion = companion;
         this.hands = companion.hands();
     }
@@ -39,7 +39,7 @@ final class Trek {
     }
 
     /** One tick on the way. STUCK means that he does not get there at all. */
-    Hands.Walk to(BlockPos target, double reach) {
+    public Hands.Walk to(BlockPos target, double reach) {
         double distance = companion.position().distanceTo(Vec3.atBottomCenterOf(target));
         if (!target.equals(goal)) {
             goal = target;

@@ -2,7 +2,7 @@ package dev.naparnik.entity;
 
 /** What the companion is doing right now. */
 public enum Order {
-    FOLLOW, STAY, MINE, CHOP, FARM, HUNT, BUILD, DEPOSIT, LEAD, PROSPECT;
+    FOLLOW, STAY, MINE, CHOP, FARM, HUNT, BUILD, DEPOSIT, LEAD, PROSPECT, RODS, PEARLS, BARTER, FETCH, GUIDE, POWDER;
 
     private static final Order[] VALUES = values();
 
@@ -11,12 +11,12 @@ public enum Order {
     }
 
     public boolean isJob() {
-        return this == MINE || this == CHOP || this == HUNT || this == FARM || this == BUILD || this == DEPOSIT || this == PROSPECT;
+        return this == MINE || this == FARM || this == BUILD || this == DEPOSIT || this == GUIDE || isTrip();
     }
 
     /** Takes him a long way off, and back to the owner afterwards. */
     public boolean isTrip() {
-        return this == PROSPECT || this == CHOP || this == HUNT;
+        return this == PROSPECT || this == CHOP || this == HUNT || this == RODS || this == PEARLS || this == BARTER || this == FETCH || this == POWDER;
     }
 
     public String key() {

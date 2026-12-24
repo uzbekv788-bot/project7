@@ -42,6 +42,10 @@ public final class ClientShow {
             list(minecraft);
             return;
         }
+        if ("adventure".equals(System.getenv("SELFTEST_ONLY"))) {
+            adventure(minecraft);
+            return;
+        }
         if ("marker".equals(System.getenv("SELFTEST_ONLY"))) {
             marker(minecraft);
             return;
@@ -186,6 +190,61 @@ public final class ClientShow {
         } else if (time == 220 + voices.length * 30) {
             dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
             minecraft.stop();
+        }
+    }
+
+    /** The new page of the menu, and the key that points at an ore. */
+    private static void adventure(Minecraft minecraft) {
+        double x = 1003.5D;
+        double z = -34.5D;
+        switch (time) {
+            case 60 -> server(minecraft, player -> {
+                ServerLevel level = player.serverLevel();
+                level.setDayTime(5000);
+                level.getServer().setDifficulty(net.minecraft.world.Difficulty.PEACEFUL, true);
+                player.teleportTo(level, x, level.getMinBuildHeight() + 4, z, 0.0F, -35.0F);
+                net.minecraft.core.BlockPos ore = player.blockPosition().offset(0, 9, 11);
+                for (net.minecraft.core.BlockPos pos : net.minecraft.core.BlockPos.betweenClosed(ore.offset(-4, 0, -3), ore.offset(4, 2, 4))) {
+                    level.setBlock(pos, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 2);
+                }
+                level.setBlock(ore.offset(0, 0, -3), net.minecraft.world.level.block.Blocks.DIAMOND_ORE.defaultBlockState(), 2);
+            });
+            case 140 -> server(minecraft, player -> {
+                CompanionEntity companion = Companions.hire(player, null);
+                companion.storage().addItem(new ItemStack(Items.IRON_PICKAXE));
+                companion.storage().addItem(new ItemStack(Items.COBBLESTONE, 40));
+                Compat.openMenu(player, companion);
+            });
+            case 180 -> shot(minecraft, "adv1_menu");
+            case 185 -> press(minecraft, "naparnik.button.adventure");
+            case 200 -> shot(minecraft, "adv2_page");
+            case 205 -> press(minecraft, "naparnik.button.back");
+            case 210 -> press(minecraft, "naparnik.button.build");
+            case 225 -> shot(minecraft, "adv3_build");
+            case 230 -> minecraft.player.closeContainer();
+            case 240 -> {
+                net.minecraft.world.phys.Vec3 eye = minecraft.player.getEyePosition();
+                net.minecraft.world.phys.Vec3 way = new net.minecraft.world.phys.Vec3(x, minecraft.player.getY() + 9.5D, z + 8.0D).subtract(eye);
+                minecraft.player.setYRot((float) Math.toDegrees(Math.atan2(-way.x, way.z)));
+                minecraft.player.setXRot((float) -Math.toDegrees(Math.atan2(way.y, Math.sqrt(way.x * way.x + way.z * way.z))));
+            }
+            case 250 -> dev.naparnik.client.Pointer.point(minecraft);
+            case 262 -> {
+                Companions.loaded(minecraft.getSingleplayerServer().getPlayerList().getPlayers().get(0)).stream().findFirst()
+                        .ifPresent(c -> dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT order after pointing {} {}", c.order(), c.busyWith()));
+                shot(minecraft, "adv4_point");
+            }
+            case 330 -> shot(minecraft, "adv5_climb");
+            case 600 -> {
+                dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT diamonds {}", minecraft.getSingleplayerServer().getPlayerList().getPlayers().get(0).getInventory().countItem(Items.DIAMOND));
+                shot(minecraft, "adv6_done");
+            }
+            case 615 -> {
+                dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
+                minecraft.stop();
+            }
+            default -> {
+            }
         }
     }
 

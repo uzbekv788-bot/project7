@@ -22,6 +22,11 @@ public final class BlockSense {
             Blocks.MAGMA_BLOCK, Blocks.END_STONE, Blocks.MOSS_BLOCK, Blocks.MOSS_CARPET, Blocks.SCULK, Blocks.SCULK_VEIN,
             Blocks.COBWEB, Blocks.GLOW_LICHEN, Blocks.BROWN_MUSHROOM_BLOCK, Blocks.RED_MUSHROOM_BLOCK, Blocks.MUSHROOM_STEM);
 
+    /** What old fortresses and bastions are built of. */
+    private static final Set<Block> RUINS = Set.of(Blocks.NETHER_BRICKS, Blocks.NETHER_BRICK_FENCE, Blocks.NETHER_BRICK_STAIRS, Blocks.POLISHED_BLACKSTONE_BRICKS,
+            Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS, Blocks.CHISELED_POLISHED_BLACKSTONE, Blocks.POLISHED_BLACKSTONE, Blocks.POLISHED_BASALT,
+            Blocks.BLACKSTONE_STAIRS, Blocks.BLACKSTONE_SLAB, Blocks.POLISHED_BLACKSTONE_BRICK_STAIRS, Blocks.POLISHED_BLACKSTONE_BRICK_SLAB);
+
     private BlockSense() {
     }
 
@@ -48,6 +53,10 @@ public final class BlockSense {
         return state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.BASE_STONE_NETHER) || state.is(BlockTags.DIRT)
                 || state.is(BlockTags.SAND) || state.is(BlockTags.TERRACOTTA) || state.is(BlockTags.NYLIUM)
                 || isNaturalLeaves(state) || NATURAL.contains(state.getBlock()) || isOre(state) || isSmallPlant(state);
+    }
+
+    public static boolean isRuinWall(BlockState state) {
+        return RUINS.contains(state.getBlock());
     }
 
     /** Grass, flowers, mushrooms, saplings, vines: anything without a hitbox that just stands in the way. */

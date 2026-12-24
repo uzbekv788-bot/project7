@@ -33,6 +33,7 @@ public final class SelfTestHook {
                 level.addNewPlayer(player);
                 return player;
             };
+            AdventureTest.fireResistancePotion = () -> net.minecraft.world.item.alchemy.PotionContents.createItemStack(net.minecraft.world.item.Items.SPLASH_POTION, net.minecraft.world.item.alchemy.Potions.FIRE_RESISTANCE);
             SelfTest.thrower = (item, player) -> item.setThrower(player);
             SelfTest.tick(event.getServer());
         }

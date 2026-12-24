@@ -80,6 +80,12 @@ public abstract class PlatformCompanion extends PathfinderMob {
         return false;
     }
 
+    /** Nor does the portal of the End take him along by itself. */
+    @Override
+    public boolean canChangeDimensions() {
+        return false;
+    }
+
     public abstract SimpleContainer storage();
 
     /** Lets other mods see the bag; this is where TaCZ looks for ammunition. */

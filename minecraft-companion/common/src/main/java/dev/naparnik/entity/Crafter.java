@@ -53,6 +53,60 @@ public final class Crafter {
         companion.stash(new ItemStack(Items.IRON_INGOT, missing));
     }
 
+    /** Raw gold into ingots, eight to a coal, in the same way. False if he has got none, or nothing to smelt it with. */
+    public static boolean smeltGold(CompanionEntity companion) {
+        Hands hands = companion.hands();
+        int raw = Math.min(8, hands.count(stack -> stack.is(Items.RAW_GOLD)));
+        if (raw == 0 || hands.count(stack -> stack.is(ItemTags.COALS)) < 1 || hands.count(stack -> stack.is(ItemTags.STONE_CRAFTING_MATERIALS)) < 8) {
+            return hands.count(stack -> stack.is(Items.GOLD_NUGGET)) >= 9 && craft(companion, Items.GOLD_INGOT, 1, stack -> stack.is(Items.GOLD_NUGGET), 9, 0);
+        }
+        take(companion, stack -> stack.is(Items.RAW_GOLD), raw);
+        take(companion, stack -> stack.is(ItemTags.COALS), 1);
+        companion.stash(new ItemStack(Items.GOLD_INGOT, raw));
+        return true;
+    }
+
+    /** The other half of a cartridge: all the raw copper he can find coal for. */
+    public static void smeltCopper(CompanionEntity companion) {
+        Hands hands = companion.hands();
+        while (hands.count(stack -> stack.is(Items.RAW_COPPER)) > 0 && hands.count(stack -> stack.is(ItemTags.COALS)) > 2 && hands.count(stack -> stack.is(ItemTags.STONE_CRAFTING_MATERIALS)) >= 8) {
+            int raw = Math.min(8, hands.count(stack -> stack.is(Items.RAW_COPPER)));
+            take(companion, stack -> stack.is(Items.RAW_COPPER), raw);
+            take(companion, stack -> stack.is(ItemTags.COALS), 1);
+            companion.stash(new ItemStack(Items.COPPER_INGOT, raw));
+        }
+    }
+
+    /** Something golden to wear, so that the piglins leave the owner alone. */
+    public static boolean craftGoldenBoots(CompanionEntity companion) {
+        while (hands(companion).count(stack -> stack.is(Items.GOLD_INGOT)) < 4) {
+            if (!smeltGold(companion)) {
+                return false;
+            }
+        }
+        return craft(companion, Items.GOLDEN_BOOTS, 1, stack -> stack.is(Items.GOLD_INGOT), 4, 0);
+    }
+
+    private static Hands hands(CompanionEntity companion) {
+        return companion.hands();
+    }
+
+    /** To light a portal. */
+    public static boolean craftLighter(CompanionEntity companion) {
+        Hands hands = companion.hands();
+        if (hands.count(stack -> stack.is(Items.FLINT)) < 1) {
+            return false;
+        }
+        smeltIron(companion, 1);
+        if (hands.count(stack -> stack.is(Items.IRON_INGOT)) < 1) {
+            return false;
+        }
+        take(companion, stack -> stack.is(Items.FLINT), 1);
+        take(companion, stack -> stack.is(Items.IRON_INGOT), 1);
+        companion.stash(new ItemStack(Items.FLINT_AND_STEEL));
+        return true;
+    }
+
     /** How many sticks there are in his bag, counting those he could still make. */
     public static int sticks(CompanionEntity companion) {
         Hands hands = companion.hands();

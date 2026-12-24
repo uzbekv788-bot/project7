@@ -28,6 +28,7 @@ public final class CompanionStore {
 
     private final Map<UUID, Entry> entries = new LinkedHashMap<>();
     private final Set<UUID> greeted = new HashSet<>();
+    private final Map<UUID, Doors> doors = new LinkedHashMap<>();
     private final Runnable onChange;
 
     public CompanionStore(Runnable onChange) {
@@ -57,6 +58,10 @@ public final class CompanionStore {
         return result;
     }
 
+    Doors doors(UUID owner) {
+        return doors.computeIfAbsent(owner, id -> new Doors());
+    }
+
     /** Remembers that the player already got the starter gift. Returns false if they had it before. */
     boolean greet(UUID player) {
         boolean first = greeted.add(player);
@@ -79,6 +84,10 @@ public final class CompanionStore {
             entry.generation = saved.getInt("Generation");
             entry.following = saved.getBoolean("Following");
             entry.snapshot = saved.getCompound("Snapshot");
+        }
+        ListTag portals = tag.getList("Portals", Tag.TAG_COMPOUND);
+        for (int i = 0; i < portals.size(); i++) {
+            doors.put(portals.getCompound(i).getUUID("Owner"), Doors.load(portals.getCompound(i).getList("Doors", Tag.TAG_COMPOUND)));
         }
         ListTag players = tag.getList("Greeted", Tag.TAG_COMPOUND);
         for (int i = 0; i < players.size(); i++) {
@@ -105,6 +114,14 @@ public final class CompanionStore {
             players.add(saved);
         }
         tag.put("Greeted", players);
+        ListTag portals = new ListTag();
+        doors.forEach((owner, known) -> {
+            CompoundTag saved = new CompoundTag();
+            saved.putUUID("Owner", owner);
+            saved.put("Doors", known.save());
+            portals.add(saved);
+        });
+        tag.put("Portals", portals);
         return tag;
     }
 }

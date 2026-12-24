@@ -58,6 +58,12 @@ public abstract class PlatformCompanion extends PathfinderMob {
         return false;
     }
 
+    /** Nor does the portal of the End take him along by itself. */
+    @Override
+    public boolean canUsePortal(boolean allowPassengers) {
+        return false;
+    }
+
     public abstract SimpleContainer storage();
 
     @Nullable

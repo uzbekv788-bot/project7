@@ -43,7 +43,7 @@ import java.util.function.Supplier;
 
 /** Runs on a flat dedicated server: gives companions real work and checks the world afterwards. Dev only. */
 public final class SelfTest {
-    private record Case(String name, int deadline, BooleanSupplier passed, Supplier<String> state) {
+    record Case(String name, int deadline, BooleanSupplier passed, Supplier<String> state) {
     }
 
     /** Makes a fake player that is known to the level, so companions can find their owner. */
@@ -52,12 +52,12 @@ public final class SelfTest {
     /** setThrower() takes a UUID in 1.20 and an entity in 1.21. */
     public static java.util.function.BiConsumer<ItemEntity, ServerPlayer> thrower;
 
-    private static final List<Case> CASES = new ArrayList<>();
-    private static ServerLevel level;
-    private static int time;
+    static final List<Case> CASES = new ArrayList<>();
+    static ServerLevel level;
+    static int time;
     private static int ground;
     private static int failures;
-    private static int slot;
+    static int slot;
 
     private SelfTest() {
     }
@@ -109,7 +109,7 @@ public final class SelfTest {
 
     // ------------------------------------------------------------------ helpers
 
-    private static void check(String name, boolean ok) {
+    static void check(String name, boolean ok) {
         if (ok) {
             Naparnik.LOG.info("SELFTEST PASS {}", name);
         } else {
@@ -119,7 +119,7 @@ public final class SelfTest {
     }
 
     /** Every case gets its own stretch of land, loaded for good. Returns the player's feet position. */
-    private static BlockPos arena() {
+    static BlockPos arena() {
         int x = 1000 + slot++ * 160;
         for (int cx = -3; cx <= 3; cx++) {
             for (int cz = -3; cz <= 3; cz++) {
@@ -131,13 +131,13 @@ public final class SelfTest {
         return new BlockPos(x, ground, 0);
     }
 
-    private static ServerPlayer player(BlockPos pos, String name) {
+    static ServerPlayer player(BlockPos pos, String name) {
         ServerPlayer player = playerFactory.apply(level, name);
         player.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, 0.0F, 0.0F); // facing south, +z
         return player;
     }
 
-    private static CompanionEntity hire(ServerPlayer player) {
+    static CompanionEntity hire(ServerPlayer player) {
         CompanionEntity companion = Companions.hire(player, null);
         if (companion == null) {
             throw new IllegalStateException("not hired");
@@ -145,13 +145,13 @@ public final class SelfTest {
         return companion;
     }
 
-    private static void fill(BlockPos from, BlockPos to, BlockState state) {
+    static void fill(BlockPos from, BlockPos to, BlockState state) {
         for (BlockPos pos : BlockPos.betweenClosed(from, to)) {
             level.setBlock(pos, state, Block.UPDATE_CLIENTS);
         }
     }
 
-    private static int count(CompanionEntity companion, Item item) {
+    static int count(CompanionEntity companion, Item item) {
         return companion.hands().count(stack -> stack.is(item));
     }
 
@@ -166,7 +166,7 @@ public final class SelfTest {
     }
 
     /** Always true: a look at him now and then while a case is running. */
-    private static boolean dbg(String name, CompanionEntity companion) {
+    static boolean dbg(String name, CompanionEntity companion) {
         trace(name, companion);
         if (time % Integer.parseInt(System.getenv().getOrDefault("DBG_EVERY", "100")) == 0) {
             Naparnik.LOG.info("DBG {} {}", name, describe(companion).split(" dir=")[0]);
@@ -174,7 +174,7 @@ public final class SelfTest {
         return true;
     }
 
-    private static String describe(CompanionEntity companion) {
+    static String describe(CompanionEntity companion) {
         StringBuilder bag = new StringBuilder();
         for (int i = 0; i < companion.storage().getContainerSize(); i++) {
             ItemStack stack = companion.storage().getItem(i);
@@ -259,6 +259,23 @@ public final class SelfTest {
         }
         if ("new".equals(System.getenv("SELFTEST_ONLY"))) {
             partners();
+            return;
+        }
+        if ("nether".equals(System.getenv("SELFTEST_ONLY"))) {
+            level = level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+            AdventureTest.nether();
+            return;
+        }
+        if ("portal-again".equals(System.getenv("SELFTEST_ONLY"))) { // in the world the part "portal" has left behind
+            AdventureTest.afterRestart();
+            return;
+        }
+        if ("portal".equals(System.getenv("SELFTEST_ONLY"))) {
+            AdventureTest.portals();
+            return;
+        }
+        if ("adventure".equals(System.getenv("SELFTEST_ONLY"))) {
+            AdventureTest.overworld();
             return;
         }
         if ("house".equals(System.getenv("SELFTEST_ONLY"))) {
@@ -465,7 +482,7 @@ public final class SelfTest {
                 new Beat("introduces himself", () -> { }, Voice.MY_NAME),
                 new Beat("is hit by the owner", () -> companion.hurt(level.damageSources().playerAttack(owner), 1.0F), Voice.HUG_OR_HIT),
                 new Beat("does not repeat himself", () -> companion.hurt(level.damageSources().playerAttack(owner), 1.0F), null),
-                new Beat("is told to stay", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_BYE),
+                new Beat("is told to stay", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_WELL),
                 new Beat("has no home to lead to", () -> Actions.perform(companion, owner, Action.LEAD_HOME), Voice.MAYBE_NOT),
                 new Beat("gets bread", () -> {
                     ItemEntity bread = new ItemEntity(level, companion.getX() + 0.5D, companion.getY(), companion.getZ(), new ItemStack(Items.BREAD));
@@ -482,10 +499,10 @@ public final class SelfTest {
                 new Beat("answers mine", () -> Actions.perform(companion, owner, Action.MINE), Voice.POINT_TAKEN),
                 new Beat("answers mine again", () -> Actions.perform(companion, owner, Action.MINE), Voice.POINT_TAKEN),
                 new Beat("answers in the middle of a sentence", () -> {
-                    companion.shoutNow(Voice.OKAY_BYE);
+                    companion.shoutNow(Voice.OKAY_WELL);
                     Actions.perform(companion, owner, Action.FOLLOW);
                 }, Voice.NO_PROBLEM),
-                new Beat("answers stay again", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_BYE),
+                new Beat("answers stay again", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_WELL),
                 new Beat("answers a chat order", () -> ChatEar.hear(owner, "за мной"), Voice.NO_PROBLEM),
                 new Beat("answers a question", () -> Actions.perform(companion, owner, Action.STATUS), Voice.NO_PROBLEM),
                 new Beat("is called", () -> Companions.callAll(owner), Voice.HI),
@@ -1982,9 +1999,13 @@ public final class SelfTest {
         level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(true, level.getServer());
         level.setDayTime(1000);
         String speed = System.getenv("PLAY_SPEED");
+        boolean nether = String.valueOf(System.getenv("PLAY_SCRIPT")).startsWith("nether") || "nethome".equals(System.getenv("PLAY_SCRIPT"));
+        if (nether) {
+            level = level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        }
         for (int i = 0; i < Integer.parseInt(System.getenv().getOrDefault("PLAYERS", "2")); i++) {
-            var forest = level.findClosestBiome3d(biome -> biome.is(net.minecraft.tags.BiomeTags.IS_FOREST), new BlockPos(i * 1500, 64, 0), 3000, 32, 64);
-            BlockPos feet = dryLand(forest == null ? new BlockPos(i * 1500, 64, 0) : forest.getFirst());
+            var forest = nether ? null : level.findClosestBiome3d(biome -> biome.is(net.minecraft.tags.BiomeTags.IS_FOREST), new BlockPos(i * 1500, 64, 0), 3000, 32, 64);
+            BlockPos feet = nether ? netherLand(new BlockPos(i * 1500, 64, 0)) : dryLand(forest == null ? new BlockPos(i * 1500, 64, 0) : forest.getFirst());
             ServerPlayer owner = player(feet, "gamer" + i);
             owner.setOnGround(true);
             CompanionEntity companion = hire(owner);
@@ -1992,6 +2013,12 @@ public final class SelfTest {
             companion.storage().addItem(GunRange.gun("glock_17"));
             for (int k = 0; k < 4; k++) {
                 companion.storage().addItem(GunRange.ammo("glock_17"));
+            }
+            if (nether) {
+                owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.GOLDEN_HELMET));
+                AdventureTest.armUp(companion);
+                companion.setHome(feet);
+                companion.storage().addItem(new ItemStack(Items.GOLD_INGOT, 12));
             }
             Play play = new Play(owner, companion, "play" + i);
             PLAYS.put(owner, play);
@@ -2001,6 +2028,21 @@ public final class SelfTest {
         if (speed != null) {
             level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(), "tick sprint 100000");
         }
+    }
+
+    private static BlockPos netherLand(BlockPos from) {
+        for (int i = 0; i < 900; i++) {
+            BlockPos column = from.offset((i % 30 - 15) * 5, 0, (i / 30 - 15) * 5);
+            level.getChunk(column);
+            for (int y = 40; y < 100; y++) {
+                BlockPos pos = column.atY(y);
+                if (dev.naparnik.entity.BlockSense.isFloor(level, pos.below()) && java.util.stream.IntStream.rangeClosed(0, 3).allMatch(up -> level.getBlockState(pos.above(up)).isAir())
+                        && BlockPos.betweenClosedStream(pos.offset(-3, -1, -3), pos.offset(3, -1, 3)).allMatch(ground -> dev.naparnik.entity.BlockSense.isFloor(level, ground))) {
+                    return pos;
+                }
+            }
+        }
+        return from;
     }
 
     private static BlockPos dryLand(BlockPos from) {
@@ -2019,6 +2061,8 @@ public final class SelfTest {
         Play play = PLAYS.get(player);
         if (play != null) {
             play.heard(message);
+        } else if ("portal".equals(System.getenv("SELFTEST_ONLY"))) {
+            Naparnik.LOG.info("HEARD at {} {}: {}", time, player.getGameProfile().getName(), message.toString().replaceAll(".*key='(naparnik.say[^']*)'.*", "$1"));
         }
     }
 

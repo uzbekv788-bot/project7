@@ -105,8 +105,6 @@ public final class ProspectJob implements Job {
     @Nullable
     private BlockPos prize;
     private final Set<BlockPos> tried = new HashSet<>();
-    @Nullable
-    private BlockPos rubble;
     /** Stones he wants to have before he sets out for it. */
     private int need;
     /** Something has drawn him away from the face, and he is on his way back to it. */
@@ -458,38 +456,10 @@ public final class ProspectJob implements Job {
         return OreKind.of(state) == OreKind.DIAMOND;
     }
 
-    /** Stones for a bridge or steps, out of the walls around him. False if there are none within reach. */
-    private boolean gatherRubble() {
-        BlockPos feet = companion.blockPosition();
-        if (rubble == null || !BlockSense.isNatural(level.getBlockState(rubble))) {
-            rubble = null;
-            for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-3, 0, -3), feet.offset(3, 3, 3))) {
-                BlockState state = level.getBlockState(pos);
-                if (state.is(BlockTags.BASE_STONE_OVERWORLD) && hands.canHarvest(state) && hands.distanceTo(pos, false) < Hands.REACH && hands.obstacleTo(pos) == null
-                        && (rubble == null || pos.distSqr(feet) < rubble.distSqr(feet))) {
-                    rubble = pos.immutable();
-                }
-            }
-        }
-        if (rubble == null) {
-            return false;
-        }
-        companion.getNavigation().stop();
-        Hands.Dig result = hands.dig(rubble);
-        if (result != Hands.Dig.WORKING) {
-            if (result == Hands.Dig.DONE) {
-                hands.sealLava(rubble);
-                hands.sealWater(rubble);
-            }
-            rubble = null;
-        }
-        return result != Hands.Dig.FAILED;
-    }
-
     /** Cuts his way to it, however it may be hidden. */
     private void fetch() {
         remember();
-        if (++time < 1200 && hands.count(ItemSense::isFiller) < need && gatherRubble()) {
+        if (++time < 1200 && hands.count(ItemSense::isFiller) < need && hands.gatherRubble()) {
             return;
         }
         boolean gone = !BlockSense.isOre(level.getBlockState(prize));
@@ -731,8 +701,10 @@ public final class ProspectJob implements Job {
         }
         Player owner = companion.owner();
         if (owner == null) {
-            companion.getNavigation().stop();
-            return; // waits until they are back in the game
+            if (!companion.bringAcross(parcel())) {
+                companion.getNavigation().stop(); // waits until they are back in the game
+            }
+            return;
         }
         if (!companion.isAwayFrom(owner)) {
             stage = Stage.REPORT;
@@ -879,6 +851,19 @@ public final class ProspectJob implements Job {
             index = 0;
             stuck = 0;
         }
+    }
+
+    private Map<Item, Integer> parcel() {
+        Map<Item, Integer> things = new LinkedHashMap<>();
+        int coal = OreList.carried(OreKind.COAL, hands);
+        for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+            ItemStack stack = companion.storage().getItem(i);
+            if (!stack.isEmpty() && ItemSense.isMined(stack)) {
+                things.merge(stack.getItem(), stack.getCount(), Integer::sum);
+            }
+        }
+        things.computeIfPresent(Items.COAL, (item, count) -> coal > 0 ? Math.min(coal, count) : null);
+        return things;
     }
 
     /** Everything he has dug up, except for a little coal for his own torches. */

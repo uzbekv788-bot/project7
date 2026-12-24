@@ -84,6 +84,40 @@ public final class Compat {
                 companion.getDisplayName()), buffer -> buffer.writeVarInt(companion.getId()));
     }
 
+    /** What is in a potion, also in a splash potion. */
+    public static java.util.List<net.minecraft.world.effect.MobEffectInstance> potionEffects(ItemStack stack) {
+        return net.minecraft.world.item.alchemy.PotionUtils.getMobEffects(stack);
+    }
+
+    public static boolean isFireResistance(net.minecraft.world.effect.MobEffectInstance effect) {
+        return effect.getEffect() == net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE;
+    }
+
+    /** Whether the player has got this advancement of the game itself. */
+    public static boolean hasDone(ServerPlayer player, String advancement) {
+        net.minecraft.advancements.Advancement found = player.server.getAdvancements().getAdvancement(new ResourceLocation(advancement));
+        return found != null && player.getAdvancements().getOrStartProgress(found).isDone();
+    }
+
+    /** The structure that begins in this chunk, without generating the whole chunk. */
+    @javax.annotation.Nullable
+    public static net.minecraft.world.level.levelgen.structure.StructureStart structureStart(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos,
+                                                                                           net.minecraft.world.level.levelgen.structure.Structure structure) {
+        return level.getChunk(pos.getX() >> 4, pos.getZ() >> 4, net.minecraft.world.level.chunk.ChunkStatus.STRUCTURE_STARTS).getStartForStructure(structure);
+    }
+
+    /** Whether this block is part of an old Nether fortress or bastion. */
+    public static boolean isRuin(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
+        var structures = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        for (var key : java.util.List.of(net.minecraft.world.level.levelgen.structure.BuiltinStructures.FORTRESS, net.minecraft.world.level.levelgen.structure.BuiltinStructures.BASTION_REMNANT)) {
+            var structure = structures.get(key);
+            if (structure != null && level.structureManager().getStructureWithPieceAt(pos, structure).isValid()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static CompanionStore store(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(Data::load, Data::new, Naparnik.MOD_ID).store;
     }

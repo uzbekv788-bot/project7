@@ -14,6 +14,10 @@ import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
@@ -70,9 +74,13 @@ final class TargetPicker {
         LivingEntity monster = mostDangerous(current);
         if (monster != null) {
             companion.setTarget(monster);
-        } else if (current == null && companion.order() == Order.HUNT) {
+        } else if (current == null && isHunting()) {
             companion.setTarget(nearestGame());
         }
+    }
+
+    private boolean isHunting() {
+        return companion.order() == Order.HUNT || companion.order() == Order.RODS || companion.order() == Order.PEARLS || companion.order() == Order.POWDER;
     }
 
     /** The owner attacks somebody: join in. Golems are fair game too if the owner started it. */
@@ -130,8 +138,22 @@ final class TargetPicker {
                 best = mob;
             }
         }
+        if (best == null) {
+            best = distantGhast();
+        }
         // Do not drop somebody he was told to attack for a monster that minds its own business.
         return current != null && !(current instanceof Mob mob && isThreat(mob)) && (best == null || !threatensUs(best)) ? null : best;
+    }
+
+    /** They shoot from far away, and so does he if he has got something to shoot with. */
+    @Nullable
+    private LivingEntity distantGhast() {
+        if (companion.level().dimension() != Level.NETHER) {
+            return null;
+        }
+        return companion.level().getEntitiesOfClass(Ghast.class, companion.getBoundingBox().inflate(GIVE_UP - 2.0D),
+                        ghast -> ghast.isAlive() && !isIgnored(ghast) && threatensUs(ghast) && companion.gun().findUsableGun(ghast) != -2 && companion.getSensing().hasLineOfSight(ghast))
+                .stream().min(Comparator.comparingDouble(companion::distanceToSqr)).orElse(null);
     }
 
     /** Lower is worse: the distance to him, with a bonus for whoever is after the owner. */
@@ -159,8 +181,8 @@ final class TargetPicker {
         if (threatensUs(mob)) {
             return companion.stance() == Stance.AGGRESSIVE || companion.distanceToSqr(mob) < 100.0D || owner != null && mob.distanceToSqr(owner) < 100.0D;
         }
-        if (companion.stance() != Stance.AGGRESSIVE || mob instanceof NeutralMob || mob instanceof EnderMan || !(mob instanceof Enemy)) {
-            return false; // do not pick a fight with calm ones
+        if (companion.stance() != Stance.AGGRESSIVE || mob instanceof NeutralMob || mob instanceof EnderMan || mob instanceof Piglin || !(mob instanceof Enemy)) {
+            return false; // do not pick a fight with calm ones, all their friends would come
         }
         boolean near = owner == null || !companion.isWithOwner() || mob.distanceTo(owner) < LEASH || mob.distanceTo(companion) < 8.0F;
         return near && visible;
@@ -174,7 +196,12 @@ final class TargetPicker {
     }
 
     boolean isHuntable(Mob mob) {
-        return mob.isAlive() && isAllowed(mob) && !isIgnored(mob) && isGame(mob);
+        return mob.isAlive() && isAllowed(mob) && !isIgnored(mob) && switch (companion.order()) {
+            case RODS -> mob instanceof Blaze;
+            case PEARLS -> mob instanceof EnderMan;
+            case POWDER -> mob instanceof Creeper || mob instanceof Ghast;
+            default -> isGame(mob);
+        };
     }
 
     private static boolean isGame(Mob mob) {

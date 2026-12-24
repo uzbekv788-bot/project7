@@ -69,6 +69,8 @@ final class Play {
     private int pressedAt = -1;
     private int saidBefore;
     private int saidLines;
+    private int inLava;
+    private final List<String> recent = new ArrayList<>();
     private Action pressed;
     private Order lastOrder;
     private boolean pressing;
@@ -207,6 +209,49 @@ final class Play {
 
     void writeScript() {
         BooleanSupplier never = () -> false;
+        if ("nether-steps".equals(System.getenv("PLAY_SCRIPT"))) { // seed 43: up a ledge they have jumped down from
+            then("arrives", null, Mood.STILL, 100, never);
+            when("down there", Mood.STILL, 40, () -> {
+                owner.setPos(-209.5D, 63.0D, -425.5D);
+                pat.teleportTo(-210.5D, 63.0D, -426.5D);
+            });
+            when("knows the way", Mood.STILL, 10, () -> {
+                List<BlockPos> way = pat.trail().here();
+                way.clear();
+                way.addAll(List.of(pat.homeHere(), new BlockPos(-209, 75, -417), new BlockPos(-209, 71, -423), pat.blockPosition()));
+            });
+            then("lead home", Action.LEAD_HOME, Mood.WITH_HIM, 1200, () -> pat.order() != Order.LEAD);
+            return;
+        }
+        if ("nether-lost".equals(System.getenv("PLAY_SCRIPT"))) { // seed 42: the owner waits on a hill, and he is down in a valley
+            then("arrives", null, Mood.STILL, 100, never);
+            when("the owner is over there", Mood.STILL, 60, () -> { owner.setPos(-119.5D, 70.0D, -284.5D); pat.teleportTo(-118.5D, 70.0D, -286.5D); });
+            when("he is lost", Mood.STILL, 60, () -> { pat.setOrder(Order.STAY); pat.teleportTo(-106.5D, 49.0D, -328.5D); });
+            then("lead home", Action.LEAD_HOME, Mood.WITH_HIM, 9000, () -> pat.order() != Order.LEAD);
+            then("the end", Action.FOLLOW, Mood.STILL, 100, never);
+            return;
+        }
+        if ("nethome".equals(System.getenv("PLAY_SCRIPT"))) {
+            then("arrives", null, Mood.STILL, 100, never);
+            then("to the fortress", Action.RODS, Mood.WITH_HIM, 6000, () -> pat.order() != Order.GUIDE);
+            then("follow in the fortress", Action.FOLLOW, Mood.OWN_BUSINESS, 1200, never);
+            then("lead home", Action.LEAD_HOME, Mood.WITH_HIM, 9000, () -> pat.order() != Order.LEAD);
+            then("the end", Action.FOLLOW, Mood.STILL, 100, never);
+            return;
+        }
+        if ("nether".equals(System.getenv("PLAY_SCRIPT"))) {
+            then("arrives", null, Mood.STILL, 200, never);
+            then("what next", Action.NEXT_STEP, Mood.STILL, 40, never);
+            then("to the fortress", Action.RODS, Mood.WITH_HIM, 24000, () -> pat.order() != Order.GUIDE);
+            then("blaze rods", null, Mood.WITH_HIM, 6000, () -> pat.order() == Order.FOLLOW);
+            then("follow in the fortress", Action.FOLLOW, Mood.OWN_BUSINESS, 900, never);
+            then("trade", Action.BARTER, Mood.STILL, 4000, () -> pat.order() == Order.FOLLOW);
+            then("to the warped forest", Action.WARPED_FOREST, Mood.WITH_HIM, 14000, () -> pat.order() != Order.GUIDE);
+            then("pearls", Action.PEARLS, Mood.STILL, 5000, () -> pat.order() == Order.FOLLOW);
+            then("lead home", Action.LEAD_HOME, Mood.WITH_HIM, 9000, () -> pat.order() != Order.LEAD);
+            then("the end", Action.FOLLOW, Mood.STILL, 100, never);
+            return;
+        }
         if ("voice".equals(System.getenv("PLAY_SCRIPT"))) {
             everyLine();
             return;
@@ -273,6 +318,9 @@ final class Play {
     private static int stumbles;
 
     private void fault(String kind, String text) {
+        if (kind.equals("stands about")) {
+            recent.subList(Math.max(0, recent.size() - 12), recent.size()).forEach(line -> note("BEFORE " + line));
+        }
         faults.merge(kind, 1, Integer::sum);
         note("!! " + kind + ": " + text);
     }
@@ -386,12 +434,16 @@ final class Play {
             pat.wishes().want(OreKind.IRON, 8);
             pat.wishes().want(OreKind.DIAMOND, 2);
         }
+        long begin = System.nanoTime();
         saidBefore = pat.wit().said();
         pressed = action;
         pressedAt = age;
         pressing = true;
         Actions.perform(pat, owner, action);
         lastOrder = pat.order();
+        if (System.nanoTime() - begin > 1_000_000_000L) {
+            fault("the game stands still", action + " takes " + (System.nanoTime() - begin) / 1_000_000L + " ms");
+        }
         pressing = false;
     }
 
@@ -405,6 +457,27 @@ final class Play {
     }
 
     private void watch() {
+        recent.add(String.format(java.util.Locale.ROOT, "%.2f %.2f %.2f %s below %s own %s target %s %s", pat.getX(), pat.getY(), pat.getZ(), pat.onGround() ? "ground" : "air",
+                level.getBlockState(pat.blockPosition().below()).getBlock().getDescriptionId(), pat.hands().isOwn(pat.blockPosition().below()), pat.getTarget() == null ? "-" : pat.getTarget().getType().toShortString(), pat.busyWith()));
+        if ("nether-steps".equals(System.getenv("PLAY_SCRIPT")) && pat.order() == Order.LEAD) {
+            note("STEP " + recent.get(recent.size() - 1));
+        }
+        if (recent.size() > 50) {
+            recent.remove(0);
+        }
+        if (step != null && step.name.equals(System.getenv("PLAY_TRACE")) && age % 20 == 0) {
+            StringBuilder near = new StringBuilder();
+            for (Mob mob : level.getEntitiesOfClass(Mob.class, pat.getBoundingBox().inflate(48.0D, 24.0D, 48.0D), mob -> mob != pat)) {
+                near.append(' ').append(mob.getType().toShortString()).append(' ').append(mob.blockPosition().toShortString()).append(pat.hasLineOfSight(mob) ? " seen" : "").append(" hp ").append((int) mob.getHealth());
+            }
+            note("TRACE " + recent.get(recent.size() - 1) + " |" + near);
+        }
+        if (pat.isInLava() && ++inLava % 10 == 1) {
+            fault("in the lava", where());
+            if (inLava == 1 || inLava % 400 == 1) {
+                recent.forEach(line -> note("BEFORE " + line));
+            }
+        }
         if (pat.wit().said() != saidLines) {
             saidLines = pat.wit().said();
             if (saidLines > 0 && pat.wit().last() != null) {

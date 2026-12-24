@@ -25,7 +25,7 @@ public enum Voice {
     /** An explosion, or a crowd all at once. */
     OUT_OF_ORDER(3.0F, "line_order", 54, 6000, true),
     /** Told to wait. */
-    OKAY_BYE("line_okay", 42, 0),
+    OKAY_WELL("line_okay", 36, 0),
     /** Gladly does what the owner asks. */
     NO_PROBLEM("line_problem", 14, 0),
     /** A whole list of ores! He goes, but does not feel like it. */

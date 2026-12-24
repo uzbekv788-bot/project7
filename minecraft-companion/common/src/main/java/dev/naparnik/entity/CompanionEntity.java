@@ -37,6 +37,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -50,6 +51,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ShieldItem;
 import net.minecraft.world.level.ChunkPos;
@@ -80,6 +82,32 @@ public class CompanionEntity extends PlatformCompanion {
 
     private final SimpleContainer storage = new SimpleContainer(STORAGE_SIZE);
     private final Trailblazer trailblazer = new Trailblazer(this);
+    private final LavaGuard lava = new LavaGuard(this);
+    private final NetherCare netherCare = new NetherCare(this);
+    /** What the owner has pointed at. */
+    private final java.util.ArrayDeque<BlockPos> marks = new java.util.ArrayDeque<>();
+    /** What he was doing when the owner pointed at something. */
+    @Nullable
+    private Runnable afterMarks;
+    /** Where he is leading the owner. */
+    @Nullable
+    private dev.naparnik.job.Place place;
+    @Nullable
+    private BlockPos destination;
+    @Nullable
+    private dev.naparnik.job.Quarry quarry;
+    /** The portal he is walking to. */
+    @Nullable
+    private dev.naparnik.data.Doors.Door door;
+    private boolean goingBack;
+    /** What he has got for the owner, who is in another world. */
+    private final java.util.Map<Item, Integer> parcel = new java.util.LinkedHashMap<>();
+    private boolean delivering;
+    /** The world to go on working in once he has delivered it. */
+    private String workplace = "";
+    /** What he wants to do there. */
+    @Nullable
+    private Order purpose;
     private final Hands hands = new Hands(this);
     private final GunHandler gun = new GunHandler(this);
     private final Scout scout = new Scout(this);
@@ -195,6 +223,7 @@ public class CompanionEntity extends PlatformCompanion {
         goalSelector.addGoal(1, new LeaveWaterGoal(this));
         goalSelector.addGoal(2, new CombatGoal(this));
         goalSelector.addGoal(2, new NapGoal(this));
+        goalSelector.addGoal(3, new PortalGoal(this));
         goalSelector.addGoal(3, new SaveLootGoal(this));
         goalSelector.addGoal(3, new CallOwnerGoal(this));
         goalSelector.addGoal(4, new PickupGoal(this));
@@ -243,12 +272,12 @@ public class CompanionEntity extends PlatformCompanion {
 
     /** He goes where the owner goes. */
     public boolean isFollowing() {
-        return order() == Order.FOLLOW || catchingUp && (order() == Order.MINE || order().isTrip());
+        return order() == Order.FOLLOW || delivering || catchingUp && (order() == Order.MINE || order().isTrip());
     }
 
     /** He is there to look after the owner, so he does not run off after every monster. */
     boolean isWithOwner() {
-        return isFollowing() || order() == Order.LEAD;
+        return isFollowing() || order() == Order.LEAD || order() == Order.GUIDE;
     }
 
     boolean isCatchingUp() {
@@ -282,6 +311,12 @@ public class CompanionEntity extends PlatformCompanion {
     }
 
     /** The owner has just hit somebody: join in at once. */
+    /** The owner has pointed at this one. False if he would not attack it. */
+    public boolean assistNow(LivingEntity prey) {
+        wakeUp();
+        return !isDowned() && distanceToSqr(prey) < 1600.0D && targets.assist(prey);
+    }
+
     public void assist(LivingEntity prey) {
         if (!isDowned() && !isNapping() && distanceToSqr(prey) < 1600.0D) {
             targets.assist(prey);
@@ -390,6 +425,23 @@ public class CompanionEntity extends PlatformCompanion {
         return entity instanceof OwnableEntity pet && id.equals(pet.getOwnerUUID());
     }
 
+    /** The portals of the game would move him behind our back. He goes through them his own way, see {@link PortalGoal}. */
+    @Override
+    public boolean isOnPortalCooldown() {
+        return true;
+    }
+
+    @Override
+    protected Vec3 maybeBackOffFromEdge(Vec3 step, MoverType mover) {
+        return level().isClientSide || mover != MoverType.SELF || isPassenger() ? step : EdgeGuard.keepOff(this, step);
+    }
+
+    /** Others jump after their enemy from any height. */
+    @Override
+    public int getMaxFallDistance() {
+        return 3;
+    }
+
     public boolean hasInfiniteBlocks() {
         Player owner = owner();
         return owner != null && owner.getAbilities().instabuild;
@@ -403,6 +455,15 @@ public class CompanionEntity extends PlatformCompanion {
             stayLoaded();
         }
         resumeOrder = order;
+        marks.clear();
+        afterMarks = null;
+        place = null;
+        destination = null;
+        purpose = null;
+        door = null;
+        goingBack = false;
+        parcel.clear();
+        delivering = false;
         anchor = blockPosition();
         targetY = Integer.MIN_VALUE;
         errand = null;
@@ -413,9 +474,7 @@ public class CompanionEntity extends PlatformCompanion {
         setCalling(false);
         hands.stopDigging();
         getNavigation().stop();
-        if (order != Order.HUNT) {
-            setTarget(null);
-        }
+        setTarget(null);
         Companions.track(this);
     }
 
@@ -429,6 +488,71 @@ public class CompanionEntity extends PlatformCompanion {
     public void startProspecting(Direction direction) {
         setOrder(Order.PROSPECT);
         this.workDirection = direction;
+    }
+
+    /** One more thing the owner wants him to get, before he goes on with whatever he is doing. */
+    public void fetchMark(BlockPos pos) {
+        if (order() != Order.FETCH) {
+            Order before = order();
+            OreList list = errand;
+            Direction direction = workDirection;
+            int height = targetY;
+            setOrder(Order.FETCH);
+            if (before == Order.PROSPECT && list != null) {
+                afterMarks = () -> startErrand(direction, list);
+            } else if (before == Order.PROSPECT) {
+                afterMarks = () -> startProspecting(direction);
+            } else if (before == Order.MINE) {
+                afterMarks = () -> startMining(direction, height);
+            }
+        }
+        marks.add(pos.immutable());
+    }
+
+    public boolean isMarked(BlockPos pos) {
+        return marks.contains(pos);
+    }
+
+    @Nullable
+    public BlockPos nextMark() {
+        return marks.poll();
+    }
+
+    /** All of it is with the owner. */
+    public void finishMarks() {
+        Runnable next = afterMarks;
+        if (next != null) {
+            next.run();
+        } else {
+            setOrder(Order.FOLLOW);
+        }
+    }
+
+    public void startGuiding(dev.naparnik.job.Place place, BlockPos destination, @Nullable Order purpose) {
+        setOrder(Order.GUIDE);
+        this.place = place;
+        this.destination = destination;
+        this.purpose = purpose;
+        Companions.track(this);
+    }
+
+    /** He has led the owner there. Now for what they have come for. */
+    public void finishGuiding() {
+        Order next = purpose;
+        setOrder(next == null ? Order.FOLLOW : next);
+        if (next != null) {
+            say(next.name().toLowerCase(java.util.Locale.ROOT), 0);
+        }
+    }
+
+    @Nullable
+    public dev.naparnik.job.Place place() {
+        return place;
+    }
+
+    @Nullable
+    public BlockPos destination() {
+        return destination;
     }
 
     /** Off for certain ores. */
@@ -485,6 +609,12 @@ public class CompanionEntity extends PlatformCompanion {
         return trailblazer.toString();
     }
 
+    /** The same straight up a pillar of rubble, or down again. */
+    public void climbTo(Vec3 goal) {
+        getNavigation().stop();
+        trailblazer.tick(goal, false);
+    }
+
     public void stopMakingWay() {
         trailblazer.reset();
     }
@@ -493,6 +623,14 @@ public class CompanionEntity extends PlatformCompanion {
     public String busyWith() {
         return goalSelector.getAvailableGoals().stream().filter(goal -> goal.isRunning()).map(goal -> goal.getGoal().toString())
                 .collect(java.util.stream.Collectors.joining("+")) + (catchingUp ? " catching up" : "");
+    }
+
+    /** Knows where he can get stones, and how many he is going to need. */
+    public dev.naparnik.job.Quarry quarry() {
+        if (quarry == null) {
+            quarry = new dev.naparnik.job.Quarry(this);
+        }
+        return quarry;
     }
 
     /** Interrupts his trip until he stands next to the owner. */
@@ -586,13 +724,18 @@ public class CompanionEntity extends PlatformCompanion {
             getMoveControl().setWantedPosition(steering.x, steering.y, steering.z, 0.95D);
         }
         tickRide();
+        lava.tick();
         if (tickCount % 5 == 0) {
             targets.update();
         }
         if (tickCount % 10 == 0) {
             watchOwner();
+            if (delivering) {
+                deliver();
+            }
             tickCalling();
             wit.tick();
+            netherCare.tick();
             setSharedFlag(FLAG_GLOWING, isCurrentlyGlowing()); // the game itself only looks when an effect changes
         }
         if (nextShout != null && tickCount >= quietUntil) {
@@ -624,8 +767,104 @@ public class CompanionEntity extends PlatformCompanion {
     /** Far from every player, but at work or knocked out there. */
     private void stayLoaded() {
         loadedAround = chunkPosition();
-        if (order().isJob() && owner() != null) {
-            serverLevel().getChunkSource().addRegionTicket(FAR_AWAY, chunkPosition(), 3, chunkPosition());
+        // When the owner walks into a portal everything around it is gone the next moment, unless he holds on to it himself.
+        if ((isWorking() || isFollowing() || order() == Order.LEAD) && ownerAnywhere() != null) {
+            keepAwake();
+        }
+    }
+
+    /** Busy with something that must go on though the owner may be far away or in another world. */
+    public boolean isWorking() {
+        return order().isJob() || door != null || delivering;
+    }
+
+    public void keepAwake() {
+        keepLoaded(serverLevel(), chunkPosition());
+    }
+
+    /** The game stops a world soon after the last player has left it. */
+    public static void keepLoaded(ServerLevel level, ChunkPos chunk) {
+        level.getChunkSource().addRegionTicket(FAR_AWAY, chunk, 3, chunk);
+        level.resetEmptyTime();
+    }
+
+    // ------------------------------------------------------------------ through portals
+
+    @Nullable
+    public dev.naparnik.data.Doors.Door door() {
+        return door;
+    }
+
+    /** Whether he goes back to his work rather than after the owner. */
+    public boolean isGoingBack() {
+        return goingBack;
+    }
+
+    public boolean isDelivering() {
+        return delivering;
+    }
+
+    public void headFor(@Nullable dev.naparnik.data.Doors.Door door, boolean goingBack) {
+        this.door = door;
+        this.goingBack = door != null && goingBack;
+        if (door != null) {
+            wakeUp();
+            catchingUp = false;
+        }
+    }
+
+    /** He has got something for the owner, who has gone to another world in the meantime. False if they are out of the game, or if he does not know the way. */
+    public boolean bringAcross(Map<Item, Integer> things) {
+        ServerPlayer owner = ownerAnywhere();
+        if (owner == null || owner.level() == level() || delivering) {
+            return delivering;
+        }
+        if (!Companions.leaveFor(this, owner.serverLevel(), false)) {
+            return false;
+        }
+        delivering = true;
+        parcel.clear();
+        parcel.putAll(things);
+        workplace = level().dimension().location().toString();
+        say("bring_across", 0);
+        Companions.track(this);
+        return true;
+    }
+
+    /** Just out of a portal. */
+    public void arrive(ServerLevel from) {
+        door = null;
+        goingBack = false;
+        anchor = blockPosition();
+        Companions.track(this);
+    }
+
+    /** Hands over what he has brought from the other world, and goes back there if he is not done yet. */
+    private void deliver() {
+        if (!(owner() instanceof ServerPlayer owner) || isAwayFrom(owner)) {
+            return;
+        }
+        delivering = false;
+        net.minecraft.network.chat.MutableComponent list = Component.empty();
+        parcel.forEach((item, count) -> {
+            int given = Companions.handOver(this, owner, stack -> stack.is(item), count);
+            if (given > 0) {
+                countDelivery(new ItemStack(item, given));
+                list.append(list.getSiblings().isEmpty() ? "" : ", ").append(given + " × ").append(item.getDescription());
+            }
+        });
+        parcel.clear();
+        say(list.getSiblings().isEmpty() ? "prospect_no_room" : "prospect_brought", 0, list);
+        wit.say(Voice.HI);
+        boolean more = order() == Order.PROSPECT && (errand == null || errand.isEndless() || !errand.isComplete(hands));
+        if (order() == Order.PROSPECT && errand != null && !errand.isEndless() && !more) {
+            say("list_done", 0, errand.describe());
+        }
+        ServerLevel back = Companions.world(level().getServer(), workplace);
+        if (more && back != null && Companions.leaveFor(this, back, true)) {
+            say("back_to_work", 0);
+        } else {
+            setOrder(Order.FOLLOW);
         }
     }
 
@@ -1027,7 +1266,7 @@ public class CompanionEntity extends PlatformCompanion {
     public boolean wantsItem(ItemEntity item) {
         // While walking with the owner let them grab their own loot first.
         int patience = isGift(item) ? 0 : order() == Order.FOLLOW ? 100 : 10;
-        return item.isAlive() && !item.hasPickUpDelay() && item.tickCount >= patience && storage.canAddItem(item.getItem());
+        return item.isAlive() && !item.getTags().contains(dev.naparnik.job.BarterJob.OFFER) && !item.hasPickUpDelay() && item.tickCount >= patience && storage.canAddItem(item.getItem());
     }
 
     /** The owner tossed it to him. */
@@ -1217,6 +1456,12 @@ public class CompanionEntity extends PlatformCompanion {
         if (source.is(DamageTypes.IN_WALL)) {
             Companions.unstick(this);
             return false;
+        }
+        if (source.is(DamageTypeTags.IS_FIRE)) {
+            amount = lava.soften(amount);
+            if (amount <= 0.0F) {
+                return false;
+            }
         }
         restTicks = 0;
         wakeUp();
@@ -1411,7 +1656,7 @@ public class CompanionEntity extends PlatformCompanion {
 
     /** Also if they are in another dimension. */
     @Nullable
-    private ServerPlayer ownerAnywhere() {
+    public ServerPlayer ownerAnywhere() {
         if (owner() instanceof ServerPlayer here) {
             return here;
         }
@@ -1432,6 +1677,11 @@ public class CompanionEntity extends PlatformCompanion {
                     .append(Component.translatable("naparnik.say." + key + "." + variant, args)));
         }
         return true;
+    }
+
+    /** The same as often as the owner asks. */
+    public void tell(String key, Object... args) {
+        say(key, 0, args);
     }
 
     // ------------------------------------------------------------------ saving
@@ -1474,6 +1724,19 @@ public class CompanionEntity extends PlatformCompanion {
             tag.put("Blueprint", blueprint.save());
         }
         tag.putString("OreList", wishes.write(null));
+        if (place != null && destination != null) {
+            tag.putString("Place", place.name());
+            tag.putLong("Destination", destination.asLong());
+            if (purpose != null) {
+                tag.putString("Purpose", purpose.name());
+            }
+        }
+        if (delivering) {
+            CompoundTag things = new CompoundTag();
+            parcel.forEach((item, count) -> things.putInt(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString(), count));
+            tag.put("Parcel", things);
+            tag.putString("Workplace", workplace);
+        }
         if (errand != null) {
             tag.putString("Errand", errand == wishes ? "" : errand.write(null));
         }
@@ -1540,6 +1803,16 @@ public class CompanionEntity extends PlatformCompanion {
             }
         }
         wishes = OreList.read(tag.getString("OreList"));
+        place = dev.naparnik.job.Place.byName(tag.getString("Place"));
+        destination = place == null ? null : BlockPos.of(tag.getLong("Destination"));
+        delivering = tag.contains("Parcel");
+        parcel.clear();
+        if (delivering) {
+            CompoundTag things = tag.getCompound("Parcel");
+            things.getAllKeys().forEach(id -> parcel.put(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.tryParse(id)), things.getInt(id)));
+            workplace = tag.getString("Workplace");
+        }
+        purpose = place == null ? null : java.util.Arrays.stream(Order.values()).filter(o -> o.name().equals(tag.getString("Purpose"))).findFirst().orElse(null);
         errand = !tag.contains("Errand") ? null : tag.getString("Errand").isEmpty() ? wishes : OreList.readEndless(tag.getString("Errand"));
         syncOreList();
     }

@@ -8,15 +8,21 @@ import dev.naparnik.entity.Voice;
 import dev.naparnik.platform.Compat;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -39,6 +45,12 @@ import java.util.function.Predicate;
  */
 public final class Companions {
     private static final double CATCH_UP_DISTANCE = 64.0D;
+    /** He walks this far to a portal the owner has gone through. */
+    private static final double WAY_TO_PORTAL = 400.0D;
+    /** The key in his snapshot that says which world he is in. */
+    private static final String WORLD = "NaparnikWorld";
+    /** Tries to wake him up in another world, one each second. */
+    private static final int WAKE_UP_CALLS = 15;
 
     /** Companions currently in a loaded chunk, by companion id. */
     private static final Map<UUID, CompanionEntity> LIVE = new HashMap<>();
@@ -49,6 +61,7 @@ public final class Companions {
     private static final Map<UUID, Integer> CALLS = new HashMap<>();
     /** Players who have just come back to the game and are not greeted yet. */
     private static final Set<UUID> BACK = new HashSet<>();
+    private static final Map<UUID, Integer> WAKING = new HashMap<>();
 
     private Companions() {
     }
@@ -72,8 +85,9 @@ public final class Companions {
         CompanionStore.Entry entry = store.getOrCreate(companion.companionId());
         entry.owner = companion.ownerId();
         entry.generation = companion.generation();
-        entry.following = (companion.order() == Order.FOLLOW || companion.order() == Order.LEAD) && companion.lootSpot() == null;
+        entry.following = (companion.order() == Order.FOLLOW || companion.order() == Order.LEAD || companion.order() == Order.GUIDE) && companion.lootSpot() == null;
         entry.snapshot = companion.saveWithoutId(new CompoundTag());
+        entry.snapshot.putString(WORLD, Doors.name(companion.level()));
         store.changed();
     }
 
@@ -100,6 +114,8 @@ public final class Companions {
         FOOTSTEPS.clear();
         CALLS.clear();
         BACK.clear();
+        WAKING.clear();
+        Doors.forgetAll();
     }
 
     @Nullable
@@ -285,7 +301,7 @@ public final class Companions {
 
     public static void tick(MinecraftServer server) {
         if (server.getTickCount() % 5 == 0) {
-            server.getPlayerList().getPlayers().forEach(Companions::rememberFootstep);
+            server.getPlayerList().getPlayers().forEach(Companions::watch);
         }
         if (server.getTickCount() % 20 != 0) {
             return;
@@ -301,7 +317,15 @@ public final class Companions {
     public static void stayTogether(ServerPlayer player) {
         for (CompanionStore.Entry entry : store(player.server).ownedBy(player.getUUID())) {
             CompanionEntity companion = live(entry);
-            if (companion == null && Order.byId(entry.snapshot.getInt("Order")).isTrip()) {
+            boolean elsewhere = companion != null && companion.level() != player.level();
+            if (elsewhere && companion.isAlive() && (companion.door() != null || (entry.following || companion.isDelivering()) && leaveFor(companion, player.serverLevel(), false))) {
+                companion.keepAwake(); // on his way to the portal
+            } else if (elsewhere && companion.isWorking()) {
+                companion.keepAwake(); // does what he has been told, and comes after them when he is done
+            } else if (companion == null && Order.byId(entry.snapshot.getInt("Order")).isTrip()) {
+                if (wake(player, entry)) {
+                    continue;
+                }
                 bring(player, entry, false); // was in his mine when the game was closed: nobody would ever load him there again
             } else if (entry.following) {
                 if (companion == null || companion.level() != player.level()
@@ -310,6 +334,70 @@ public final class Companions {
                 }
             }
         }
+    }
+
+    /** Every few ticks: where the owner walks, and through which portals. */
+    public static void watch(ServerPlayer player) {
+        rememberFootstep(player);
+        Doors.watch(player, store(player.server));
+    }
+
+    @Nullable
+    public static ServerLevel world(MinecraftServer server, String name) {
+        return Doors.level(server, name);
+    }
+
+    /** Sends him to the portal that leads there. False if he knows none, or if it is too far away. */
+    public static boolean leaveFor(CompanionEntity companion, ServerLevel target, boolean goingBack) {
+        UUID owner = companion.ownerId();
+        if (owner == null || companion.isDowned() || companion.level().getServer() == null) {
+            return false;
+        }
+        Doors doors = store(companion.level().getServer()).doors(owner);
+        Doors.Door door = doors.find(companion.level(), companion.blockPosition(), target);
+        if (door == null || !door.portal().closerThan(companion.blockPosition(), WAY_TO_PORTAL)) {
+            return false;
+        }
+        companion.level().getChunk(door.portal());
+        if (Doors.findPortal(companion.level(), door.portal()) == null) {
+            doors.forget(door); // somebody has broken it
+            return leaveFor(companion, target, goingBack);
+        }
+        companion.headFor(door, goingBack);
+        return true;
+    }
+
+    /** He has walked into the portal and comes out on the other side. */
+    public static void passThrough(CompanionEntity companion, Doors.Door door) {
+        MinecraftServer server = companion.level().getServer();
+        ServerLevel target = door.target(server);
+        CompanionStore.Entry entry = store(server).get(companion.companionId());
+        if (target == null || entry == null) {
+            companion.headFor(null, false);
+            return;
+        }
+        ServerLevel here = companion.serverLevel();
+        here.playSound(null, companion.blockPosition(), SoundEvents.PORTAL_TRAVEL, SoundSource.NEUTRAL, 0.2F, 1.2F);
+        here.sendParticles(ParticleTypes.PORTAL, companion.getX(), companion.getY() + 1.0D, companion.getZ(), 40, 0.4D, 0.8D, 0.4D, 0.2D);
+        target.getChunk(door.exit());
+        BlockPos spot = findSpot(target, door.exit());
+        CompanionEntity copy = move(companion, entry, target, spot == null ? door.exit() : spot);
+        if (copy != null) {
+            target.sendParticles(ParticleTypes.PORTAL, copy.getX(), copy.getY() + 1.0D, copy.getZ(), 40, 0.4D, 0.8D, 0.4D, 0.2D);
+            copy.keepAwake();
+            copy.arrive(here);
+        }
+    }
+
+    /** Nobody has loaded the place where he works in the other world since the game was closed. False if he does not wake up. */
+    private static boolean wake(ServerPlayer player, CompanionStore.Entry entry) {
+        ServerLevel level = Doors.level(player.server, entry.snapshot.getString(WORLD));
+        ListTag pos = entry.snapshot.getList("Pos", Tag.TAG_DOUBLE);
+        if (level == null || level == player.level() || pos.size() < 3 || WAKING.merge(entry.id, 1, Integer::sum) > WAKE_UP_CALLS) {
+            return false;
+        }
+        CompanionEntity.keepLoaded(level, new ChunkPos(BlockPos.containing(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2))));
+        return true;
     }
 
     /** Calls every companion to the player: he runs if he is near, a second call brings him at once. Returns how many came. */
@@ -321,6 +409,16 @@ public final class Companions {
         for (CompanionStore.Entry entry : store(player.server).ownedBy(player.getUUID())) {
             CompanionEntity near = live(entry);
             boolean onFoot = !hurry && near != null && !near.isDowned() && near.level() == player.level() && near.distanceTo(player) < 48.0F;
+            if (!hurry && near != null && near.level() != player.level() && near.isAlive()) {
+                near.wakeUp();
+                near.setOrder(Order.FOLLOW);
+                if (leaveFor(near, player.serverLevel(), false)) {
+                    near.keepAwake();
+                    near.say("through_portal", 0);
+                    came++;
+                    continue;
+                }
+            }
             CompanionEntity companion = onFoot ? near : bring(player, entry, true);
             if (companion != null) {
                 companion.wakeUp();
@@ -353,6 +451,18 @@ public final class Companions {
             settle(companion, spot);
             return companion;
         }
+        Doors.Door door = companion == null ? null : store(player.server).doors(player.getUUID()).find(companion.level(), companion.blockPosition(), level);
+        if (door != null && door.exit().closerThan(player.blockPosition(), 48.0D)) { // no portal within reach for him, but he should still come out of the right one
+            BlockPos beside = findSpot(level, door.exit());
+            spot = beside == null ? spot : beside;
+        }
+        return move(companion, entry, level, spot);
+    }
+
+    /** Everything he is and has, in another world. */
+    @Nullable
+    private static CompanionEntity move(@Nullable CompanionEntity companion, CompanionStore.Entry entry, ServerLevel level, BlockPos spot) {
+        WAKING.remove(entry.id);
         if (companion != null) {
             track(companion);
             companion.discard();
@@ -365,7 +475,7 @@ public final class Companions {
         copy.load(entry.snapshot.copy());
         copy.setUUID(freshId);
         copy.setGeneration(entry.generation + 1);
-        copy.moveTo(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D, player.getYRot(), 0.0F);
+        copy.moveTo(spot.getX() + 0.5D, spot.getY(), spot.getZ() + 0.5D, companion == null ? 0.0F : companion.getYRot(), 0.0F);
         copy.setDeltaMovement(0.0D, 0.0D, 0.0D);
         copy.fallDistance = 0.0F;
         if (!level.addFreshEntity(copy)) {

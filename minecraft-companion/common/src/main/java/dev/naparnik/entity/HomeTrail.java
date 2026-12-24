@@ -51,6 +51,9 @@ public final class HomeTrail {
             thread.add(home);
             return;
         }
+        if (home != null && (thread.isEmpty() || !thread.get(0).closerThan(home, AT_HOME + 4.0D))) {
+            thread.add(0, home); // nobody has seen how they came here, but that is where it should end
+        }
         if (thread.isEmpty()) {
             thread.add(pos);
             return;

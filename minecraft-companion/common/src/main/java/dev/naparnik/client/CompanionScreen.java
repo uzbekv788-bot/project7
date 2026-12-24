@@ -25,8 +25,9 @@ import java.util.List;
 /** Bag, equipment and order buttons. Drawn with plain rectangles in the vanilla colours, so it needs no texture. */
 public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     private static final Action[] MAIN = {Action.FOLLOW, Action.STAY, Action.PROSPECT, Action.MINE, Action.DIAMONDS, Action.CHOP,
-            Action.FARM, Action.HUNT, Action.SET_HOME, Action.LEAD_HOME, Action.DEPOSIT, Action.GIVE_ALL, null, Action.CALL, Action.STATUS, Action.PHRASE};
-    private static final Action[] BUILDINGS = {Action.BUILD_HOUSE, Action.BUILD_TOWER, Action.BUILD_BRIDGE, Action.BUILD_WALL};
+            Action.FARM, Action.HUNT, Action.SET_HOME, Action.LEAD_HOME, Action.DEPOSIT, Action.GIVE_ALL, null, Action.CALL, Action.NEXT_STEP, Action.PHRASE};
+    private static final Action[] BUILDINGS = {Action.BUILD_HOUSE, Action.BUILD_TOWER, Action.BUILD_BRIDGE, Action.BUILD_WALL, Action.BUILD_PORTAL};
+    private static final Action[] ADVENTURES = {Action.RODS, Action.PEARLS, Action.BARTER, Action.FORTRESS, Action.WARPED_FOREST, Action.STRONGHOLD, Action.POWDER, Action.STATUS};
     private static final Action[] SETTINGS = {Action.STANCE, Action.PICKUP, Action.TORCHES, Action.SHOUT, Action.SKIN};
     private static final int LABEL = 0x404040;
 
@@ -36,6 +37,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     private final List<Button> settings = new ArrayList<>();
     private boolean choosingBuilding;
     private boolean writingList;
+    private boolean onAdventure;
     private static final int ROW = 14;
 
     public CompanionScreen(CompanionMenu menu, Inventory inventory, Component title) {
@@ -73,11 +75,20 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         }
         addRenderableWidget(Button.builder(Component.translatable("naparnik.button.list"), pressed -> showList(true)).bounds(leftPos + 80, topPos + 123, 92, 13)
                 .tooltip(Tooltip.create(Component.translatable("naparnik.button.list.tip"))).build());
+        if (onAdventure) {
+            for (int i = 0; i < ADVENTURES.length; i++) {
+                addRenderableWidget(button(ADVENTURES[i], x + (i % 2) * 63, y + (i / 2) * 18, 61));
+            }
+            addRenderableWidget(Button.builder(Component.translatable("naparnik.button.back"), pressed -> showAdventures(false)).bounds(leftPos + x, topPos + y + 4 * 18, 124, 16).build());
+            return;
+        }
+        addRenderableWidget(Button.builder(Component.translatable("naparnik.button.adventure"), pressed -> showAdventures(true)).bounds(leftPos + 8, topPos + 111, 68, 13)
+                .tooltip(Tooltip.create(Component.translatable("naparnik.button.adventure.tip"))).build());
         if (choosingBuilding) {
             for (int i = 0; i < BUILDINGS.length; i++) {
                 addRenderableWidget(button(BUILDINGS[i], x, y + i * 18, 124));
             }
-            addRenderableWidget(toggle("naparnik.button.back", x, y + 4 * 18, 124));
+            addRenderableWidget(toggle("naparnik.button.back", x, y + BUILDINGS.length * 18, 124));
             return;
         }
         for (int i = 0; i < MAIN.length; i++) {
@@ -87,9 +98,16 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
         }
     }
 
+    private void showAdventures(boolean show) {
+        onAdventure = show;
+        choosingBuilding = false;
+        rebuildWidgets();
+    }
+
     private void showList(boolean show) {
         writingList = show;
         choosingBuilding = false;
+        onAdventure = false;
         rebuildWidgets();
     }
 

@@ -76,7 +76,7 @@ final class Trailblazer {
             climbStairs(level, feet, dx, dz);
             return;
         }
-        if (stairs && dy > 0.5D) {
+        if (stairs && (dy > 0.5D || !companion.onGround() && !companion.isInWater() && companion.getDeltaMovement().y > 0.0D)) {
             doing = "in the air";
             return; // in the middle of a jump
         }
@@ -91,6 +91,18 @@ final class Trailblazer {
             wayFrom = feet;
             way = direction(dx, dz);
         }
+        if (companion.onGround() && !isSafeBelow(level, feet)) { // leaning out over the edge: a plank under his toes first
+            doing = "plank at " + feet.below().toShortString();
+            if (companion.hands().placeFiller(feet.below())) {
+                widen(level, feet.below());
+                return;
+            }
+            BlockPos ledge = ledgeUnder(level, feet);
+            if (ledge != null && !ledge.closerToCenterThan(companion.position(), 0.6D)) {
+                moveTo(ledge);
+                return;
+            }
+        }
         BlockPos next = feet.relative(way);
         doing = "straight on to " + next.toShortString();
         // Prefer walking level; go up or down only as steeply as the owner's height asks for.
@@ -103,11 +115,24 @@ final class Trailblazer {
                 || !clear(level, target)) {
             return;
         }
-        if (!isSafeBelow(level, target) && !companion.hands().placeFiller(target.below())) {
-            turnAside();
-            return;
+        if (!isSafeBelow(level, target)) {
+            if (!companion.hands().placeFiller(target.below())) {
+                turnAside();
+                return;
+            }
+            widen(level, target.below());
         }
         companion.getMoveControl().setWantedPosition(target.getX() + 0.5D, target.getY(), target.getZ() + 0.5D, 0.9D);
+    }
+
+    /** Over lava, or a deep drop, the owner needs more than one block to walk on. */
+    private void widen(Level level, BlockPos plank) {
+        for (int side = -1; side <= 1; side += 2) {
+            BlockPos edge = plank.relative(way.getClockWise(), side);
+            if (companion.hands().count(ItemSense::isFiller) > 12 && (isFree(level, edge) || BlockSense.isLava(level, edge)) && !isSafeBelow(level, edge.above())) {
+                companion.hands().placeFiller(edge);
+            }
+        }
     }
 
     private Direction direction(double dx, double dz) {
@@ -202,7 +227,11 @@ final class Trailblazer {
             stairsHeight = feet.getY();
         } else if (feet.getY() != stairsHeight) {
             stairsHeight = feet.getY();
+            Direction before = stairsWay;
             stairsWay = close ? stairsWay.getClockWise() : direction(dx, dz); // right below the goal: round and round
+            if (stairsWay == before.getOpposite()) {
+                stairsWay = before.getClockWise(); // the owner is still standing on the last but one step
+            }
         }
         BlockPos step = feet.relative(stairsWay).above();
         doing = "clearing " + step.toShortString();

@@ -23,6 +23,7 @@ import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 public final class NaparnikClient {
     private static final KeyMapping MENU = new KeyMapping("key.naparnik.menu", InputConstants.KEY_K, "key.categories.naparnik");
     private static final KeyMapping CALL = new KeyMapping("key.naparnik.call", InputConstants.KEY_N, "key.categories.naparnik");
+    private static final KeyMapping POINT = new KeyMapping("key.naparnik.point", InputConstants.KEY_X, "key.categories.naparnik");
 
     private NaparnikClient() {
     }
@@ -41,6 +42,7 @@ public final class NaparnikClient {
     public static void onKeys(RegisterKeyMappingsEvent event) {
         event.register(MENU);
         event.register(CALL);
+        event.register(POINT);
     }
 
     @Mod.EventBusSubscriber(modid = Naparnik.MOD_ID, value = Dist.CLIENT)
@@ -78,6 +80,9 @@ public final class NaparnikClient {
             }
             while (CALL.consumeClick()) {
                 minecraft.player.connection.sendCommand("naparnik call");
+            }
+            while (POINT.consumeClick()) {
+                dev.naparnik.client.Pointer.point(minecraft);
             }
         }
     }

@@ -42,6 +42,9 @@ public final class CommonEvents {
         }
         if (source.getEntity() instanceof CompanionEntity companion) {
             companion.wit().onKill(victim, true);
+            if (companion.owner() != null) {
+                victim.setLastHurtByPlayer(companion.owner()); // blazes only leave rods for players
+            }
         } else if (source.getEntity() instanceof ServerPlayer player) {
             for (CompanionEntity companion : Companions.loaded(player)) {
                 if (companion.level() == victim.level() && companion.distanceToSqr(victim) < 1024.0D) {

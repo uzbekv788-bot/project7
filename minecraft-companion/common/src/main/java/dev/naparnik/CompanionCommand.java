@@ -2,6 +2,7 @@ package dev.naparnik;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -12,8 +13,11 @@ import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.platform.Compat;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import javax.annotation.Nullable;
+import net.minecraft.world.entity.LivingEntity;
 
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +39,9 @@ public final class CompanionCommand {
         }
         root.then(Commands.literal("help").executes(CompanionCommand::help));
         root.then(Commands.literal("menu").executes(CompanionCommand::menu));
+        root.then(Commands.literal("mark").then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("y", IntegerArgumentType.integer())
+                .then(Commands.argument("z", IntegerArgumentType.integer()).executes(CompanionCommand::mark)))));
+        root.then(Commands.literal("attack").then(Commands.argument("entity", IntegerArgumentType.integer()).executes(CompanionCommand::attack)));
         root.then(Commands.literal("name").then(Commands.argument("name", StringArgumentType.greedyString()).executes(CompanionCommand::rename)));
         root.then(Commands.literal("spawn").requires(source -> source.hasPermission(2)).executes(context -> {
             return Companions.hire(context.getSource().getPlayerOrException(), null) == null ? 0 : 1;
@@ -76,6 +83,42 @@ public final class CompanionCommand {
             }
         }
         return nobody(player);
+    }
+
+    /** How far away something may be that the owner points at. */
+    private static final double POINTING = 100.0D;
+
+    /** What the key sends: the block the owner is looking at. */
+    private static int mark(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        BlockPos pos = new BlockPos(IntegerArgumentType.getInteger(context, "x"), IntegerArgumentType.getInteger(context, "y"), IntegerArgumentType.getInteger(context, "z"));
+        CompanionEntity companion = nearby(player);
+        if (companion == null) {
+            return nobody(player);
+        }
+        if (!pos.closerThan(player.blockPosition(), POINTING) || !player.level().isLoaded(pos)) {
+            return 0;
+        }
+        Actions.mark(companion, player, pos);
+        return 1;
+    }
+
+    private static int attack(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerPlayer player = context.getSource().getPlayerOrException();
+        CompanionEntity companion = nearby(player);
+        if (companion == null) {
+            return nobody(player);
+        }
+        if (player.level().getEntity(IntegerArgumentType.getInteger(context, "entity")) instanceof LivingEntity victim && victim.distanceTo(player) < POINTING) {
+            Actions.attack(companion, victim);
+            return 1;
+        }
+        return 0;
+    }
+
+    @Nullable
+    private static CompanionEntity nearby(ServerPlayer player) {
+        return Companions.loaded(player).stream().filter(companion -> companion.level() == player.level()).findFirst().orElse(null);
     }
 
     private static int rename(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

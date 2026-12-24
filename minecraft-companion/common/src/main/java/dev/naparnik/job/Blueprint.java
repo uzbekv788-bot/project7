@@ -13,9 +13,9 @@ import java.util.Set;
 
 /** A building plan: a type, an origin and a direction. The list of blocks is always computed from those three. */
 public record Blueprint(Type type, BlockPos origin, Direction facing) {
-    public enum Type { HOUSE, TOWER, BRIDGE, WALL }
+    public enum Type { HOUSE, TOWER, BRIDGE, WALL, PORTAL }
 
-    public enum Part { CLEAR, FLOOR, WALL, PILLAR, ROOF, RIDGE, WINDOW, DOOR_LOWER, DOOR_UPPER, LADDER, TORCH, CHEST, TABLE }
+    public enum Part { CLEAR, FLOOR, WALL, PILLAR, ROOF, RIDGE, WINDOW, DOOR_LOWER, DOOR_UPPER, LADDER, TORCH, CHEST, TABLE, OBSIDIAN, FIRE }
 
     /** One block of the plan. {@code side} is where stairs, ladders, doors and chests should face. */
     public record Step(BlockPos pos, Part part, Direction side) {
@@ -60,6 +60,7 @@ public record Blueprint(Type type, BlockPos origin, Direction facing) {
             case TOWER -> tower(steps);
             case BRIDGE -> bridge(steps);
             case WALL -> wall(steps);
+            case PORTAL -> portal(steps);
         }
         return steps;
     }
@@ -170,6 +171,20 @@ public record Blueprint(Type type, BlockPos origin, Direction facing) {
         for (int x = -6; x <= 6; x += 2) {
             add(steps, x, 3, 0, Part.WALL, facing);
         }
+    }
+
+    /** The smallest one: ten blocks of obsidian, without the corners. */
+    private void portal(List<Step> steps) {
+        add(steps, 0, 0, 0, Part.OBSIDIAN, facing);
+        add(steps, 1, 0, 0, Part.OBSIDIAN, facing);
+        for (int y = 1; y <= 3; y++) {
+            add(steps, -1, y, 0, Part.OBSIDIAN, facing);
+            add(steps, 2, y, 0, Part.OBSIDIAN, facing);
+        }
+        add(steps, 0, 4, 0, Part.OBSIDIAN, facing);
+        add(steps, 1, 4, 0, Part.OBSIDIAN, facing);
+        clearAround(steps, 0, 1, 1, 3, 0, 0);
+        add(steps, 0, 1, 0, Part.FIRE, facing);
     }
 
     /** Puts "remove whatever is here" steps first, top to bottom, for every spot the plan leaves empty. */

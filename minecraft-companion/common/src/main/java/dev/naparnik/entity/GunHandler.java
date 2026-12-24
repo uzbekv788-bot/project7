@@ -72,7 +72,7 @@ public final class GunHandler {
                     return -1;
                 }
                 best = -1;
-                bestScore = score + 1.5D; // drawing another gun takes time
+                bestScore = score + (GunBridge.isLoaded(held) ? 1.5D : 0.0D); // drawing another gun takes time, but reloading takes longer
             }
         }
         for (int i = 0; i < companion.storage().getContainerSize(); i++) {
@@ -88,9 +88,31 @@ public final class GunHandler {
         return best;
     }
 
-    /** The gun to carry around when nobody is near: same slot numbers as above. */
+    /** The magazine is empty, and there is another gun in his bag that can fire at once. */
+    boolean hasSpare(LivingEntity target) {
+        if (GunBridge.isLoaded(companion.getMainHandItem()) || GunBridge.isReloading(companion)) {
+            return false;
+        }
+        for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+            ItemStack stack = companion.storage().getItem(i);
+            if (isUsable(stack) && GunBridge.isLoaded(stack) && score(stack, companion.distanceTo(target), target) > 0.0D) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The gun to carry around when nobody is near: same slot numbers as above. The others get their turn to be reloaded. */
     int findSidearm() {
         if (isUsable(companion.getMainHandItem())) {
+            if (GunBridge.isLoaded(companion.getMainHandItem()) && !GunBridge.isReloading(companion)) {
+                for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+                    ItemStack stack = companion.storage().getItem(i);
+                    if (isUsable(stack) && !GunBridge.isLoaded(stack)) {
+                        return i;
+                    }
+                }
+            }
             return -1;
         }
         int best = -2;
@@ -178,7 +200,11 @@ public final class GunHandler {
         countMisfires(result);
         switch (result) {
             case "NEED_BOLT" -> GunBridge.bolt(companion);
-            case "NO_AMMO" -> reload();
+            case "NO_AMMO" -> {
+                if (!hasSpare(target)) {
+                    reload();
+                }
+            }
             case "NOT_DRAW", "NOT_GUN" -> GunBridge.draw(companion);
             default -> {
             }

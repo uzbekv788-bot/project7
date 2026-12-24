@@ -5,6 +5,18 @@ import dev.naparnik.job.Blueprint;
 import dev.naparnik.job.OreKind;
 import dev.naparnik.job.OreList;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.particles.ParticleTypes;
+import dev.naparnik.job.Place;
+import dev.naparnik.job.RaidJob;
+import dev.naparnik.job.FetchJob;
+import dev.naparnik.Knowledge;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,6 +24,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
+import javax.annotation.Nullable;
 import java.util.Locale;
 import java.util.function.Predicate;
 
@@ -47,6 +60,24 @@ public final class Actions {
                 companion.wit().answer(Voice.GREAT_TIME);
             }
             case COLLECT -> collect(companion, player);
+            case NEXT_STEP -> {
+                companion.tell("next_" + Knowledge.nextStep(player, companion));
+                companion.wit().answer(Voice.NO_PROBLEM);
+            }
+            case RODS -> raid(companion, Order.RODS, "rods");
+            case PEARLS -> raid(companion, Order.PEARLS, "pearls");
+            case POWDER -> order(companion, Order.POWDER, "powder");
+            case BARTER -> {
+                if (companion.level().dimension() == Level.NETHER) {
+                    order(companion, Order.BARTER, "barter");
+                } else {
+                    refuse(companion, "only_nether");
+                }
+            }
+            case FORTRESS -> guide(companion, Place.FORTRESS, null);
+            case WARPED_FOREST -> guide(companion, Place.WARPED_FOREST, null);
+            case STRONGHOLD -> guide(companion, Place.STRONGHOLD, null);
+            case BUILD_PORTAL -> build(companion, player, Blueprint.Type.PORTAL, 3, ahead);
             case CLEAR_LIST -> {
                 if (companion.errand() == companion.wishes()) {
                     companion.setOrder(Order.FOLLOW);
@@ -112,10 +143,109 @@ public final class Actions {
         companion.say(phrase, 0);
         companion.wit().answer(switch (order) {
             case FOLLOW -> Voice.NO_PROBLEM;
-            case STAY -> Voice.OKAY_BYE;
-            case HUNT -> Voice.GREAT_TIME;
+            case STAY -> Voice.OKAY_WELL;
+            case HUNT, RODS, PEARLS, POWDER -> Voice.GREAT_TIME;
+            case BARTER -> Voice.NO_PROBLEM;
             default -> Voice.POINT_TAKEN;
         });
+    }
+
+    private static void refuse(CompanionEntity companion, String phrase) {
+        companion.say(phrase, 0);
+        companion.wit().answer(Voice.MAYBE_NOT);
+    }
+
+    private static void raid(CompanionEntity companion, Order order, String phrase) {
+        boolean nether = companion.level().dimension() == Level.NETHER;
+        Place place = order == Order.RODS ? Place.FORTRESS : Place.WARPED_FOREST;
+        if (order == Order.RODS && !nether) {
+            refuse(companion, "only_nether");
+        } else if (nether && !RaidJob.isPromising(companion, order)) {
+            guide(companion, place, order); // nobody here, but he knows where they live
+        } else {
+            order(companion, order, phrase);
+        }
+    }
+
+    /** Leads the owner to the nearest one. */
+    private static void guide(CompanionEntity companion, Place place, @Nullable Order purpose) {
+        if (companion.level().dimension() != place.dimension) {
+            refuse(companion, place.dimension == Level.NETHER ? "only_nether" : "only_overworld");
+            return;
+        }
+        BlockPos goal = place.find(companion.serverLevel(), companion.blockPosition());
+        if (goal == null) {
+            refuse(companion, "guide_unknown");
+            return;
+        }
+        companion.startGuiding(place, goal, purpose);
+        if (!companion.hands().canHarvest(Blocks.NETHERRACK.defaultBlockState())) {
+            companion.say("guide_pickaxe", 0);
+        }
+        companion.say(purpose == null ? "guide_go" : "guide_first_" + phraseOf(purpose), 0, Component.translatable(place.key()), (int) Math.sqrt(goal.distSqr(companion.blockPosition())));
+        companion.wit().answer(Voice.POINT_TAKEN);
+    }
+
+    private static String phraseOf(Order order) {
+        return order.name().toLowerCase(Locale.ROOT);
+    }
+
+    /** The owner has pointed at a block and pressed the key: he gets it, however high up it may be. */
+    public static void mark(CompanionEntity companion, ServerPlayer player, BlockPos pointed) {
+        if (companion.isDowned()) {
+            companion.say("downed", 40);
+            return;
+        }
+        Level level = companion.level();
+        BlockPos pos = nearestOre(level, pointed);
+        BlockState state = level.getBlockState(pos);
+        if (state.isAir() || !FetchJob.isFetchable(state)) {
+            refuse(companion, "mark_no");
+            return;
+        }
+        if (companion.isMarked(pos)) {
+            companion.say("mark_again", 40);
+            return;
+        }
+        if (!companion.hands().canHarvest(state)) {
+            refuse(companion, "mark_tool");
+            return;
+        }
+        companion.wakeUp();
+        companion.fetchMark(pos);
+        ServerLevel server = companion.serverLevel();
+        Vec3 center = Vec3.atCenterOf(pos);
+        server.sendParticles(player, ParticleTypes.HAPPY_VILLAGER, true, center.x, center.y, center.z, 24, 0.45D, 0.45D, 0.45D, 0.0D);
+        server.playSound(null, player.blockPosition(), SoundEvents.NOTE_BLOCK_PLING.value(), SoundSource.PLAYERS, 0.6F, 1.6F);
+        companion.say("mark_ok", 0, state.getBlock().getName(), (int) Math.sqrt(pos.distSqr(companion.blockPosition())));
+        companion.wit().answer(Voice.NO_PROBLEM);
+    }
+
+    /** What the owner meant: an ore right beside the block they have hit counts, too. */
+    private static BlockPos nearestOre(Level level, BlockPos pointed) {
+        if (BlockSense.isOre(level.getBlockState(pointed))) {
+            return pointed;
+        }
+        BlockPos best = null;
+        for (BlockPos pos : BlockPos.betweenClosed(pointed.offset(-1, -1, -1), pointed.offset(1, 1, 1))) {
+            if (BlockSense.isOre(level.getBlockState(pos)) && BlockSense.isExposed(level, pos) && (best == null || pos.distSqr(pointed) < best.distSqr(pointed))) {
+                best = pos.immutable();
+            }
+        }
+        return best == null ? pointed : best;
+    }
+
+    /** The owner has pointed at somebody instead. */
+    public static void attack(CompanionEntity companion, LivingEntity victim) {
+        if (companion.stance() == Stance.PASSIVE) {
+            companion.setStance(Stance.AGGRESSIVE);
+        }
+        if (companion.assistNow(victim)) {
+            companion.say("attack_ok", 0, victim.getName());
+            companion.wit().answer(Voice.POINT_TAKEN);
+        } else {
+            refuse(companion, "attack_no");
+        }
     }
 
     private static void leadHome(CompanionEntity companion, ServerPlayer player) {

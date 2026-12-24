@@ -171,8 +171,17 @@ public final class ChopJob implements Job {
     /** Back to the owner with the wood. */
     private boolean bring() {
         if (!(companion.owner() instanceof ServerPlayer owner)) {
-            companion.getNavigation().stop();
-            return true; // waits until they are back in the game
+            java.util.Map<net.minecraft.world.item.Item, Integer> things = new java.util.HashMap<>();
+            for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+                net.minecraft.world.item.ItemStack stack = companion.storage().getItem(i);
+                if (ItemSense.isLog(stack)) {
+                    things.merge(stack.getItem(), stack.getCount(), Integer::sum);
+                }
+            }
+            if (!companion.bringAcross(things)) {
+                companion.getNavigation().stop(); // waits until they are back in the game
+            }
+            return true;
         }
         if (companion.isAwayFrom(owner)) {
             if (!trek.toOwner(owner)) {

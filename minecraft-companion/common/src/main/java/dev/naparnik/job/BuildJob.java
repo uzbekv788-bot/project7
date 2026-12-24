@@ -128,6 +128,25 @@ public final class BuildJob implements Job {
         return false;
     }
 
+    /** The last thing a portal needs. */
+    private boolean light(BlockPos pos) {
+        int slot = hands.findSlot(stack -> stack.is(Items.FLINT_AND_STEEL) || stack.is(Items.FIRE_CHARGE));
+        if (slot < 0 && !companion.hasInfiniteBlocks() && !Crafter.craftLighter(companion)) {
+            companion.say("need_lighter", 0);
+            companion.wit().quip(Voice.MAYBE_NOT);
+            return false;
+        }
+        slot = hands.findSlot(stack -> stack.is(Items.FLINT_AND_STEEL) || stack.is(Items.FIRE_CHARGE));
+        level.setBlock(pos, net.minecraft.world.level.block.BaseFireBlock.getState(level, pos), Block.UPDATE_ALL);
+        level.playSound(null, pos, net.minecraft.sounds.SoundEvents.FLINTANDSTEEL_USE, net.minecraft.sounds.SoundSource.BLOCKS, 1.0F, 1.0F);
+        companion.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        if (slot >= 0 && companion.storage().getItem(slot).is(Items.FIRE_CHARGE)) {
+            hands.consume(slot);
+        }
+        next();
+        return true;
+    }
+
     private void next() {
         index++;
         blockedTime = 0;
@@ -156,6 +175,8 @@ public final class BuildJob implements Job {
             return false;
         }
         return switch (step.part()) {
+            case OBSIDIAN -> state.is(Blocks.OBSIDIAN);
+            case FIRE -> state.is(Blocks.NETHER_PORTAL);
             case FLOOR -> true; // solid ground is as good as a floor
             default -> !BlockSense.isNatural(state);
         };
@@ -172,6 +193,9 @@ public final class BuildJob implements Job {
                 next();
             }
             return true;
+        }
+        if (step.part() == Part.FIRE) {
+            return light(pos);
         }
         int slot = -1;
         BlockState result;
@@ -244,7 +268,7 @@ public final class BuildJob implements Job {
     // ------------------------------------------------------------------ materials
 
     private static boolean isEssential(Part part) {
-        return part == Part.FLOOR || part == Part.WALL || part == Part.PILLAR || part == Part.ROOF || part == Part.RIDGE;
+        return part == Part.FLOOR || part == Part.WALL || part == Part.PILLAR || part == Part.ROOF || part == Part.RIDGE || part == Part.OBSIDIAN;
     }
 
     private int blocksInBag() {
@@ -266,6 +290,7 @@ public final class BuildJob implements Job {
                     && stack.getItem() instanceof BlockItem);
             case DOOR_LOWER -> orCraft(stack -> stack.is(ItemTags.WOODEN_DOORS), this::craftDoor);
             case LADDER -> orCraft(stack -> stack.is(Items.LADDER), () -> Crafter.craftLadders(companion));
+            case OBSIDIAN -> hands.findSlot(stack -> stack.is(Items.OBSIDIAN));
             case TORCH -> orCraft(stack -> stack.is(Items.TORCH), () -> Crafter.craftTorches(companion));
             case CHEST -> orCraft(stack -> stack.is(Items.CHEST), () -> Crafter.craftFromPlanks(companion, Items.CHEST, 1, 8, 0));
             case TABLE -> orCraft(stack -> stack.is(Items.CRAFTING_TABLE), () -> Crafter.craftFromPlanks(companion, Items.CRAFTING_TABLE, 1, 4, 0));
@@ -341,6 +366,15 @@ public final class BuildJob implements Job {
 
     /** Out of blocks: first the chests at home, then the nearest trees, then ask the owner. */
     private boolean fetchMaterial() {
+        if (blueprint.type() == Blueprint.Type.PORTAL) {
+            if (DepositJob.withdraw(companion, stack -> stack.is(Items.OBSIDIAN), 10) > 0) {
+                return true;
+            }
+            int missing = (int) steps.stream().filter(step -> step.part() == Part.OBSIDIAN && !isDone(step)).count();
+            companion.say("need_obsidian", 0, missing);
+            companion.wit().quip(Voice.MAYBE_NOT);
+            return false;
+        }
         if (DepositJob.withdraw(companion, stack -> ItemSense.isBuildingBlock(stack) || ItemSense.isLog(stack), 128) > 0) {
             return true;
         }
@@ -371,6 +405,7 @@ public final class BuildJob implements Job {
     private static BlockState creativeBlock(Step step) {
         Block block = switch (step.part()) {
             case PILLAR -> Blocks.OAK_LOG;
+            case OBSIDIAN -> Blocks.OBSIDIAN;
             case ROOF -> Blocks.SPRUCE_STAIRS;
             case RIDGE -> Blocks.SPRUCE_PLANKS;
             case WINDOW -> Blocks.GLASS_PANE;

@@ -9,7 +9,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -115,7 +117,7 @@ final class CombatGoal extends Goal {
             fruitless = 0;
             health = target.getHealth();
             chooseWeapon();
-        } else if ((companion.tickCount % 20 == 0 || weapon == Weapon.GUN && !companion.gun().isReady()) && !isDrawingBow()) {
+        } else if ((companion.tickCount % 20 == 0 || weapon == Weapon.GUN && (!companion.gun().isReady() || companion.gun().hasSpare(target))) && !isDrawingBow()) {
             chooseWeapon();
         }
         boolean visible = companion.getSensing().hasLineOfSight(target);
@@ -200,7 +202,7 @@ final class CombatGoal extends Goal {
             companion.getNavigation().moveTo(target, SPEED);
         }
         boolean ready = distance <= reach + 0.6D && meleeCooldown == 0;
-        boolean threatened = distance < reach + 1.5D && meleeCooldown > 3 || target instanceof RangedAttackMob && distance > reach + 0.6D;
+        boolean threatened = distance < reach + 1.5D && meleeCooldown > 3 || (target instanceof RangedAttackMob || target instanceof Blaze) && distance > reach + 0.6D;
         if (threatened && !ready && companion.getOffhandItem().getItem() instanceof ShieldItem) {
             if (!companion.isUsingItem()) {
                 companion.startUsingItem(InteractionHand.OFF_HAND);
@@ -236,11 +238,17 @@ final class CombatGoal extends Goal {
     private void fightFromAfar(LivingEntity target, double distance, boolean visible) {
         double range = weapon == Weapon.GUN ? companion.gun().range() : 15.0D;
         boolean blocked = visible && isFriendInTheWay(target);
-        if (blocked && distance < 18.0D && ++holdingFire > 10) {
-            if (distance > 6.0D && holdingFire < 50 && sidestep(target)) {
+        if (blocked && ++holdingFire > 10) {
+            if (distance > 6.0D && (holdingFire < 50 || distance >= 18.0D) && sidestep(target)) {
                 return;
             }
-            fightWithBlade(80); // the owner is in the line of fire: no shooting, sword out
+            if (distance < 18.0D) {
+                fightWithBlade(80); // the owner is in the line of fire: no shooting, sword out
+                return;
+            }
+        }
+        if (weapon == Weapon.GUN && distance < 2.6D && fruitless > 12) {
+            fightWithBlade(60); // so close that the barrel is behind them
             return;
         }
         if (weapon == Weapon.GUN && distance < 3.5D && !companion.gun().isLoaded(-1)) {
@@ -357,6 +365,7 @@ final class CombatGoal extends Goal {
         companion.freeOffhand();
         LivingEntity target = companion.getTarget();
         boolean bladeOnly = target instanceof Animal && !(target instanceof Enemy) // do not waste ammo on dinner
+                || target instanceof EnderMan // he is gone before a bullet arrives
                 || companion.tickCount < bladeUntil;
         int gun = bladeOnly || target == null ? -2 : companion.gun().findUsableGun(target);
         if (gun != -2 && !companion.gun().isLoaded(gun) && companion.distanceToSqr(target) < 25.0D) {

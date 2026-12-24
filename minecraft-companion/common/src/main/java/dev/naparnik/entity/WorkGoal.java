@@ -1,14 +1,18 @@
 package dev.naparnik.entity;
 
+import dev.naparnik.job.BarterJob;
 import dev.naparnik.job.BuildJob;
 import dev.naparnik.job.ChopJob;
 import dev.naparnik.job.DepositJob;
 import dev.naparnik.job.FarmJob;
+import dev.naparnik.job.FetchJob;
+import dev.naparnik.job.GuideJob;
 import dev.naparnik.job.HelpKind;
 import dev.naparnik.job.HuntJob;
 import dev.naparnik.job.Job;
 import dev.naparnik.job.MineJob;
 import dev.naparnik.job.ProspectJob;
+import dev.naparnik.job.RaidJob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
 
@@ -57,7 +61,7 @@ final class WorkGoal extends Goal {
     }
 
     private boolean isAble() {
-        return !companion.isDowned() && !companion.isPassenger() && !companion.isCatchingUp();
+        return !companion.isDowned() && !companion.isPassenger() && !companion.isCatchingUp() && companion.door() == null && !companion.isDelivering();
     }
 
     @Override
@@ -88,7 +92,13 @@ final class WorkGoal extends Goal {
         prepareJob();
         Order order = companion.order();
         HelpKind help = jobHelp;
-        if (job != null && !job.tick()) {
+        if (job == null) {
+            if (order == Order.GUIDE) {
+                companion.setOrder(Order.FOLLOW); // does not know any more where to
+            }
+            return;
+        }
+        if (!job.tick()) {
             job = null;
             if (help != null) {
                 restUntil = companion.tickCount + 20; // nothing to help with right now, look again later
@@ -126,6 +136,10 @@ final class WorkGoal extends Goal {
             case BUILD -> new BuildJob(companion);
             case DEPOSIT -> new DepositJob(companion);
             case PROSPECT -> new ProspectJob(companion);
+            case RODS, PEARLS, POWDER -> new RaidJob(companion, order);
+            case BARTER -> new BarterJob(companion);
+            case FETCH -> new FetchJob(companion);
+            case GUIDE -> companion.place() == null || companion.destination() == null ? null : new GuideJob(companion, companion.place(), companion.destination());
             default -> null;
         };
     }

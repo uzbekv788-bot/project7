@@ -1,5 +1,6 @@
 package dev.naparnik.entity;
 
+import dev.naparnik.job.Quarry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
@@ -57,6 +58,9 @@ final class LeadHomeGoal extends Goal {
     private boolean climbed;
     private int noWayTo;
     /** Where he has run after the owner lately, and how often. Again and again in the same place means that they go round in circles. */
+    private Quarry quarry;
+    private boolean gathering;
+    private int stones;
     @Nullable
     private BlockPos chaseSpot;
     private int chases;
@@ -74,7 +78,7 @@ final class LeadHomeGoal extends Goal {
 
     @Override
     public String toString() {
-        return "LeadHomeGoal point " + point + " of " + known + (exit != null ? " exit " + exit.toShortString() : "") + (digging ? " digging" : "") + (waiting ? " waiting" : "")
+        return "LeadHomeGoal point " + point + " of " + known + (exit != null ? " exit " + exit.toShortString() : "") + (gathering ? " gathering" : digging ? " digging, " + trail : "") + (waiting ? " waiting" : "")
                 + (overtaken ? " overtaken" : "") + (climbed ? " climbed" : "") + " blocked " + blocked + " to " + (headedFor == null ? "?" : headedFor.toShortString());
     }
 
@@ -92,6 +96,8 @@ final class LeadHomeGoal extends Goal {
     @Override
     public void start() {
         point = -1;
+        quarry = companion.quarry(); // not in the constructor: his hands come later than his goals
+        gathering = false;
         digging = false;
         waiting = false;
         overtaken = false;
@@ -126,6 +132,13 @@ final class LeadHomeGoal extends Goal {
             return; // has arrived a moment ago
         }
         double behind = companion.distanceTo(owner);
+        if (gathering && behind < 90.0D) {
+            gathering = quarry.collect(stones, stones + 64);
+            if (gathering) {
+                resetProgress();
+                return;
+            }
+        }
         if (exit == null && companion.tickCount >= nextLook && companion.onGround()) {
             nextLook = companion.tickCount + 60;
             lookForWayUp();
@@ -136,7 +149,7 @@ final class LeadHomeGoal extends Goal {
         }
         if (companion.tickCount % 5 == 0) {
             boolean before = overtaken;
-            overtaken = exit == null && companion.tickCount > noChaseUntil && (isOvertaken() || isOwnerAbove(3.0D) && Scout.isUnderground(companion.level(), companion.blockPosition()));
+            overtaken = exit == null && !gathering && companion.tickCount > noChaseUntil && (isOvertaken() || isOwnerAbove(3.0D) && Scout.isUnderground(companion.level(), companion.blockPosition()));
             if (overtaken && !before) {
                 countChase();
             }
@@ -144,6 +157,7 @@ final class LeadHomeGoal extends Goal {
         if (overtaken && behind > 3.0D && catchUp(behind)) {
             return;
         }
+        gathering &= digging;
         waiting = !overtaken && behind > (waiting ? CLOSE : TOO_FAR);
         if (waiting) {
             waitForOwner(behind);
@@ -179,6 +193,15 @@ final class LeadHomeGoal extends Goal {
             resetProgress();
         }
         if (digging) {
+            boolean nether = companion.level().dimensionType().hasCeiling(); // chasms and lakes of lava
+            if (companion.tickCount % 20 == 0 || stones == 0) {
+                stones = nether ? quarry.stonesFor(end) : 3;
+            }
+            gathering = quarry.collect(stones, stones + (nether ? 64 : 32));
+            if (gathering) {
+                resetProgress();
+                return;
+            }
             if (companion.tickCount % 10 == 0 && canWalk(next)) {
                 digging = false;
                 resetProgress();
@@ -308,7 +331,9 @@ final class LeadHomeGoal extends Goal {
 
     /** The way they came, or only the beginning of it that runs above ground once he has climbed out of the mine. */
     private List<BlockPos> thread() {
-        List<BlockPos> thread = companion.trail().here();
+        List<BlockPos> all = companion.trail().here();
+        known = Math.min(known, all.size()); // what comes after that is this very trip, and would only lead back to where they started
+        List<BlockPos> thread = all.subList(0, known);
         if (!climbed) {
             return thread;
         }
@@ -324,7 +349,6 @@ final class LeadHomeGoal extends Goal {
     private boolean isOvertaken() {
         List<BlockPos> thread = thread();
         BlockPos home = companion.homeHere();
-        known = Math.min(known, thread.size());
         int his = nearest(thread, companion.blockPosition());
         int owners = nearest(thread, owner.blockPosition());
         if (known > 2 && his >= 0 && owners >= 0) {
@@ -414,7 +438,7 @@ final class LeadHomeGoal extends Goal {
                 return;
             }
         }
-        if (point > 0 && point < thread.size() && thread.get(point - 1).closerThan(feet, 32.0D) || point == 0) {
+        if (point == 0 || point > 0 && point < thread.size() && distanceToWay(thread.get(point), thread.get(point - 1), feet) < 32.0D) {
             return;
         }
         point = -1;
@@ -426,6 +450,14 @@ final class LeadHomeGoal extends Goal {
                 point = i + 1; // the point itself comes first
             }
         }
+    }
+
+    /** How far off the straight line from one point to the next he is. They may lie far apart where nobody has seen the owner walk. */
+    private static double distanceToWay(BlockPos from, BlockPos to, BlockPos feet) {
+        Vec3 way = Vec3.atCenterOf(to).subtract(Vec3.atCenterOf(from));
+        Vec3 his = Vec3.atCenterOf(feet).subtract(Vec3.atCenterOf(from));
+        double part = way.lengthSqr() < 1.0D ? 0.0D : Math.max(0.0D, Math.min(1.0D, his.dot(way) / way.lengthSqr()));
+        return his.subtract(way.scale(part)).multiply(1.0D, 0.5D, 1.0D).length();
     }
 
     /** Skips ahead along the thread as far as there is a path, which makes for a straighter walk. */

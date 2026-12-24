@@ -70,9 +70,17 @@ public final class ChatEar {
         put(Action.BUILD_TOWER, "стро башн", "tower");
         put(Action.BUILD_BRIDGE, "стро мост", "bridge");
         put(Action.BUILD_WALL, "стро стен", "build wall");
+        put(Action.BUILD_PORTAL, "стро портал", "сдела портал", "build portal", "make portal");
         put(Action.BUILD_HOUSE, "стро дом", "строй", "build");
         put(Action.CHOP, "руби", "дров", "добудь дерев", "принеси дерев", "chop", "get wood");
         put(Action.FARM, "ферм", "урожа", "пшениц", "farm", "harvest");
+        put(Action.RODS, "стержн", "палк огн", "огнен палк", "ифрит", "блейз", "blaze");
+        put(Action.PEARLS, "жемчуг", "эндермен", "эндермэн", "pearl", "enderm");
+        put(Action.POWDER, "порох", "за патрон", "для патрон", "gunpowder", "ammo");
+        put(Action.BARTER, "торг", "пиглин", "обменя", "barter", "piglin", "trade");
+        put(Action.FORTRESS, "веди крепост", "вед крепост", "найди крепост", "к крепост", "в крепост", "адск крепост", "крепост ад", "fortress");
+        put(Action.STRONGHOLD, "порталу кра", "крепост кра", "стронгхолд", "stronghold", "портал кра", "end portal");
+        put(Action.WARPED_FOREST, "искаженн лес", "искажен лес", "зелен лес", "синий лес", "warped forest");
         put(Action.HUNT, "охот", "добудь мяс", "hunt");
         put(Action.MINE, "копа", "шахт", "руду", "mine", "dig");
         put(Action.CALL, "ко мне", "иди сюда", "ты где", "come here");
@@ -115,6 +123,15 @@ public final class ChatEar {
             return;
         }
         if (writeList(addressed.get(0), player, text)) {
+            return;
+        }
+        if (Knowledge.asksForNextStep(text)) {
+            Actions.perform(addressed.get(0), player, Action.NEXT_STEP);
+            return;
+        }
+        String topic = Knowledge.topicOf(text);
+        if (topic != null) {
+            addressed.get(0).tell("know_" + topic);
             return;
         }
         String ownName = normalize(addressed.get(0).getName().getString());

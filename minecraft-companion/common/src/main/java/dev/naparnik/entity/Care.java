@@ -52,6 +52,10 @@ final class Care {
                 && give(owner, stack -> Compat.foodValue(stack, companion) > 0 && ItemSense.isSafeFood(stack) && !ItemSense.isPreciousFood(stack), 4, "eat_this")) {
             return true;
         }
+        boolean shoots = carries(owner, GunBridge::isGun) || carries(owner, GunBridge::isAmmo);
+        if (shoots && companion.order() == Order.FOLLOW && companion.hands().count(stack -> stack.is(Items.GUNPOWDER)) >= 6 && give(owner, stack -> stack.is(Items.GUNPOWDER), 64, "take_powder")) {
+            return true;
+        }
         boolean dark = companion.level().getMaxLocalRawBrightness(owner.blockPosition()) < 5 && !companion.level().canSeeSky(owner.blockPosition());
         return dark && companion.hands().count(stack -> stack.is(Items.TORCH)) >= 16 && !carries(owner, stack -> stack.is(Items.TORCH))
                 && give(owner, stack -> stack.is(Items.TORCH), 8, "take_torches");

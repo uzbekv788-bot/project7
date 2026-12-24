@@ -14,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SoundType;
@@ -47,6 +48,9 @@ public final class Hands {
     @Nullable
     private BlockPos digPos;
     private float digProgress;
+
+    @Nullable
+    private BlockPos rubble;
 
     @Nullable
     private BlockPos walkPos;
@@ -167,7 +171,7 @@ public final class Hands {
             speed += efficiency * efficiency + 1;
         }
         speed *= 1.0F + (companion.companionLevel() - 1) * 0.04F;
-        speed *= companion.order() == Order.LEAD ? 5.0F : companion.order() == Order.PROSPECT ? 1.5F : 1.0F; // the owner is waiting for him
+        speed *= isLeading() ? 5.0F : companion.order() == Order.FETCH ? 2.0F : companion.order() == Order.PROSPECT ? 1.5F : 1.0F; // the owner is waiting for him
         boolean harvest = !state.requiresCorrectToolForDrops() || tool.isCorrectToolForDrops(state);
         speed *= harvest ? 1.0F : 2.0F;
         digProgress += hardness == 0.0F ? 1.0F : speed / hardness / (harvest ? 30.0F : 100.0F);
@@ -180,6 +184,16 @@ public final class Hands {
         return Dig.DONE;
     }
 
+    /** Travelling in the Nether, where an old fortress or bastion may bar his way. */
+    private boolean isOnTheWay() {
+        return isLeading() || companion.order() == Order.RODS || companion.order() == Order.PEARLS || companion.order() == Order.FETCH;
+    }
+
+    /** The owner is right behind him and waits for every block. */
+    private boolean isLeading() {
+        return companion.order() == Order.LEAD || companion.order() == Order.GUIDE;
+    }
+
     private void breakBlock(ServerLevel level, BlockPos pos, BlockState state, ItemStack tool, boolean harvest) {
         BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
         if (harvest) {
@@ -189,7 +203,8 @@ public final class Hands {
         }
         boolean ore = BlockSense.isOre(state);
         level.destroyBlock(pos, false, companion);
-        if (tool.isDamageableItem() && state.getDestroySpeed(level, pos) != 0.0F) {
+        // Hundreds of blocks to a fortress: he takes good care of his pickaxe on the way.
+        if (tool.isDamageableItem() && state.getDestroySpeed(level, pos) != 0.0F && (!isLeading() || companion.getRandom().nextInt(5) == 0)) {
             Compat.damageHeldTool(companion);
             if (companion.getMainHandItem().isEmpty() && !canHarvest(state)) {
                 companion.say("tool_broken", 100);
@@ -384,7 +399,46 @@ public final class Hands {
     /** Whether he may break it to get on: rock, earth and the like, or rubble he has put there himself. */
     public boolean mayDig(BlockPos pos) {
         BlockState state = companion.level().getBlockState(pos);
-        return BlockSense.isNatural(state) || own.contains(pos.asLong()) && ItemSense.isFiller(new ItemStack(state.getBlock()));
+        return BlockSense.isNatural(state) || own.contains(pos.asLong()) && ItemSense.isFiller(new ItemStack(state.getBlock()))
+                || BlockSense.isRuinWall(state) && isOnTheWay() && companion.level() instanceof ServerLevel level && level.dimension() == Level.NETHER && Compat.isRuin(level, pos);
+    }
+
+    /** Rubble he has put there himself. */
+    public boolean isOwn(BlockPos pos) {
+        return own.contains(pos.asLong()) && ItemSense.isFiller(new ItemStack(companion.level().getBlockState(pos).getBlock()));
+    }
+
+    /** One tick of breaking stones out of the walls around him, for bridges and steps. False if there is nothing within reach. */
+    public boolean gatherRubble() {
+        Level level = companion.level();
+        BlockPos feet = companion.blockPosition();
+        if (rubble == null || !isRubble(level.getBlockState(rubble)) || distanceTo(rubble, false) > REACH) {
+            rubble = null;
+            for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-3, 0, -3), feet.offset(3, 3, 3))) {
+                BlockState state = level.getBlockState(pos);
+                if (isRubble(state) && !isOwn(pos) && canHarvest(state) && distanceTo(pos, false) < REACH && obstacleTo(pos) == null
+                        && (rubble == null || pos.distSqr(feet) < rubble.distSqr(feet))) {
+                    rubble = pos.immutable();
+                }
+            }
+        }
+        if (rubble == null) {
+            return false;
+        }
+        companion.getNavigation().stop();
+        Dig result = dig(rubble);
+        if (result != Dig.WORKING) {
+            if (result == Dig.DONE) {
+                sealLava(rubble);
+                sealWater(rubble);
+            }
+            rubble = null;
+        }
+        return result != Dig.FAILED;
+    }
+
+    private static boolean isRubble(BlockState state) {
+        return state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.BASE_STONE_NETHER) || state.is(BlockTags.NYLIUM);
     }
 
     /** Stops water from running in where he has just dug. */

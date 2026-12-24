@@ -18,7 +18,7 @@ LINES = {
     "time": "Thanks for your time.",
     "hug": "I know, I know. You don't know whether to hug me or to hit me.",
     "order": "You're out of order! This whole trial's out of order!",
-    "okay": "Oh, okay. Well, bye.",
+    "okay": "Oh, okay. Well.",
     "comeon": "Oh, come on.",
     "great": "I'm gonna have a great time.",
     "go": "Can we go?",
