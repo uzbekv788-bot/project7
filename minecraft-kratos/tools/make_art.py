@@ -341,6 +341,27 @@ for frame in range(PUFFS):
 for kind in ('blaze', 'lick'):
     save_json(os.path.join(OUT, 'particles', kind + '.json'), {'textures': ['kratos:blaze_%d' % k for k in range(PUFFS)]})
 
+# A drop of blood, and three stains it leaves on the ground. White: the game gives them their colour.
+state = random.getstate()
+random.seed(77)
+for frame in range(4):
+    side = 8 if frame == 0 else 32
+    blot = Image.new('RGBA', (side, side), (0, 0, 0, 0))
+    spots = [(0.0, 0.0, 0.62)] if frame == 0 else [(random.gauss(0, 0.16), random.gauss(0, 0.16), random.uniform(0.22, 0.40)) for _ in range(6)] + [
+        (math.cos(t) * r, math.sin(t) * r, random.uniform(0.04, 0.10)) for t, r in ((random.uniform(0, math.tau), random.uniform(0.5, 0.86)) for _ in range(11))]
+    for y in range(side):
+        for x in range(side):
+            px, py = (x + 0.5) / side * 2 - 1, (y + 0.5) / side * 2 - 1
+            deep = max(1 - math.hypot(px - sx, py - sy) / r for sx, sy, r in spots)
+            if deep > 0:
+                shade = int(255 - 70 * min(1.0, deep * 1.5) + random.uniform(-14, 14))
+                if frame == 0 and px + py < -0.35 and deep > 0.3:
+                    shade = 255
+                blot.putpixel((x, y), (min(255, shade),) * 3 + (255 if deep > 0.12 else 190,))
+    blot.save(os.path.join(OUT, 'textures', 'particle', 'blood_%d.png' % frame))
+save_json(os.path.join(OUT, 'particles', 'blood.json'), {'textures': ['kratos:blood_%d' % k for k in range(4)]})
+random.setstate(state)
+
 ring = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
 flames = [random.uniform(0.55, 1.0) for _ in range(40)]
 for y in range(64):

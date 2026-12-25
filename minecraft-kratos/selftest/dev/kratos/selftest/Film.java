@@ -206,6 +206,10 @@ public final class Film {
             combos(minecraft, t);
             return;
         }
+        if (only.equals("close")) {
+            close(minecraft, t);
+            return;
+        }
         if (only.equals("hands")) {
             hands(minecraft, t);
             return;
@@ -229,6 +233,32 @@ public final class Film {
             fight(minecraft, t - 210);
         }
         if (only.equals("look") && t == 210) {
+            cut(minecraft);
+        }
+    }
+
+    private record Beat(Move move, float yaw) {
+    }
+
+    /** From near by: one blow after the other, and enemies on all sides of him, so that he has to turn. */
+    private static final Beat[] BEATS = {new Beat(Move.STAB, 180), new Beat(Move.WHIRL, 180), new Beat(Move.WHEEL, 180), new Beat(Move.STAB, 95), new Beat(Move.HAMMER, 95), new Beat(Move.HAMMER_LEFT, 160),
+            new Beat(Move.PLUME, 230), new Beat(Move.STAB, 180), new Beat(Move.WHEELS, 180), new Beat(Move.RINGS, 180), new Beat(Move.FLURRY, 200), new Beat(Move.RISE, 160), new Beat(Move.HYPERION, 180), new Beat(Move.PARRY, 180), new Beat(Move.ERUPTION, 180)};
+
+    private static void close(Minecraft minecraft, int t) throws Exception {
+        hurry = 0.3D;
+        int at = 20;
+        for (Beat beat : BEATS) {
+            if (t == at) {
+                kratos(minecraft, (level, kratos) -> {
+                    kratos.goalSelector.removeAllGoals(goal -> true);
+                    kratos.targetSelector.removeAllGoals(goal -> true);
+                    kratos.begin(beat.move, beat.yaw);
+                });
+            }
+            at += beat.move.next;
+        }
+        chase(minecraft, 52.0D, 3.7D, 1.75D);
+        if (t == at + 25) {
             cut(minecraft);
         }
     }

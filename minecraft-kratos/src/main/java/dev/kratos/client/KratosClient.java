@@ -28,6 +28,8 @@ public final class KratosClient {
     public static void onParticles(RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(KratosMod.SOUL.get(), SoulParticle.Provider::new);
         event.registerSpriteSet(KratosMod.BLAZE.get(), sprites -> new FireParticle.Provider(sprites, true));
+        event.registerSpriteSet(KratosMod.BLOOD.get(), BloodParticle.Provider::new);
+        event.registerSpecial(KratosMod.GIBS.get(), new GibParticle.Provider());
         event.registerSpriteSet(KratosMod.LICK.get(), sprites -> new FireParticle.Provider(sprites, false));
     }
 }

@@ -435,7 +435,7 @@ public class KratosEntity extends TamableAnimal {
         }
         boolean free = moveTick <= move.locks();
         LivingEntity target = getTarget();
-        if (target != null && target.isAlive() && move != Move.ROLL && move != Move.SHOUT && move != Move.HURL && !(move == Move.RAM && !free)) {
+        if (target != null && target.isAlive() && move != Move.ROLL && move != Move.SHOUT && move != Move.HURL && (move.grabs() < 0 || free)) {
             goal = yawAhead(target, move.locks() - moveTick);
         }
         float most = move == Move.ROLL ? 40.0F : free ? 27.0F : moveTick >= move.next ? 9.0F : 4.0F;
@@ -454,6 +454,8 @@ public class KratosEntity extends TamableAnimal {
         rollRest--;
         parryRest--;
         sweepRest--;
+        torn.forEach(enemy -> enemy.remove(RemovalReason.KILLED));
+        torn.clear();
         Move move = move();
         if (move.grabs() < 0 && isVehicle()) {
             ejectPassengers();
@@ -566,6 +568,9 @@ public class KratosEntity extends TamableAnimal {
             Vec3 spot = enemy.getBoundingBox().getCenter();
             level.sendParticles(KratosMod.LICK.get(), spot.x, spot.y, spot.z, 5, 0.22D, 0.3D, 0.22D, 0.04D);
             level.sendParticles(ParticleTypes.CRIT, spot.x, spot.y, spot.z, 5, 0.25D, 0.3D, 0.25D, 0.25D);
+            if (bleeds(enemy)) {
+                level.sendParticles(KratosMod.BLOOD.get(), spot.x, spot.y, spot.z, 4 + Math.round(strike.power() * 3.0F), 0.12D, 0.2D, 0.12D, 0.09D);
+            }
         }
         noise(SoundEvents.PLAYER_ATTACK_STRONG, 0.8F, 0.75F);
     }
@@ -603,6 +608,10 @@ public class KratosEntity extends TamableAnimal {
                 Vec3 speed = enemy.getDeltaMovement();
                 enemy.setDeltaMovement(speed.x, Math.max(speed.y, Math.min(0.46D, speed.y + 0.42D)) * hold, speed.z);
                 enemy.hasImpulse = true;
+                if (strike.power() > 1.2F && enemy.isDeadOrDying() && enemy.getBbHeight() < 3.0F && random.nextInt(3) > 0) {
+                    rip(level, enemy, enemy.position().subtract(spot).multiply(1.0D, 0.0D, 1.0D).normalize().scale(0.16D));
+                    torn.add(enemy);
+                }
             }
         }
         int size = Math.round(strike.power() * 10.0F);
@@ -725,17 +734,25 @@ public class KratosEntity extends TamableAnimal {
             }
             return;
         }
+        if (move == Move.TEAR && moveTick >= 19 && moveTick < move.lets() && held != null && bleeds(held)) {
+            // He does not come apart easily.
+            level.sendParticles(KratosMod.BLOOD.get(), getX(), getY() + move.grip(moveTick)[1] + 0.1D, getZ(), 3, 0.25D, 0.05D, 0.25D, 0.03D);
+        }
         if (moveTick == move.grabs() && held == null) {
             if (!here || !victim.startRiding(this, true)) {
                 stopMove(); // got away
                 return;
             }
             held = victim;
+            held.clearFire();
             noise(SoundEvents.PLAYER_ATTACK_STRONG, 1.0F, 0.5F);
         }
         if (held instanceof Mob mob) {
             mob.setTarget(null);
             mob.getNavigation().stop();
+        }
+        if (move != Move.HURL && moveTick == move.lets() - 1 && held != null) {
+            rip(level, held, move == Move.STOMP ? ahead.scale(0.13D) : new Vec3(-ahead.z, 0.0D, ahead.x).scale(0.24D)); // a tick before, so that one does not see a gap
         }
         if (move == Move.RAM) {
             ram(level, held, ahead);
@@ -750,17 +767,34 @@ public class KratosEntity extends TamableAnimal {
                 level.getEntitiesOfClass(LivingEntity.class, line, this::mayHit).forEach(enemy -> strike(enemy, BUMP));
             } else {
                 level.sendParticles(ParticleTypes.CRIT, spot.x, spot.y, spot.z, 40, 0.5D, 0.3D, 0.5D, 0.5D);
-                BlockState bits = (held.getType().is(net.minecraft.tags.EntityTypeTags.SKELETONS) ? Blocks.BONE_BLOCK : Blocks.REDSTONE_BLOCK).defaultBlockState();
-                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, bits), spot.x, spot.y, spot.z, 70, 0.55D, 0.25D, 0.55D, 0.2D);
-                level.sendParticles(ParticleTypes.POOF, spot.x, spot.y, spot.z, 8, 0.5D, 0.15D, 0.5D, 0.05D);
                 if (held.isDeadOrDying()) {
-                    held.deathTime = 19; // nothing of him is left
+                    held.remove(RemovalReason.KILLED); // nothing of him is left but the pieces
                 }
                 noise(move == Move.STOMP ? SoundEvents.ANVIL_LAND : SoundEvents.GENERIC_EXPLODE, 0.35F, move == Move.STOMP ? 0.5F : 1.6F);
             }
             noise(SoundEvents.PLAYER_ATTACK_CRIT, 1.0F, 0.55F);
         }
     }
+
+    /** Whether there is blood in him. */
+    private static boolean bleeds(LivingEntity enemy) {
+        return !enemy.getType().is(net.minecraft.tags.EntityTypeTags.SKELETONS) && enemy.getMobType() != net.minecraft.world.entity.MobType.UNDEFINED
+                || enemy instanceof net.minecraft.world.entity.raid.Raider || enemy instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+    }
+
+    /** One who has just died comes apart: the head, the arms and the legs fly off, pulled that way. */
+    private void rip(ServerLevel level, LivingEntity enemy, Vec3 pull) {
+        Vec3 spot = enemy.getBoundingBox().getCenter();
+        level.sendParticles(new GibOptions(enemy.getId()), spot.x, spot.y, spot.z, 0, pull.x, pull.y, pull.z, 1.0D);
+        if (enemy.getType().is(net.minecraft.tags.EntityTypeTags.SKELETONS)) {
+            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.BONE_BLOCK.defaultBlockState()), spot.x, spot.y, spot.z, 40, 0.4D, 0.3D, 0.4D, 0.15D);
+        }
+        noise(SoundEvents.SLIME_BLOCK_BREAK, 1.0F, 0.6F);
+        noise(SoundEvents.BONE_BLOCK_BREAK, 0.9F, 0.7F);
+    }
+
+    /** Those the ground fire has torn apart: gone in the next tick. */
+    private final List<LivingEntity> torn = new java.util.ArrayList<>();
 
     private static final Move.Strike BUMP = new Move.Strike(0, 0, 0.8F, false, true, -1, 0.0D);
 

@@ -26,8 +26,12 @@ public final class HeldPose {
         }
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
-        float[] turned = kratos.turned(event.getPartialTick());
-        Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(kratos.tickCount + event.getPartialTick()));
+        turn(pose, kratos, event.getPartialTick());
+    }
+
+    static void turn(PoseStack pose, KratosEntity kratos, float partial) {
+        float[] turned = kratos.turned(partial);
+        Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(kratos.tickCount + partial));
         pose.mulPose(new Quaternionf().rotationAxis(turned[1] * Mth.DEG_TO_RAD, (float) ahead.x, 0.0F, (float) ahead.z));
         pose.mulPose(new Quaternionf().rotationAxis(turned[0] * Mth.DEG_TO_RAD, (float) -ahead.z, 0.0F, (float) ahead.x));
     }

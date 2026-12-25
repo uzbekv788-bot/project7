@@ -21,7 +21,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
     private static final float THIGH = 7.5F, SHIN = 8.1F, HIP = 8.4F, GROUND = 24.0F;
 
     private final Rig rig = Rig.load("/assets/kratos/kratos_model.bin");
-    final Rig.Bone root = rig.bone("root"), torso = rig.bone("torso"), body = rig.bone("body"), head = rig.bone("head");
+    final Rig.Bone root = rig.bone("root"), torso = rig.bone("torso"), hips = rig.bone("hips"), body = rig.bone("body"), head = rig.bone("head");
     private final Rig.Bone rightArm = rig.bone("right_arm"), rightForearm = rig.bone("right_forearm"), leftArm = rig.bone("left_arm"), leftForearm = rig.bone("left_forearm");
     private final Rig.Bone rightLeg = rig.bone("right_leg"), rightShin = rig.bone("right_shin"), rightFoot = rig.bone("right_foot");
     private final Rig.Bone leftLeg = rig.bone("left_leg"), leftShin = rig.bone("left_shin"), leftFoot = rig.bone("left_foot");
@@ -66,7 +66,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
         }
         float rate = Mth.lerp(busy, 0.55F, 1.7F);
 
-        float hips = motion.follow(pose[HIPS], rate);
+        float low = motion.follow(pose[HIPS], rate);
         float air = motion.follow(pose[AIR], rate);
         float spin = pose[SPIN];
         float turning = motion.fresh || motion.passed <= 0.0F ? 0.0F : Mth.clamp(Mth.wrapDegrees(spin - motion.spin) / motion.passed, -60.0F, 60.0F);
@@ -76,16 +76,23 @@ final class KratosModel extends EntityModel<KratosEntity> {
 
         float flip = pose[FLIP] * Mth.DEG_TO_RAD;
         root.turn(flip, spin * Mth.DEG_TO_RAD, 0.0F);
-        root.dy = hips - air + HIP - HIP * Mth.cos(flip); // he turns over round his hips
+        root.dy = low - air + HIP - HIP * Mth.cos(flip); // he turns over round his hips
         float over = -HIP * Mth.sin(flip);
         root.dx = over * Mth.sin(root.y);
         root.dz = over * Mth.cos(root.y);
-        torso.turn(motion.follow(pose[LEAN], rate) * Mth.DEG_TO_RAD, motion.follow(pose[TWIST], rate) * Mth.DEG_TO_RAD, motion.follow(pose[ROLL], rate) * Mth.DEG_TO_RAD);
+        // A blow begins in the hips; the shoulders come after them, and further.
+        float lean = motion.follow(pose[LEAN], rate) * Mth.DEG_TO_RAD;
+        float swing = pose[TWIST] * Mth.DEG_TO_RAD;
+        float hipTurn = motion.follow(swing * 0.44F, rate * 1.25F);
+        torso.turn(lean, motion.follow(swing, rate * 0.85F), motion.follow(pose[ROLL], rate) * Mth.DEG_TO_RAD);
         torso.dz = -torso.x * 1.1F;
+        hips.turn(Mth.clamp(lean * 0.34F, -0.22F, 0.42F), hipTurn, torso.z * 0.4F);
 
         float wide = 2.7F + 0.9F * Move.smooth(drawn) + 0.8F * busy;
-        leg(rightLeg, rightShin, rightFoot, -1.0F, motion.follow(pose[RIGHT_Z], rate), motion.follow(pose[RIGHT_Y], rate), wide, hips);
-        leg(leftLeg, leftShin, leftFoot, 1.0F, motion.follow(pose[LEFT_Z], rate), motion.follow(pose[LEFT_Y], rate), wide, hips);
+        float[] ahead = {motion.follow(pose[RIGHT_Z], rate), motion.follow(pose[LEFT_Z], rate)};
+        float[] up = {motion.follow(pose[RIGHT_Y], rate), motion.follow(pose[LEFT_Y], rate)};
+        boolean loose = air > 0.8F || Math.abs(turning) > 13.0F || Math.abs(Mth.wrapDegrees(pose[FLIP])) > 4.0F || down > 0.02F;
+        legs(kratos, motion, yaw, ahead, up, wide, low, loose, Math.max(busy, 1.0F - Move.smooth((speed - 0.12F) / 0.25F)));
 
         for (int hand = -1; hand <= 1; hand += 2) {
             arm(kratos, motion, hand, now, yaw, walk, speed, drawn, down, breath, busy);
@@ -163,21 +170,62 @@ final class KratosModel extends EntityModel<KratosEntity> {
         return kratos.isKneeling() ? since : 1.0F - since;
     }
 
-    /** Bends the knee so that the foot gets to where it belongs: so far in front, so high, and so far to the side. */
-    private static void leg(Rig.Bone thigh, Rig.Bone shin, Rig.Bone foot, float side, float ahead, float up, float wide, float hips) {
-        float x = side * (wide - 2.15F);
-        float y = Math.max(3.5F, GROUND - up - hips - HIP);
-        float across = (float) Math.sqrt(x * x + y * y);
-        float far = Mth.clamp((float) Math.sqrt(across * across + ahead * ahead), 5.0F, THIGH + SHIN - 0.05F);
-        float open = (float) Math.acos(Mth.clamp((THIGH * THIGH + far * far - SHIN * SHIN) / (2.0F * THIGH * far), -1.0F, 1.0F));
+    /** The feet go where the pose wants them, but not through the ground and not along it: Feet makes steps out of that. */
+    private void legs(KratosEntity kratos, Motion motion, float yaw, float[] ahead, float[] up, float wide, float low, boolean loose, float stick) {
+        Vec3 at = kratos.getPosition(partial);
+        double turn = Math.toRadians(180.0F - yaw);
+        double cos = Math.cos(turn), sin = Math.sin(turn), spinCos = Math.cos(root.y), spinSin = Math.sin(root.y);
+        double[] x = new double[2], z = new double[2];
+        float[] toes = new float[2];
+        boolean[] down = new boolean[2];
+        for (int i = 0; i < 2; i++) {
+            int side = i == 0 ? -1 : 1;
+            double fx = side * wide, fz = -ahead[i];
+            double mx = -(fx * spinCos + fz * spinSin + root.dx) / 16.0D, mz = (-fx * spinSin + fz * spinCos + root.dz) / 16.0D;
+            x[i] = at.x + mx * cos + mz * sin;
+            z[i] = at.z - mx * sin + mz * cos;
+            toes[i] = yaw + root.y * Mth.RAD_TO_DEG - side * 11.0F;
+            down[i] = up[i] < 0.55F;
+        }
+        if (stick < 0.04F) {
+            motion.feet.forget();
+        }
+        motion.feet.move(x, z, toes, down, loose, motion.passed);
+        for (int i = 0; i < 2; i++) {
+            int side = i == 0 ? -1 : 1;
+            // Back from the world into the figure.
+            double wx = motion.feet.x(i) - at.x, wz = motion.feet.z(i) - at.z;
+            double mx = -(wx * cos - wz * sin) * 16.0D - root.dx, mz = (wx * sin + wz * cos) * 16.0D - root.dz;
+            float fx = Mth.lerp(stick, side * wide, (float) (mx * spinCos - mz * spinSin));
+            float fz = Mth.lerp(stick, -ahead[i], (float) (mx * spinSin + mz * spinCos));
+            float toe = Mth.lerp(stick, side * 11.0F, Mth.wrapDegrees(yaw + root.y * Mth.RAD_TO_DEG - motion.feet.yaw(i)));
+            leg(i == 0 ? rightLeg : leftLeg, i == 0 ? rightShin : leftShin, i == 0 ? rightFoot : leftFoot, side, fx, fz, up[i] + motion.feet.lift(i) * stick, -toe * Mth.DEG_TO_RAD, low);
+        }
+    }
+
+    /** Bends the knee so that the foot gets to where it belongs, wherever the hips have gone. */
+    private void leg(Rig.Bone thigh, Rig.Bone shin, Rig.Bone foot, int side, float x, float z, float up, float toe, float low) {
+        Quaternionf pelvis = hips.turned();
+        Vector3f joint = new Vector3f(side * 2.15F, 1.4F, 0.0F).rotate(pelvis).add(0.0F, 7.0F, 0.0F);
+        Vector3f way = new Vector3f(x, Math.max(joint.y + 3.5F, GROUND - up - low - 1.6F), z).sub(joint);
+        Quaternionf back = new Quaternionf(pelvis).conjugate();
+        way.rotate(back);
+        // The knee points about where the toes point.
+        float open = Mth.clamp((toe - hips.y) * 0.65F, -0.9F, 0.9F);
+        way.rotateY(-open);
+        float across = (float) Math.sqrt(way.x * way.x + way.y * way.y);
+        float far = Mth.clamp(way.length(), 5.0F, THIGH + SHIN - 0.05F);
+        float bend = (float) Math.acos(Mth.clamp((THIGH * THIGH + far * far - SHIN * SHIN) / (2.0F * THIGH * far), -1.0F, 1.0F));
         float knee = (float) Math.acos(Mth.clamp((THIGH * THIGH + SHIN * SHIN - far * far) / (2.0F * THIGH * SHIN), -1.0F, 1.0F));
-        float line = (float) Mth.atan2(ahead, across);
-        thigh.turn(-(line + open), 0.0F, (float) Mth.atan2(-x, y));
+        float line = (float) Mth.atan2(-way.z, across);
+        thigh.turn(-(line + bend), 0.0F, (float) Mth.atan2(-way.x, way.y));
+        thigh.aim = new Quaternionf().rotationY(open).mul(new Quaternionf().rotationZYX(thigh.z, 0.0F, thigh.x));
         shin.turn(Mth.PI - knee, 0.0F, 0.0F);
         // The sole lies flat; the heel comes up when the leg is far behind him or in the air.
-        float heel = Math.max(0.0F, -ahead - 4.0F) * 0.075F + Math.min(0.9F, up * 0.13F);
-        foot.turn(-(thigh.x + shin.x) + heel, -side * 0.18F, -thigh.z);
-        foot.dy = -Math.max(0.0F, -ahead - 4.0F) * 0.12F;
+        float behind = Math.max(0.0F, z - 4.0F);
+        float heel = behind * 0.075F + Math.min(0.9F, up * 0.13F);
+        foot.aim = new Quaternionf(pelvis).mul(thigh.aim).mul(shin.turned()).conjugate().mul(new Quaternionf().rotationYXZ(toe, heel, 0.0F));
+        foot.dy = -behind * 0.12F;
     }
 
     /** At rest it hangs or holds the blade ready; in a fight it points to where the blade is, and the elbow gives way. */
@@ -249,11 +297,12 @@ final class KratosModel extends EntityModel<KratosEntity> {
         float wind = Mth.sin(age * 0.11F) * 0.03F + Mth.sin(age * 0.55F) * 0.05F * speed;
         float whirl = Math.min(1.05F, Math.abs(turning) * 0.032F);
         float fall = Mth.clamp(-rising * 0.10F, -0.12F, 0.5F);
-        front.x = motion.hang(0, forward * 0.93F - 0.04F + wind - whirl - fall, 0.0F);
-        back.x = motion.hang(1, Math.max(backward * 0.85F, 0.05F) + 0.35F * speed + wind + whirl + fall, 0.0F);
+        float tilt = hips.x; // it hangs down, however he bends
+        front.x = motion.hang(0, Math.min(forward * 0.60F, -tilt) - 0.04F + wind - whirl - fall, 0.0F);
+        back.x = motion.hang(1, Math.max(backward * 0.85F, 0.05F - tilt) + 0.35F * speed + wind + whirl + fall, 0.0F);
         rightFlap.z = motion.hang(2, 0.10F + 0.10F * speed + whirl + fall * 0.6F + Math.max(0.0F, rightLeg.z), 0.0F);
         leftFlap.z = motion.hang(3, -0.10F - 0.10F * speed - whirl - fall * 0.6F + Math.min(0.0F, leftLeg.z), 0.0F);
-        front.x = Math.min(front.x, forward * 0.85F + 0.02F);
+        front.x = Math.min(front.x, forward * 0.52F + 0.02F);
         back.x = Math.max(back.x, backward * 0.80F);
         rightFlap.x = rightLeg.x * 0.55F;
         leftFlap.x = leftLeg.x * 0.55F;

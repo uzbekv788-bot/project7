@@ -24,6 +24,7 @@ final class Motion {
     float passed;
     boolean fresh;
     private int next;
+    final Feet feet = new Feet();
     float spin;
     float air;
 

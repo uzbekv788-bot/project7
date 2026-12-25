@@ -1,6 +1,7 @@
 package dev.kratos;
 
 import dev.kratos.data.KratosStore;
+import dev.kratos.entity.GibOptions;
 import dev.kratos.entity.KratosEntity;
 import dev.kratos.entity.SoulOptions;
 import net.minecraft.core.particles.ParticleType;
@@ -40,6 +41,9 @@ public final class KratosMod {
     /** A ball of fire, and a small flame. */
     public static final RegistryObject<SimpleParticleType> BLAZE = PARTICLES.register("blaze", () -> new SimpleParticleType(true));
     public static final RegistryObject<SimpleParticleType> LICK = PARTICLES.register("lick", () -> new SimpleParticleType(true));
+
+    public static final RegistryObject<SimpleParticleType> BLOOD = PARTICLES.register("blood", () -> new SimpleParticleType(true));
+    public static final RegistryObject<ParticleType<GibOptions>> GIBS = PARTICLES.register("gibs", GibOptions.Type::new);
 
     public KratosMod() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
