@@ -101,6 +101,8 @@ public final class Film {
             ffmpeg = new ProcessBuilder("ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", minecraft.getMainRenderTarget().width + "x" + minecraft.getMainRenderTarget().height,
                     "-r", String.valueOf(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", System.getenv("FILM")).redirectErrorStream(true).start();
             film = ffmpeg.getOutputStream();
+            sounds = new java.io.PrintWriter(System.getenv("FILM") + ".snd", java.nio.charset.StandardCharsets.UTF_8);
+            minecraft.getSoundManager().addListener(Film::heard);
         }
         TICKS.release();
         time++;
@@ -132,12 +134,30 @@ public final class Film {
                 raw[i * 4 + 3] = (byte) 255;
             }
             film.write(raw);
+            frames++;
             for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
                 if (entity instanceof KratosEntity kratos) {
                     dev.kratos.client.Probe.write(System.getenv("FILM") + ".csv", kratos, minecraft.getFrameTime());
                 }
             }
         }
+    }
+
+    private static java.io.PrintWriter sounds;
+    private static int frames;
+
+    /** Which recording is heard, when, how loud and from which side: tools of the workshop put them under the film afterwards. */
+    private static void heard(net.minecraft.client.resources.sounds.SoundInstance sound, net.minecraft.client.sounds.WeighedSoundEvents all) {
+        if (sounds == null || sound.getSource() == net.minecraft.sounds.SoundSource.MUSIC) {
+            return;
+        }
+        Vec3 way = new Vec3(sound.getX(), sound.getY(), sound.getZ()).subtract(eye);
+        Vec3 ahead = look.subtract(eye).multiply(1.0D, 0.0D, 1.0D).normalize();
+        double far = sound.isRelative() ? 0.0D : way.length();
+        double side = far < 0.01D ? 0.0D : (way.z * ahead.x - way.x * ahead.z) / far;
+        double reach = Math.max(1.0F, sound.getVolume()) * sound.getSound().getAttenuationDistance();
+        sounds.printf(java.util.Locale.ROOT, "%.4f,%s,%.3f,%.3f,%.3f,%.3f%n", frames / (double) FPS, sound.getSound().getPath(), Math.min(1.0F, sound.getVolume()) * Math.max(0.0D, 1.0D - far / reach), sound.getPitch(), side, far);
+        sounds.flush();
     }
 
     private static void on(Minecraft minecraft, BiConsumer<ServerLevel, ServerPlayer> task) {

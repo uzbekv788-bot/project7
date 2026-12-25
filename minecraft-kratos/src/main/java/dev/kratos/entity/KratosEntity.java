@@ -122,7 +122,8 @@ public class KratosEntity extends TamableAnimal {
     private int killsInARow;
     private final Throat throat = new Throat(this);
     /** The last one he has beaten was a great one. */
-    private boolean slewGreat;
+    private List<Voice> triumph;
+    private int stoodUpAt = -10000;
     private int fightingSince = -1;
     private int generation;
 
@@ -1731,7 +1732,9 @@ public class KratosEntity extends TamableAnimal {
         Vec3 spot = victim.getBoundingBox().getCenter();
         level.sendParticles(new SoulOptions(getId()), spot.x, spot.y, spot.z, Math.min(12, 2 + worth), 0.25D, 0.35D, 0.25D, 0.12D);
         killsInARow++;
-        slewGreat |= victim.getMaxHealth() >= 80.0F;
+        if (victim.getMaxHealth() >= 80.0F) {
+            triumph = victim instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon ? Voice.DRAGON_DEAD : victim instanceof net.minecraft.world.entity.boss.wither.WitherBoss ? Voice.WITHER_DEAD : Voice.GREAT_VICTORY;
+        }
         addSouls(worth);
     }
 
@@ -1778,6 +1781,7 @@ public class KratosEntity extends TamableAnimal {
                 setHealth(getMaxHealth() * 0.5F);
                 noise(SoundEvents.TOTEM_USE, 0.5F, 0.6F);
                 level.sendParticles(ParticleTypes.FLAME, getX(), getY() + 1.0D, getZ(), 40, 0.4D, 0.7D, 0.4D, 0.08D);
+                stoodUpAt = tickCount;
                 throat.answer(Voice.RISEN);
                 begin(Move.SHOUT, getYRot());
             }
@@ -1806,19 +1810,19 @@ public class KratosEntity extends TamableAnimal {
         if (getTarget() != null && getTarget().isAlive() || move() != Move.NONE) {
             if (getTarget() != null && fightingSince < 0) {
                 fightingSince = tickCount;
-                throat.remark(getTarget().getMaxHealth() >= 80.0F ? Voice.GREAT_ENEMY : Voice.ENEMY, getTarget().getMaxHealth() >= 80.0F ? 1.0F : 0.6F);
+                throat.remark(Voice.about(getTarget()), getTarget().getMaxHealth() >= 80.0F ? 1.0F : 0.6F);
             }
             calm = 0;
             return;
         }
         calm++;
         if (calm == 26) {
-            if (slewGreat) {
-                throat.answer(Voice.GREAT_VICTORY);
+            if (triumph != null) {
+                throat.answer(triumph);
             } else if (fightingSince >= 0 && tickCount - fightingSince > 100) {
                 throat.remark(Voice.VICTORY, 0.6F);
             }
-            slewGreat = false;
+            triumph = null;
             fightingSince = -1;
         }
         if (calm > 1200 && calm % 400 == 0 && !isStaying() && getOwner() != null && distanceTo(getOwner()) < 12.0F) {
@@ -1890,6 +1894,9 @@ public class KratosEntity extends TamableAnimal {
             return false;
         }
         if (source.getEntity() != null && isFriend(source.getEntity()) && !(source.getEntity() instanceof KratosEntity)) {
+            if (!level().isClientSide && source.getEntity() == getOwner()) {
+                throat.remark(Voice.STRUCK, 1.0F);
+            }
             return false;
         }
         boolean hurt = super.hurt(source, amount);
@@ -1980,7 +1987,7 @@ public class KratosEntity extends TamableAnimal {
     public void order(boolean stay) {
         if (stay != isStaying() && getOwner() instanceof ServerPlayer owner) {
             owner.displayClientMessage(Component.translatable(stay ? "kratos.stays" : "kratos.follows"), true);
-            throat.answer(stay ? Voice.STAY : Voice.FOLLOW);
+            throat.answer(stay ? Voice.STAY : tickCount - stoodUpAt < 600 ? Voice.CALLED_BACK : Voice.FOLLOW);
         }
         entityData.set(STAY, stay);
         post = stay ? position() : null;

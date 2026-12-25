@@ -1,0 +1,53 @@
+"""Puts his recordings where the mod looks for them: python3 tools/make_voice.py <folder with the clips>
+
+The folder holds words/<name>.wav (one take each, names as in Voice.java) and shouts/<name>_<number>.wav (as many takes as there are).
+They go to voice/assets/kratos, which is not part of the repository. It checks that nothing is missing and that Voice.java knows how long they are.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, '..', 'voice', 'assets', 'kratos')
+JAVA = os.path.join(HERE, '..', 'src', 'main', 'java', 'dev', 'kratos', 'entity', 'Voice.java')
+source = sys.argv[1]
+os.makedirs(os.path.join(OUT, 'sounds'), exist_ok=True)
+for old in os.listdir(os.path.join(OUT, 'sounds')):
+    os.remove(os.path.join(OUT, 'sounds', old))
+code = open(JAVA, encoding='utf-8').read()
+sounds, trouble = {}, []
+
+
+def seconds(path):
+    return float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path], capture_output=True, text=True).stdout)
+
+
+def ogg(path, name):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', path, '-ac', '1', '-ar', '44100', '-c:a', 'libvorbis', '-q:a', '6', '-map_metadata', '-1', os.path.join(OUT, 'sounds', name + '.ogg')], check=True)
+
+
+for name, text, ticks, volume in re.findall(r'^    ([A-Z_]+)\((?:"([^"]+)", )?(\d+), ([\d.]+)F\)', code, re.M):
+    key, ticks = name.lower(), int(ticks)
+    if text:
+        takes = [os.path.join(source, 'words', key + '.wav')]
+    else:
+        folder = os.path.join(source, 'shouts')
+        takes = sorted(os.path.join(folder, f) for f in os.listdir(folder) if re.fullmatch(key + r'_\d+\.wav', f)) if os.path.isdir(folder) else []
+    takes = [t for t in takes if os.path.exists(t)]
+    if not takes:
+        trouble.append('nothing for ' + name)
+        continue
+    longest = max(seconds(t) for t in takes)
+    if text and abs(longest * 20 - ticks) > 3 or not text and longest * 20 > ticks + 6:
+        trouble.append('%s lasts %.1f ticks and Voice.java says %d' % (name, longest * 20, ticks))
+    files = []
+    for i, take in enumerate(takes):
+        ogg(take, key + (str(i + 1) if len(takes) > 1 else ''))
+        files.append({'name': 'kratos:' + key + (str(i + 1) if len(takes) > 1 else ''), 'attenuation_distance': 24})
+    sounds['voice.' + key] = {'subtitle': 'subtitles.kratos.' + (key if text else 'shout' if key != 'flesh' else 'flesh'), 'sounds': files}
+with open(os.path.join(OUT, 'sounds.json'), 'w', encoding='utf-8') as f:
+    json.dump(sounds, f, indent=1)
+print(len(sounds), 'voices,', sum(len(s['sounds']) for s in sounds.values()), 'recordings')
+print('\n'.join(trouble) or 'nothing is missing')
