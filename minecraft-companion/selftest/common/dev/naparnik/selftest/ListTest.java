@@ -208,6 +208,48 @@ final class ListTest {
         }, () -> SelfTest.describe(companion) + " waited " + waited[0] + " left " + game.stream().filter(Mob::isAlive).count() + " owner has " + owner.getInventory().countItem(Items.GUNPOWDER)));
     }
 
+    /** Statistics: how many creepers he gets before they blow up, with a gun and with a sword. */
+    static void creepers() {
+        SelfTest.level.setDayTime(14000);
+        int[] shot = new int[4];
+        int[] blown = new int[4];
+        int[] all = new int[4];
+        for (int n = 0; n < 12; n++) {
+            int kind = n % 4;
+            BlockPos feet = n % 4 < 2 ? SelfTest.arena() : AdventureTest.cave(7);
+            ServerPlayer owner = SelfTest.player(feet.offset(0, 0, n % 4 < 2 ? -14 : 0), "blast" + n);
+            owner.setOnGround(true);
+            CompanionEntity companion = SelfTest.hire(owner);
+            if (kind % 2 == 0) {
+                AdventureTest.armUp(companion);
+            } else {
+                companion.storage().addItem(new ItemStack(Items.IRON_SWORD));
+                companion.storage().addItem(new ItemStack(Items.COOKED_BEEF, 32));
+            }
+            List<Mob> game = new ArrayList<>();
+            java.util.Set<Mob> counted = new java.util.HashSet<>();
+            int number = n;
+            SelfTest.CASES.add(new SelfTest.Case("creepers " + n, 1500, () -> {
+                if (SelfTest.time == 30) {
+                    for (int i = 0; i < 4; i++) {
+                        game.add(AdventureTest.mob(EntityType.CREEPER, number % 4 < 2 ? feet.offset(-9 + i * 6, 0, 12) : feet.offset(-10, 0, -9 + i * 6)));
+                    }
+                    Actions.perform(companion, owner, Action.POWDER);
+                }
+                for (Mob mob : game) {
+                    if (!mob.isAlive() && counted.add(mob)) {
+                        all[kind]++;
+                        (mob.isDeadOrDying() ? shot : blown)[kind]++;
+                    }
+                }
+                if (SelfTest.time % 100 == 0 && number == 0) {
+                    dev.naparnik.Naparnik.LOG.info("CREEPERS gun: {} of {} blown up, sword: {} of {} blown up, cave gun: {} of {}, cave sword: {} of {}", blown[0], all[0], blown[1], all[1], blown[2], all[2], blown[3], all[3]);
+                }
+                return SelfTest.time > 1400;
+            }, () -> SelfTest.describe(companion)));
+        }
+    }
+
     /** Coal in a cave, and creepers in there too. */
     private static void digsAndHunts() {
         BlockPos feet = AdventureTest.cave(7);
@@ -222,8 +264,8 @@ final class ListTest {
         List<Mob> game = new ArrayList<>();
         SelfTest.CASES.add(new SelfTest.Case("digs coal and brings the creepers' powder too", 4800, () -> {
             if (SelfTest.time == 30) {
-                for (int i = 0; i < 4; i++) {
-                    game.add(AdventureTest.mob(EntityType.CREEPER, feet.offset(-10, 0, -9 + i * 6)));
+                for (int i = 0; i < 8; i++) { // one in three leaves nothing behind
+                    game.add(AdventureTest.mob(EntityType.CREEPER, feet.offset(-10 + i / 4 * 4, 0, -9 + i % 4 * 6)));
                 }
                 Actions.collect(companion, owner);
             }

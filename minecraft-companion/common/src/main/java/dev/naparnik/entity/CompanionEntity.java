@@ -1165,6 +1165,11 @@ public class CompanionEntity extends PlatformCompanion {
         }
     }
 
+    /** One tick backwards or sideways, whichever way he is looking. */
+    void step(float forward, float sideways, double speed) {
+        ((Steering) getMoveControl()).step(forward, sideways, speed);
+    }
+
     Mimic mimic() {
         return mimic;
     }

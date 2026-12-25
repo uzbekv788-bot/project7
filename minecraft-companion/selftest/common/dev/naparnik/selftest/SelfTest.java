@@ -271,6 +271,10 @@ public final class SelfTest {
             ListTest.nether();
             return;
         }
+        if ("creepers".equals(System.getenv("SELFTEST_ONLY"))) {
+            ListTest.creepers();
+            return;
+        }
         if ("list-powder".equals(System.getenv("SELFTEST_ONLY"))) {
             ListTest.powder();
             return;

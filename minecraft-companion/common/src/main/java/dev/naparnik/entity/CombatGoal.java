@@ -180,6 +180,10 @@ final class CombatGoal extends Goal {
             return false;
         }
         double distance = companion.distanceTo(creeper);
+        if (weapon == Weapon.MELEE && creeper == companion.getTarget() && creeper.isAlive() && distance < 3.4D && meleeCooldown <= 5 && creeper.getSwelling(1.0F) < 0.6F
+                && creeper.getHealth() <= 1.2D * companion.getAttributeValue(Attributes.ATTACK_DAMAGE)) {
+            return false; // one more blow
+        }
         if (!creeper.isAlive() || distance > 8.5D || !isLit(creeper) && distance > 4.5D) {
             creeper = null;
             pathTimer = 0;
@@ -187,6 +191,9 @@ final class CombatGoal extends Goal {
             return false;
         }
         companion.getLookControl().setLookAt(creeper, 60.0F, 60.0F);
+        if (creeper != companion.getTarget()) {
+            companion.setTarget(creeper); // the one that hisses comes first
+        }
         if (weapon == Weapon.GUN && creeper == companion.getTarget() && companion.gun().isLoaded(-1) && !isFriendInTheWay(creeper)) {
             companion.gun().fireAt(creeper);
         }
@@ -219,7 +226,7 @@ final class CombatGoal extends Goal {
         }
         boolean ready = distance <= reach + 0.6D && meleeCooldown == 0;
         boolean threatened = distance < reach + 1.5D && meleeCooldown > 3 || (target instanceof RangedAttackMob || target instanceof Blaze) && distance > reach + 0.6D;
-        if (!ready && meleeCooldown > 0 && distance < reach + 1.2D && circles(target, distance, reach)) {
+        if (!ready && meleeCooldown > 0 && distance < reach + (target instanceof Creeper ? 3.0D : 1.2D) && circles(target, distance, reach)) {
             pathTimer = Math.max(pathTimer, 2);
         }
         if (threatened && !ready && companion.getOffhandItem().getItem() instanceof ShieldItem) {
@@ -270,6 +277,10 @@ final class CombatGoal extends Goal {
             return false;
         }
         companion.getNavigation().stop();
+        if (target instanceof Creeper && meleeCooldown > 2) {
+            dance(target, -1.0F, 0.3F); // hit it, and out of its reach before it can go off
+            return true;
+        }
         dance(target, meleeCooldown > 6 && distance < reach + 0.4D ? -0.8F : meleeCooldown > 6 ? 0.0F : 0.6F, 0.7F);
         return true;
     }
@@ -281,7 +292,7 @@ final class CombatGoal extends Goal {
             sidestep = -sidestep;
         }
         companion.lookAt(target, 40.0F, 40.0F);
-        companion.getMoveControl().strafe(forward, sideways * sidestep);
+        companion.step(forward, sideways * sidestep, forward < -0.7F ? 1.0D : 0.7D);
     }
 
     /** Whoever shoots back would hit somebody who stands still. */
@@ -334,7 +345,10 @@ final class CombatGoal extends Goal {
             }
             return;
         }
-        if (distance < 5.0D) {
+        if (target instanceof Creeper && distance < 9.0D && distance >= 3.5D && companion.onGround() && !companion.isInWater() && !companion.horizontalCollision) {
+            companion.getNavigation().stop();
+            dance(target, -1.0F, 0.2F); // backwards, and shooting all the time
+        } else if (distance < (target instanceof Creeper ? 7.0D : 5.0D)) {
             retreat(target);
         } else {
             companion.getNavigation().stop();

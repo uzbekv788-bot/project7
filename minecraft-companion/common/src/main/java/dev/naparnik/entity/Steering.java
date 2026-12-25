@@ -11,6 +11,12 @@ final class Steering extends MoveControl {
         super(companion);
     }
 
+    /** The game lets monsters shuffle sideways at a quarter of their speed. He is quicker on his feet. */
+    void step(float forward, float sideways, double speed) {
+        strafe(forward, sideways);
+        speedModifier = speed;
+    }
+
     @Override
     public void tick() {
         if (operation == Operation.JUMPING && mob.isInWater()) {
