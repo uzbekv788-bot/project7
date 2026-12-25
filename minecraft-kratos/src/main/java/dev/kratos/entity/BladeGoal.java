@@ -241,12 +241,12 @@ final class BladeGoal extends Goal {
         kratos.begin(move, kratos.yawTo(target));
     }
 
-    /** Ice for those who are at home in the fire, and now and then because he feels like it; against a whole crowd the blades are better. */
+    /** Ice for those who are at home in the fire, and now and then because he feels like it. */
     private boolean wantsAxe() {
         if (target.fireImmune()) {
             return true;
         }
-        return axe && (kratos.canRune() || kratos.enemiesWithin(4.5D).size() < 4);
+        return axe;
     }
 
     /** One of the runic attacks, the one that is good for what he sees: how many there are, how near, and whether they stand in a row. */
