@@ -21,6 +21,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -46,9 +47,15 @@ public final class RaidJob extends TripJob {
     /** He gives up after so many ticks without meeting anybody. */
     private static final int PATIENCE = 2400;
     private static final int LONG_WAIT = 2400;
+    /** Wood for the pickaxes he wears out on the way. */
+    private static final int LOGS = 6;
 
     private final Order order;
     private final SpawnerWatch watch = new SpawnerWatch();
+    private final EndermanWatch endermen = new EndermanWatch();
+    /** Where he has reached the warped forest. */
+    @Nullable
+    private BlockPos camp;
     @Nullable
     private Fortress fortress;
     /** Hundreds of blocks to the next fortress. */
@@ -58,6 +65,9 @@ public final class RaidJob extends TripJob {
     private PlaceSearch search;
     @Nullable
     private BlockPos far;
+    @Nullable
+    private ChopJob wood;
+    private int nextWood;
     /** Through the corridors of the fortress to where the blazes are. */
     private final ArrayDeque<BlockPos> route = new ArrayDeque<>();
     @Nullable
@@ -118,7 +128,7 @@ public final class RaidJob extends TripJob {
 
     @Override
     protected String doing() {
-        return order + (resting ? " resting" : "") + (spawner != null ? "" : journey != null ? " " + journey : throne != null ? " throne " + throne.toShortString() + " parts " + route.size() + " " + trek : "") + " " + gained(stack -> stack.is(trophy)) + "/" + enough + " goal " + goal + " spawner " + spawner + " waited " + waited;
+        return order + (resting ? " resting" : "") + (spawner != null ? "" : wood != null ? " wood " + wood.state() : journey != null ? " " + journey : throne != null ? " throne " + throne.toShortString() + " parts " + route.size() + " " + trek : "") + " " + gained(stack -> stack.is(trophy)) + "/" + enough + " goal " + goal + " spawner " + spawner + " waited " + waited;
     }
 
     @Override
@@ -142,6 +152,9 @@ public final class RaidJob extends TripJob {
     protected boolean work() {
         if (spawner != null) {
             watch.tick(companion, spawner);
+        }
+        if (camp != null) {
+            endermen.tick(companion);
         }
         if (companion.getTarget() != null) {
             lastLuck = companion.tickCount;
@@ -174,6 +187,22 @@ public final class RaidJob extends TripJob {
         if (order == Order.PEARLS && lure()) {
             return true;
         }
+        if (order == Order.PEARLS && camp == null && level.dimension() == Level.NETHER) {
+            if (level.getDifficulty() == Difficulty.PEACEFUL) {
+                return !aside && giveUp("peaceful_world");
+            }
+            boolean here = isPromising(companion, order) || !aside && lastGain > 0; // what he has got from the ones around here will do, if nobody has named a number
+            Hands.Walk walk = here ? Hands.Walk.ARRIVED : travel(companion.serverLevel(), Place.WARPED_FOREST);
+            if (walk == Hands.Walk.STUCK) {
+                return !aside && giveUp(hands.canHarvest(Blocks.STONE.defaultBlockState()) ? "no_endermen" : "no_pickaxe");
+            }
+            if (walk == Hands.Walk.MOVING) {
+                return true;
+            }
+            camp = companion.blockPosition();
+            lastLuck = companion.tickCount;
+            companion.stopMakingWay();
+        }
         if (order == Order.RODS && spawner == null) {
             if (level.getDifficulty() == Difficulty.PEACEFUL) {
                 return !aside && giveUp("peaceful_world");
@@ -182,7 +211,7 @@ public final class RaidJob extends TripJob {
             boolean here = blaze != null && blaze.distanceTo(companion) < 32.0F && companion.hasLineOfSight(blaze);
             Hands.Walk walk = here ? Hands.Walk.ARRIVED : goToTheBlazes();
             if (walk != Hands.Walk.ARRIVED) {
-                return walk == Hands.Walk.MOVING || !aside && giveUp("no_blazes");
+                return walk == Hands.Walk.MOVING || !aside && giveUp(hands.canHarvest(Blocks.STONE.defaultBlockState()) ? "no_blazes" : "no_pickaxe");
             }
         }
         if (goal == null || companion.tickCount > goalUntil) {
@@ -263,7 +292,7 @@ public final class RaidJob extends TripJob {
             return Hands.Walk.ARRIVED;
         }
         if (fortress == null) {
-            return travel(world);
+            return travel(world, Place.FORTRESS);
         }
         if (throne == null) {
             throne = fortress.thrones(feet).stream().filter(place -> !empty.contains(place)).findFirst().orElse(null);
@@ -302,10 +331,13 @@ public final class RaidJob extends TripJob {
         }
     }
 
-    private Hands.Walk travel(ServerLevel world) {
+    private Hands.Walk travel(ServerLevel world, Place place) {
+        if (fetchesWood()) {
+            return Hands.Walk.MOVING;
+        }
         if (far == null) {
             if (search == null) {
-                search = new PlaceSearch(world, Place.FORTRESS, companion.blockPosition());
+                search = new PlaceSearch(world, place, companion.blockPosition());
                 companion.say("guide_search", 600);
             }
             companion.getNavigation().stop();
@@ -317,12 +349,39 @@ public final class RaidJob extends TripJob {
             if (far == null) {
                 return Hands.Walk.STUCK;
             }
-            companion.say("rods_far", 0, (int) Math.sqrt(far.distSqr(companion.blockPosition())));
+            companion.say(place == Place.FORTRESS ? "rods_far" : "pearls_far", 0, (int) Math.sqrt(far.distSqr(companion.blockPosition())));
         }
         if (journey == null) {
             journey = new Journey(companion);
         }
-        return journey.to(far, 6.0D) == Hands.Walk.STUCK ? Hands.Walk.STUCK : Hands.Walk.MOVING;
+        Hands.Walk walk = journey.to(far, 6.0D);
+        return walk == Hands.Walk.ARRIVED && place == Place.FORTRESS ? Hands.Walk.MOVING : walk; // there he still has to find the way in
+    }
+
+    /** There is no getting through the Nether without a pickaxe, and wood for a new one grows there, too. */
+    private boolean fetchesWood() {
+        if (wood != null) {
+            if (wood.tick()) {
+                return true;
+            }
+            wood = null;
+            journey = null;
+            nextWood = companion.tickCount + 400;
+        }
+        if (companion.tickCount < nextWood || !companion.onGround()) {
+            return false;
+        }
+        nextWood = companion.tickCount + 100;
+        if (Crafter.sticks(companion) >= 8 && hands.canHarvest(Blocks.STONE.defaultBlockState())) {
+            return false;
+        }
+        ChopJob trip = ChopJob.trip(companion, LOGS);
+        if (!trip.tick()) {
+            return false; // no trees around here
+        }
+        wood = trip;
+        companion.stopMakingWay();
+        return true;
     }
 
     /** Ghasts come by themselves. It is not worth climbing about above the lava for them. */
@@ -449,6 +508,9 @@ public final class RaidJob extends TripJob {
     /** Monsters only turn up where a player is not too far away. */
     private boolean isTooFarOut(BlockPos column) {
         Player owner = companion.owner();
+        if (camp != null && (owner == null || companion.distanceTo(owner) > 100.0F)) {
+            return !camp.closerThan(column, 72.0D); // they come to wherever he is, but he should not lose the forest
+        }
         if (owner == null) {
             return false;
         }

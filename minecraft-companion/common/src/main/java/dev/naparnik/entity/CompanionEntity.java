@@ -47,6 +47,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
@@ -413,6 +415,12 @@ public class CompanionEntity extends PlatformCompanion {
         return id == null ? null : level().getPlayerByUUID(id);
     }
 
+    /** Nobody is going to walk behind him. */
+    public boolean isAlone() {
+        Player owner = owner();
+        return owner == null || distanceToSqr(owner) > 64.0D * 64.0D;
+    }
+
     public boolean isOwner(@Nullable Entity entity) {
         return entity != null && entity.getUUID().equals(ownerId());
     }
@@ -601,6 +609,11 @@ public class CompanionEntity extends PlatformCompanion {
     /** Whom he hunts: what he has been told, or what is next on the list. */
     Order hunt() {
         return hunting != null ? hunting : order();
+    }
+
+    /** Somebody he is hunting far away from the owner. The game would take them away at once, because there is no player near. */
+    public boolean isAfter(Mob mob) {
+        return !isDowned() && mob.level() == level() && distanceToSqr(mob) < 64.0D * 64.0D && (hunt() == Order.RODS && mob instanceof Blaze || hunt() == Order.PEARLS && mob instanceof EnderMan);
     }
 
     /** Whether there is anything left in his bag to get him back on his feet. */
@@ -823,7 +836,7 @@ public class CompanionEntity extends PlatformCompanion {
     }
 
     /** Far from every player, but at work or knocked out there. */
-    private void stayLoaded() {
+    public void stayLoaded() {
         loadedAround = chunkPosition();
         // When the owner walks into a portal everything around it is gone the next moment, unless he holds on to it himself.
         if ((isWorking() || isFollowing() || order() == Order.LEAD) && ownerAnywhere() != null) {
@@ -842,7 +855,12 @@ public class CompanionEntity extends PlatformCompanion {
 
     /** The game stops a world soon after the last player has left it. */
     public static void keepLoaded(ServerLevel level, ChunkPos chunk) {
-        level.getChunkSource().addRegionTicket(FAR_AWAY, chunk, 3, chunk);
+        keepLoaded(level, chunk, 3);
+    }
+
+    /** So many chunks to each side. All but the outer two are fully awake. */
+    public static void keepLoaded(ServerLevel level, ChunkPos chunk, int radius) {
+        level.getChunkSource().addRegionTicket(FAR_AWAY, chunk, radius, chunk);
         level.resetEmptyTime();
     }
 

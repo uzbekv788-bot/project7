@@ -35,7 +35,34 @@ final class ListTest {
         ghasts();
         snatches();
         rodsOnHisOwn();
+        pearlsOnHisOwn();
         nuggets();
+    }
+
+    /** Nobody else is in the warped forest, and the owner is so far away that the game does not care for it any more. */
+    private static void pearlsOnHisOwn() {
+        BlockPos feet = AdventureTest.room();
+        BlockPos a = feet.offset(-26, -2, -26); // no more than 32768 blocks at once
+        BlockPos b = feet.offset(26, 6, 26);
+        SelfTest.level.getServer().getCommands().performPrefixedCommand(SelfTest.level.getServer().createCommandSourceStack().withLevel(SelfTest.level).withSuppressedOutput(),
+                "fillbiome " + a.getX() + " " + a.getY() + " " + a.getZ() + " " + b.getX() + " " + b.getY() + " " + b.getZ() + " minecraft:warped_forest");
+        ServerPlayer owner = AdventureTest.golden(feet, "homebody");
+        owner.setOnGround(true);
+        CompanionEntity companion = SelfTest.hire(owner);
+        AdventureTest.armUp(companion);
+        companion.wishes().want(OreKind.PEARLS, 2);
+        SelfTest.CASES.add(new SelfTest.Case("gets ender pearls with the owner far away", 5600, () -> {
+            if (SelfTest.time == 30) {
+                Actions.collect(companion, owner);
+            }
+            // The endermen keep to the rules of the world, and the other tests do not want any guests.
+            SelfTest.level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(SelfTest.time > 40 && companion.hands().count(stack -> stack.is(Items.ENDER_PEARL)) < 2, SelfTest.level.getServer());
+            if (SelfTest.time == 40) {
+                owner.setPos(owner.getX(), owner.getY(), owner.getZ() + 6000.0D);
+            }
+            SelfTest.dbg("PEARLS " + companion.wishes().write(null), companion);
+            return companion.hands().count(stack -> stack.is(Items.ENDER_PEARL)) >= 2;
+        }, () -> SelfTest.describe(companion) + " biome " + SelfTest.level.getBiome(feet).unwrapKey()));
     }
 
     /** The owner stands much too far away for the spawner to notice them. */

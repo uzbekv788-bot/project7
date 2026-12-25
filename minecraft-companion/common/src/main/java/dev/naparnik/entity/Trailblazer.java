@@ -127,6 +127,9 @@ final class Trailblazer {
 
     /** Over lava, or a deep drop, the owner needs more than one block to walk on. */
     private void widen(Level level, BlockPos plank) {
+        if (companion.isAlone()) {
+            return; // one is enough for him, and he gets three times as far with his stones
+        }
         for (int side = -1; side <= 1; side += 2) {
             BlockPos edge = plank.relative(way.getClockWise(), side);
             if (companion.hands().count(ItemSense::isFiller) > 12 && (isFree(level, edge) || BlockSense.isLava(level, edge)) && !isSafeBelow(level, edge.above())) {

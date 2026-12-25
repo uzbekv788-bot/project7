@@ -133,6 +133,13 @@ public final class NaparnikForge {
         CommonEvents.onDeath(event.getEntity(), event.getSource());
     }
 
+    @SubscribeEvent
+    public static void onDespawn(net.minecraftforge.event.entity.living.MobSpawnEvent.AllowDespawn event) {
+        if (Companions.isHunted(event.getEntity())) {
+            event.setResult(net.minecraftforge.eventbus.api.Event.Result.DENY);
+        }
+    }
+
     /** After all the mods with graves and the like. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDrops(LivingDropsEvent event) {

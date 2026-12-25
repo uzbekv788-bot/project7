@@ -981,8 +981,18 @@ public final class SelfTest {
                 check("has really dug up the diamonds", diamonds == has.applyAsInt(Items.DIAMOND) + count(companion, Items.DIAMOND));
             }
             far[2] = Math.max(far[2], distance);
-            return far[0] > 9.0D && far[2] > 9.0D && companion.order() == Order.PROSPECT;
+            int uses = usesLeft(companion.getMainHandItem());
+            for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+                uses += usesLeft(companion.storage().getItem(i));
+            }
+            // Sometimes the first trip has worn out both pickaxes, and there are no trees here to make another one.
+            boolean wornOut = companion.order() == Order.FOLLOW && uses < 150 && time > far[1] + 20;
+            return far[0] > 9.0D && (wornOut || far[2] > 9.0D && companion.order() == Order.PROSPECT);
         }, () -> describe(companion) + " far=" + java.util.Arrays.toString(far) + " owner=" + owner.blockPosition().toShortString() + " trail " + companion.position()));
+    }
+
+    private static int usesLeft(ItemStack stack) {
+        return stack.is(net.minecraft.tags.ItemTags.PICKAXES) ? stack.getMaxDamage() - stack.getDamageValue() : 0;
     }
 
     /** So much of this and so much of that: he is back when he has all of it, even if the game was left in between. */

@@ -8,10 +8,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -20,6 +23,9 @@ public final class Quarry {
     private static final int RANGE = 14;
     private static final int FEW = 48;
     private static final int LOOK_AHEAD = 96;
+    private static final int LIFT = 12;
+    /** Stones he could not get at, one after the other, before he goes on with what he has. */
+    private static final int PATIENCE = 3;
 
     private final CompanionEntity companion;
     private final Hands hands;
@@ -29,10 +35,15 @@ public final class Quarry {
     private BlockPos block;
     private boolean busy;
     private int dryUntil;
+    private int misses;
     /** Where he stood before he began to build out into the open. */
     @Nullable
     private BlockPos ground;
+    /** Points on his bridge since then, the last one at the end: out on a sea of lava he cannot see the shore any more. */
+    private final Deque<BlockPos> bridge = new ArrayDeque<>();
     private boolean returning;
+    /** Taking up the planks behind him to lay them down again in front. */
+    private boolean lifting;
 
     public Quarry(CompanionEntity companion) {
         this.companion = companion;
@@ -40,7 +51,7 @@ public final class Quarry {
         this.level = companion.level();
     }
 
-    /** The next few hundred steps in a straight line, so much is needed for a bridge the owner can walk on: three stones for every block without ground. */
+    /** The next few hundred steps in a straight line, so much is needed for a bridge the owner can walk on: three stones for every block without ground. One if he is alone. */
     public int stonesFor(BlockPos goal) {
         BlockPos feet = companion.blockPosition();
         Vec3 way = Vec3.atCenterOf(goal.subtract(feet)).multiply(1.0D, 0.0D, 1.0D);
@@ -58,7 +69,7 @@ public final class Quarry {
             }
             gap += ground ? 0 : 1;
         }
-        return Math.max(FEW, Math.min(hands.freeSlots() > 12 ? 320 : 192, 3 * gap + 24));
+        return Math.max(FEW, Math.min(hands.freeSlots() > 12 ? 320 : 192, (companion.isAlone() ? 1 : 3) * gap + 24));
     }
 
     /** One tick of collecting. False if he has enough, or if there is nothing more to be had. */
@@ -66,13 +77,31 @@ public final class Quarry {
         int stones = hands.count(ItemSense::isFiller);
         if (companion.onGround() && !isOnABridge()) {
             ground = companion.blockPosition();
+            bridge.clear();
             returning = false;
+        } else if (companion.onGround() && !returning && ground != null && !companion.blockPosition().closerThan(bridge.isEmpty() ? ground : bridge.getLast(), 8.0D)) {
+            bridge.add(companion.blockPosition());
         }
-        if (returning || stones < 2 && ground != null && companion.onGround() && isOnABridge()) {
+        if (!returning && companion.isAlone() && companion.onGround() && (lifting || stones < 2 && isOnABridge())) {
+            lifting = stones < LIFT && takeUp();
+            if (lifting) {
+                return true;
+            }
+            stones = hands.count(ItemSense::isFiller);
+        }
+        if (returning || stones < 2 && ground != null && companion.tickCount >= dryUntil && companion.onGround() && isOnABridge() && hands.canHarvest(Blocks.STONE.defaultBlockState())) {
             if (!returning) {
                 companion.say("more_stones", 600);
             }
-            returning = hands.walkTo(ground, 1.0D) == Hands.Walk.MOVING;
+            Hands.Walk walk = bridge.isEmpty() ? hands.walkTo(ground, 1.0D) : hands.walkTo(bridge.getLast(), 2.5D);
+            if (walk != Hands.Walk.MOVING && !bridge.isEmpty()) {
+                bridge.removeLast();
+                walk = Hands.Walk.MOVING;
+            }
+            returning = walk == Hands.Walk.MOVING;
+            if (!returning) {
+                dryUntil = companion.tickCount + 400;
+            }
             return returning;
         }
         if (companion.tickCount < dryUntil || stones >= (busy ? plenty : need) || companion.isStorageFull()) {
@@ -96,9 +125,11 @@ public final class Quarry {
         if (block == null || !isStone(level.getBlockState(block))) {
             block = find();
         }
-        if (block == null) {
+        if (block == null || misses >= PATIENCE) {
             dryUntil = companion.tickCount + 400;
             hopeless.clear();
+            misses = 0;
+            block = null;
             busy = false;
             return false;
         }
@@ -110,10 +141,37 @@ public final class Quarry {
         if (dig != Hands.Dig.WORKING) {
             if (dig == Hands.Dig.FAILED) {
                 hopeless.add(block);
+                misses++;
+            } else {
+                misses = 0;
             }
             block = null;
         }
         return true;
+    }
+
+    /** One tick of taking up his own bridge within reach, the furthest plank first. Nobody else needs it. False if there is nothing left of it. */
+    private boolean takeUp() {
+        BlockPos feet = companion.blockPosition();
+        if (block == null || !hands.isOwn(block) || !block.closerThan(feet, 5.0D)) {
+            block = null;
+            for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-4, -2, -4), feet.offset(4, 0, 4))) {
+                double far = Math.hypot(pos.getX() - feet.getX(), pos.getZ() - feet.getZ());
+                if (far >= 2.0D && hands.isOwn(pos) && hands.distanceTo(pos, false) < Hands.REACH && hands.canHarvest(level.getBlockState(pos))
+                        && (block == null || far > Math.hypot(block.getX() - feet.getX(), block.getZ() - feet.getZ()))) {
+                    block = pos.immutable();
+                }
+            }
+            if (block == null) {
+                return false;
+            }
+        }
+        companion.getNavigation().stop();
+        Hands.Dig dig = hands.dig(block);
+        if (dig != Hands.Dig.WORKING) {
+            block = null;
+        }
+        return dig != Hands.Dig.FAILED;
     }
 
     /** Nothing but the plank he is standing on. */

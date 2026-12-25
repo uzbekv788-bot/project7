@@ -18,6 +18,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -132,6 +133,28 @@ public final class Companions {
             return null;
         }
         return companion;
+    }
+
+    /**
+     * He holds on to the world around him himself, but only while he moves. If the next piece of it takes longer to load
+     * than that lasts, he would stand there frozen for good.
+     */
+    public static void keepAwake() {
+        for (CompanionEntity companion : List.copyOf(LIVE.values())) {
+            if (!companion.isRemoved()) {
+                companion.stayLoaded();
+            }
+        }
+    }
+
+    /** Whether any companion is hunting this one right now. */
+    public static boolean isHunted(Mob mob) {
+        for (CompanionEntity companion : LIVE.values()) {
+            if (!companion.isRemoved() && companion.isAfter(mob)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The player's companions in loaded chunks, nearest first. */
@@ -310,6 +333,9 @@ public final class Companions {
     public static void tick(MinecraftServer server) {
         if (server.getTickCount() % 5 == 0) {
             server.getPlayerList().getPlayers().forEach(Companions::watch);
+        }
+        if (server.getTickCount() % 40 == 0) {
+            keepAwake();
         }
         if (server.getTickCount() % 20 != 0) {
             return;

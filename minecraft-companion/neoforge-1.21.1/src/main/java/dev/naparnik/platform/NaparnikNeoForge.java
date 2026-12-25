@@ -135,6 +135,13 @@ public final class NaparnikNeoForge {
         CommonEvents.onDeath(event.getEntity(), event.getSource());
     }
 
+    @SubscribeEvent
+    public static void onDespawn(net.neoforged.neoforge.event.entity.living.MobDespawnEvent event) {
+        if (Companions.isHunted(event.getEntity())) {
+            event.setResult(net.neoforged.neoforge.event.entity.living.MobDespawnEvent.Result.DENY);
+        }
+    }
+
     /** After all the mods with graves and the like. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDrops(LivingDropsEvent event) {

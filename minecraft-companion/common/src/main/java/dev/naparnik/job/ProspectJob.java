@@ -204,7 +204,7 @@ public final class ProspectJob implements Job {
     @Nullable
     private OreKind nextHunt() {
         for (OreKind kind : new OreKind[]{OreKind.RODS, OreKind.PEARLS, OreKind.POWDER}) {
-            if (lacks(kind) && !huntedOut.contains(kind) && (kind != OreKind.POWDER || isHuntingTime(companion)) && (kind != OreKind.PEARLS || RaidJob.isPromising(companion, Order.PEARLS))) {
+            if (lacks(kind) && !huntedOut.contains(kind) && (kind != OreKind.POWDER || isHuntingTime(companion))) {
                 return kind;
             }
         }
@@ -1219,7 +1219,7 @@ public final class ProspectJob implements Job {
             companion.say("beds_gone", 0, list.wanted(OreKind.NETHERITE) - list.brought(OreKind.NETHERITE));
         }
         if (level.dimension() == Level.NETHER && list.lacks(kind -> kind == OreKind.PEARLS)) {
-            companion.say("pearls_together", 0);
+            companion.say("pearls_left", 0);
         }
         if (level.dimension() == Level.NETHER && list.lacks(kind -> kind == OreKind.RODS)) {
             companion.say(level.getDifficulty() == Difficulty.PEACEFUL ? "peaceful_world" : "no_blazes", 0);

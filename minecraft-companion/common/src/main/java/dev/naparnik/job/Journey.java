@@ -5,6 +5,7 @@ import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Hands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
@@ -81,7 +82,7 @@ final class Journey {
         } else if (walk == Hands.Walk.STUCK) {
             stage = null;
             detour++;
-            if (++failures > 8) {
+            if (++failures > (hands.canHarvest(Blocks.STONE.defaultBlockState()) ? 8 : 1)) { // with bare hands there is no way through, and no bridge either
                 failures = 0;
                 return Hands.Walk.STUCK;
             }

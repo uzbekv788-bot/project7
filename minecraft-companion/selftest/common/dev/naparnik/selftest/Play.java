@@ -307,6 +307,17 @@ final class Play {
             then("the end", null, Mood.STILL, 100, never);
             return;
         }
+        if ("nether-alone".equals(System.getenv("PLAY_SCRIPT"))) { // the owner is so far away that the game does not care what happens here
+            then("arrives", null, Mood.STILL, 100, never);
+            wants.put(OreKind.RODS, 6);
+            wants.put(OreKind.PEARLS, 8);
+            then("gets the list", Action.COLLECT, Mood.STILL, 40, never);
+            events.put("rods and pearls all by himself", () -> owner.setPos(owner.getX() + 4000.0D, owner.getY(), owner.getZ()));
+            then("rods and pearls all by himself", null, Mood.STILL, 26000,
+                    () -> pat.hands().count(stack -> stack.is(Items.BLAZE_ROD)) >= 6 && pat.hands().count(stack -> stack.is(Items.ENDER_PEARL)) >= 8 || pat.order() == Order.FOLLOW);
+            then("the end", Action.STAY, Mood.STILL, 60, never);
+            return;
+        }
         if ("nether-beds".equals(System.getenv("PLAY_SCRIPT"))) {
             then("arrives", null, Mood.STILL, 100, never);
             when("gets wool, planks and a pickaxe", Mood.STILL, 20, () -> {

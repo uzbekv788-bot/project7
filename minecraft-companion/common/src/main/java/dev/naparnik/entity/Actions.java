@@ -162,8 +162,6 @@ public final class Actions {
         boolean nether = companion.level().dimension() == Level.NETHER;
         if (order == Order.RODS && !nether) {
             refuse(companion, "only_nether");
-        } else if (order == Order.PEARLS && nether && !RaidJob.isPromising(companion, order)) {
-            guide(companion, Place.WARPED_FOREST, order); // nobody here, but he knows where they live
         } else {
             order(companion, order, phrase);
         }
