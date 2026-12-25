@@ -40,6 +40,11 @@ final class Rig {
             rz = at[5];
         }
 
+        /** Where it is fastened to the one it hangs on, in pixels. */
+        org.joml.Vector3f pivot() {
+            return new org.joml.Vector3f(px, py, pz);
+        }
+
         void reset() {
             x = y = z = dx = dy = dz = 0.0F;
             aim = null;

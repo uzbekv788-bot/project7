@@ -1,0 +1,170 @@
+package dev.kratos.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import dev.kratos.entity.KratosEntity;
+import dev.kratos.entity.Move;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * How he holds the axe in this very picture. The fist is where the arm has got to; from there the haft goes where the blow wants
+ * it, but never through his own body, his legs or the ground, and the left hand takes hold of it where both are needed.
+ */
+final class Grasp {
+    /** From his fist to the point of the haft, and to the head (tools/leviathan.py prints both). */
+    static final float LOW = 6.5F / 16.0F, HEAD = 18.7F / 16.0F;
+    /** Where the left hand is on the haft, and where it goes if that is too far away. */
+    private static final float BELOW = -0.24F, ABOVE = 0.34F;
+
+    boolean held;
+    final Vector3f at = new Vector3f();
+    final Quaternionf turn = new Quaternionf();
+    float firm;
+
+    private record Limb(Vector3f a, Vector3f b, float thick) {
+    }
+
+    /** What is not in his hand: it flies, or sticks in somebody. */
+    static boolean gone(Move move, float since, KratosEntity kratos) {
+        if (move.orbits()) {
+            return since > move.release() && since < move.catches();
+        }
+        return move.release() > 0 && since > move.release() || move.catches() > 0 && since < move.catches();
+    }
+
+    void solve(KratosModel model, KratosEntity kratos, Motion motion, float now, float yaw, float drawn) {
+        held = false;
+        float inHand = KratosRenderer.axeShare(kratos, now) * (1.0F - KratosRenderer.away(kratos, now)) * Move.smooth((drawn - 0.4F) / 0.3F);
+        Move move = kratos.clientMove;
+        float since = now - kratos.clientStart;
+        if (inHand <= 0.0F || gone(move, since, kratos)) {
+            motion.past.clear();
+            return;
+        }
+        held = true;
+        PoseStack figure = new PoseStack();
+        figure.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
+        figure.scale(-KratosEntity.SIZE, -KratosEntity.SIZE, KratosEntity.SIZE);
+        figure.translate(0.0F, -1.501F, 0.0F);
+        KratosRenderer.Held rest = KratosRenderer.fist(KratosRenderer.at(figure, model.forearm(Move.RIGHT_HAND)));
+        at.set(rest.at());
+        turn.set(rest.turn());
+        // The way of the blow. The one before counts until the new one has got hold of him.
+        Move shown = move.axe() ? move : kratos.lastMove.axe() ? kratos.lastMove : null;
+        firm = 0.0F;
+        float across = 0.0F;
+        if (shown != null) {
+            KratosEntity.Blade hold = kratos.blade(Move.RIGHT_HAND, now);
+            firm = Move.smooth(hold.grip() * 2.2F) * inHand;
+            // The head is heavy: it comes after the hand.
+            Vector3f haft = hold.way().toVector3f().lerp(kratos.blade(Move.RIGHT_HAND, now - 1.1F).way().toVector3f(), 0.5F);
+            if (haft.lengthSquared() > 1.0E-4F && firm > 0.0F) {
+                haft.normalize();
+                Vector3f edge = KratosRenderer.plane(shown, kratos.headingAt(now), now - (move.axe() ? kratos.clientStart : kratos.lastStart)).cross(haft);
+                Quaternionf aimed = KratosRenderer.turned(haft, edge);
+                if (move == Move.THAMUR) { // across, from one fist to the other
+                    Vector3f to = new Vector3f(at).sub(KratosRenderer.fist(KratosRenderer.at(figure, model.forearm(Move.LEFT_HAND))).at());
+                    across = Move.smooth((since - 6.0F) / 8.0F) * (1.0F - Move.smooth((since - 82.0F) / 4.0F));
+                    if (to.lengthSquared() > 0.01F) {
+                        aimed.slerp(KratosRenderer.turned(to.normalize(), new Vector3f(0.0F, 1.0F, 0.0F)), across);
+                    }
+                }
+                turn.slerp(aimed, firm);
+            }
+        }
+        if (across < 0.5F) {
+            clear(limbs(model, figure));
+        }
+        float both = (move.both(since) * Move.smooth(since / 3.0F) + (since < 4.0F ? kratos.lastMove.both(now - kratos.lastStart) * (1.0F - Move.smooth(since / 4.0F)) : 0.0F)) * inHand * (1.0F - across);
+        if (since < 4.0F && move.both(0.0F) > 0.5F) {
+            both = Math.max(both, Math.min(move.both(since), kratos.lastMove.both(now - kratos.lastStart)) * inHand);
+        }
+        if (both > 0.01F) {
+            Vector3f way = new Vector3f(0.0F, 1.0F, 0.0F).rotate(turn);
+            Vector3f shoulder = model.leftArm.pivot().div(16.0F).mulPosition(KratosRenderer.at(figure, model.leftArm.parent));
+            float far = new Vector3f(way).mul(BELOW).add(at).distance(shoulder);
+            float where = Mth.lerp(Move.smooth((far - 0.76F) / 0.16F), BELOW, ABOVE);
+            model.reach(figure, new Vector3f(way).mul(where).add(at), Math.min(1.0F, both));
+        }
+        motion.remember(now, kratos.getPosition(1.0F).add(kratos.getPosition(0.0F).subtract(kratos.getPosition(1.0F)).scale(1.0D - Mth.frac(now))), at, turn);
+    }
+
+    /** His body as a few round bars. */
+    private static List<Limb> limbs(KratosModel model, PoseStack figure) {
+        List<Limb> limbs = new ArrayList<>();
+        Matrix4f torso = KratosRenderer.at(figure, model.torso), hips = KratosRenderer.at(figure, model.hips), head = KratosRenderer.at(figure, model.head);
+        for (int side = -1; side <= 1; side += 2) {
+            limbs.add(limb(torso, side * 1.9F, -1.0F, 0.0F, side * 2.6F, -8.4F, 0.0F, 3.1F));
+        }
+        limbs.add(limb(hips, -2.2F, 1.2F, 0.0F, 2.2F, 1.2F, 0.0F, 3.2F));
+        limbs.add(limb(head, 0.0F, -1.5F, 0.0F, 0.0F, -4.6F, 0.0F, 2.9F));
+        for (Rig.Bone thigh : new Rig.Bone[]{model.rightLeg, model.leftLeg}) {
+            limbs.add(limb(KratosRenderer.at(figure, thigh), 0.0F, 0.5F, 0.0F, 0.0F, KratosModel.THIGH, 0.0F, 2.5F));
+        }
+        for (Rig.Bone shin : new Rig.Bone[]{model.rightShin, model.leftShin}) {
+            limbs.add(limb(KratosRenderer.at(figure, shin), 0.0F, 0.0F, 0.0F, 0.0F, 6.6F, 0.0F, 2.0F));
+        }
+        return limbs;
+    }
+
+    private static Limb limb(Matrix4f bone, float ax, float ay, float az, float bx, float by, float bz, float thick) {
+        return new Limb(new Vector3f(ax, ay, az).div(16.0F).mulPosition(bone), new Vector3f(bx, by, bz).div(16.0F).mulPosition(bone), thick / 16.0F * KratosEntity.SIZE);
+    }
+
+    /** Turns the haft round the fist until it is clear of everything. */
+    private void clear(List<Limb> limbs) {
+        Vector3f way = new Vector3f(0.0F, 1.0F, 0.0F).rotate(turn);
+        Vector3f before = new Vector3f(way);
+        Vector3f edge = new Vector3f(-1.0F, 0.0F, 0.0F).rotate(turn);
+        for (int round = 0; round < 5; round++) {
+            for (Limb limb : limbs) {
+                push(way, limb, new Vector3f(way).mul(-LOW).add(at), new Vector3f(way).mul(HEAD).add(at), 0.03F);
+                // The blade itself, that stands off to one side.
+                push(way, limb, new Vector3f(way).mul(HEAD - 0.30F).add(new Vector3f(edge).mul(0.20F)).add(at), new Vector3f(way).mul(HEAD).add(new Vector3f(edge).mul(0.42F)).add(at), 0.02F);
+            }
+            // Not through the ground either; only the edge may bite into it.
+            float low = at.y + way.y * HEAD + Math.min(0.0F, edge.y * 0.42F);
+            if (low < -0.10F) {
+                way.y += (-0.10F - low) / HEAD;
+                way.normalize();
+            }
+            float end = at.y - way.y * LOW;
+            if (end < 0.05F) {
+                way.y -= (0.05F - end) / LOW;
+                way.normalize();
+            }
+        }
+        turn.premul(new Quaternionf().rotationTo(before, way));
+    }
+
+    private void push(Vector3f way, Limb limb, Vector3f p, Vector3f q, float room) {
+        // The nearest points of two lines that have an end.
+        Vector3f d1 = new Vector3f(q).sub(p), d2 = new Vector3f(limb.b).sub(limb.a), r = new Vector3f(p).sub(limb.a);
+        float a = d1.dot(d1), e = Math.max(1.0E-5F, d2.dot(d2)), f = d2.dot(r), c = d1.dot(r), b = d1.dot(d2);
+        float s = Mth.clamp((b * f - c * e) / Math.max(1.0E-5F, a * e - b * b), 0.0F, 1.0F);
+        float t = (b * s + f) / e;
+        if (t < 0.0F || t > 1.0F) {
+            t = Mth.clamp(t, 0.0F, 1.0F);
+            s = Mth.clamp((b * t - c) / a, 0.0F, 1.0F);
+        }
+        Vector3f on = new Vector3f(d1).mul(s).add(p);
+        Vector3f off = new Vector3f(on).sub(new Vector3f(d2).mul(t).add(limb.a));
+        float gap = off.length();
+        float in = limb.thick + room - gap;
+        if (in <= 0.0F || gap < 1.0E-4F) {
+            return;
+        }
+        float along = new Vector3f(on).sub(at).dot(way);
+        if (Math.abs(along) < 0.14F) {
+            return; // that is the hand itself
+        }
+        way.add(off.mul(Math.min(in, 0.12F) / gap / along)).normalize();
+    }
+}

@@ -17,7 +17,7 @@ rng = np.random.default_rng(3)
 
 LENGTH = 1.74  # of the whole axe, in blocks
 MIDDLE = 188.0  # where the haft stands
-HAND = 505.0  # where his hand is
+HAND = 610.0  # where his hand is: near the end of the haft
 SHRINK = 0.70  # the haft is that much shorter than in the photograph between these two
 FROM, TO = 300.0, 565.0
 
@@ -450,6 +450,58 @@ def build():
         claw(centres, np.linspace(3.1, 0.45, len(path)), np.cross(out, [0, 1, 0]), plain(GOLD_AT))
 
 
+ICE_W, ICE_H = 256, 256
+
+
+def frozen():
+    """The blade of ice that grows over the steel: the same shape, further out, with a broken edge. A mesh of its own."""
+    global quads
+    kept, quads = quads, []
+    rough = np.random.default_rng(12)
+
+    def outwards(line, far, tooth):
+        way = np.gradient(line, axis=0)
+        way /= np.linalg.norm(way, axis=1)[:, None]
+        side = np.stack([way[:, 1], -way[:, 0]], -1)
+        n = len(line)
+        jag = np.interp(np.arange(n), np.arange(0, n + 6, 6), rough.random(len(np.arange(0, n + 6, 6))))
+        fade = np.minimum(1.0, np.minimum(np.arange(n), np.arange(n)[::-1]) / 12.0 + 0.45)
+        return line + side * ((far + tooth * jag) * fade)[:, None]
+    edge = outwards(EDGE, 17.0, 17.0)
+    if edge[len(edge) // 2, 0] < EDGE[len(EDGE) // 2, 0]:
+        edge = 2 * EDGE - edge
+    upper = np.array(UPPER) - np.stack([np.zeros(len(UPPER)), 9.0 * np.linspace(0, 1, len(UPPER)) ** 0.6 + 5.0 * np.abs(np.sin(np.arange(len(UPPER)) * 0.55))], -1)
+    hollow = np.array(HOLLOW) + np.stack([-7.0 * np.sin(np.linspace(0, 3.14, len(HOLLOW))), 3.0 + 4.0 * np.abs(np.sin(np.arange(len(HOLLOW)) * 0.5))], -1)
+    upper[-1], hollow[-1] = edge[0], edge[-1]
+    neck = np.array([upper[0], hollow[0]])
+    lo, hi = np.array([200.0, 130.0]), np.array([410.0, 400.0])
+    place = lambda p: tuple(np.clip((np.asarray(p)[:2] - lo) / (hi - lo), 0.004, 0.996))
+    grid = patch(upper, hollow, neck, edge, 24, np.linspace(0, 1, 13))
+    d, _ = away(grid, edge)
+    z = 0.4 + 6.4 * np.clip(d / 26.0, 0, 1) ** 0.7 + 1.5 * (rough.random(d.shape) - 0.3) * (d > 2)
+    for side in (1, -1):
+        for i in range(grid.shape[0] - 1):
+            for j in range(grid.shape[1] - 1):
+                four = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)]
+                quads.append(([(*grid[c], side * z[c]) for c in four], [place(grid[c]) for c in four], (*grid[i, j], -side * 50.0)))
+    mesh = finish()
+    quads = kept
+    # Clear in the middle, white at the edge, with cracks and facets in it.
+    y, x = np.mgrid[0:ICE_H, 0:ICE_W]
+    p = np.stack([x / ICE_W, y / ICE_H], -1) * (hi - lo) + lo
+    far = away(p, edge)[0]
+    seeds = rough.random((90, 2)) * (hi - lo) + lo
+    near = np.sort(np.stack([np.hypot(p[..., 0] - q[0], p[..., 1] - q[1]) for q in seeds]), 0)
+    crack = 1 - step(near[1] - near[0], 0.5, 2.6)
+    which = np.argmin(np.stack([np.hypot(p[..., 0] - q[0], p[..., 1] - q[1]) for q in seeds]), 0)
+    facet = rough.random(90)[which]
+    rim = 1 - step(far, 2.0, 24.0)
+    white = np.clip(0.30 + 0.35 * facet + 0.5 * crack + 0.75 * rim, 0, 1)
+    colour = np.array([96, 172, 232.0]) * (1 - white[..., None]) + np.array([246, 252, 255.0]) * white[..., None]
+    alpha = 255 * np.clip(0.34 + 0.20 * facet + 0.35 * crack + 0.45 * rim, 0, 0.96)
+    return mesh, np.dstack([colour, alpha])
+
+
 def claw(centres, halves, side, uv):
     way = np.gradient(centres, axis=0)
     rings = []
@@ -576,6 +628,9 @@ if __name__ == '__main__':
             shining.append(i)
     print(len(shining), 'of them shine')
     save_mesh(os.path.join(OUT, 'leviathan_glow.bin'), *(part[shining] for part in mesh))
+    ice, picture = frozen()
+    save_mesh(os.path.join(OUT, 'leviathan_ice.bin'), *ice)
+    Image.fromarray(np.round(np.clip(picture, 0, 255)).astype('uint8'), 'RGBA').save(os.path.join(folder, 'leviathan_ice.png'))
     if os.environ.get('PREVIEW'):
         middle = (mesh[0][..., 1].max() + mesh[0][..., 1].min()) / 2
         looks = [look(*mesh, skin, frost, yaw, 47, (w, 1360), (cx, middle)) for yaw, w, cx in ((0.0, 760, -1.6), (0.9, 560, -1.0))]

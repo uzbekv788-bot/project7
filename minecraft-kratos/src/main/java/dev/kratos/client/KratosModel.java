@@ -8,6 +8,7 @@ import net.minecraft.client.model.EntityModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -19,17 +20,18 @@ final class KratosModel extends EntityModel<KratosEntity> {
     // The places in Move.body().
     private static final int LEAN = 0, TWIST = 1, ROLL = 2, SPIN = 3, FLIP = 4, HIPS = 5, AIR = 6, RIGHT_Z = 7, RIGHT_Y = 8, LEFT_Z = 9, LEFT_Y = 10;
     /** From the hip to the knee, from there to the sole, and the height of the hips when he stands up straight, in pixels. */
-    private static final float THIGH = 7.5F, SHIN = 8.1F, HIP = 8.4F, GROUND = 24.0F;
+    static final float THIGH = 7.5F, SHIN = 8.1F, HIP = 8.4F, GROUND = 24.0F;
 
     private final Rig rig = Rig.load("/assets/kratos/kratos_model.bin");
     final Rig.Bone root = rig.bone("root"), torso = rig.bone("torso"), hips = rig.bone("hips"), body = rig.bone("body"), head = rig.bone("head");
-    private final Rig.Bone rightArm = rig.bone("right_arm"), rightForearm = rig.bone("right_forearm"), leftArm = rig.bone("left_arm"), leftForearm = rig.bone("left_forearm");
-    private final Rig.Bone rightLeg = rig.bone("right_leg"), rightShin = rig.bone("right_shin"), rightFoot = rig.bone("right_foot");
-    private final Rig.Bone leftLeg = rig.bone("left_leg"), leftShin = rig.bone("left_shin"), leftFoot = rig.bone("left_foot");
+    final Rig.Bone rightArm = rig.bone("right_arm"), rightForearm = rig.bone("right_forearm"), leftArm = rig.bone("left_arm"), leftForearm = rig.bone("left_forearm");
+    final Rig.Bone rightLeg = rig.bone("right_leg"), rightShin = rig.bone("right_shin"), rightFoot = rig.bone("right_foot");
+    final Rig.Bone leftLeg = rig.bone("left_leg"), leftShin = rig.bone("left_shin"), leftFoot = rig.bone("left_foot");
     private final Rig.Bone front = rig.bone("cloth_front"), back = rig.bone("cloth_back"), rightFlap = rig.bone("cloth_right"), leftFlap = rig.bone("cloth_left");
     /** So many pixels of the figure are a block of the world. */
     private static final double PIXELS = 16.0D / KratosEntity.SIZE;
     private float partial;
+    final Grasp grasp = new Grasp();
 
     Rig.Bone arm(int hand) {
         return hand == Move.RIGHT_HAND ? rightArm : leftArm;
@@ -98,7 +100,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
         boolean loose = air > 0.8F || Math.abs(turning) > 13.0F || Math.abs(Mth.wrapDegrees(pose[FLIP])) > 4.0F || down > 0.02F;
         legs(kratos, motion, yaw, ahead, up, wide, low, loose, Math.max(busy, 1.0F - Move.smooth((speed - 0.12F) / 0.25F)));
 
-        for (int hand = -1; hand <= 1; hand += 2) {
+        for (int hand = 1; hand >= -1; hand -= 2) {
             arm(kratos, motion, hand, now, yaw, walk, speed, drawn, down, breath, busy);
         }
 
@@ -107,6 +109,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
         boolean whirls = Math.abs(Mth.wrapDegrees(spin)) > 8.0F || Math.abs(turning) > 4.0F;
         float headX = down > 0.5F ? 0.5F : Mth.clamp(headPitch, -50.0F, 50.0F) * Mth.DEG_TO_RAD - torso.x * 0.9F;
         head.turn(motion.follow(headX, 0.7F), motion.follow(whirls ? -0.25F * Math.signum(turning) : Mth.clamp(look - torso.y, -1.25F, 1.25F), 0.7F), -torso.z);
+        grasp.solve(this, kratos, motion, now, yaw, drawn);
         cloth(motion, speed, age, turning, rising);
         super.young = false;
     }
@@ -263,7 +266,12 @@ final class KratosModel extends EntityModel<KratosEntity> {
         float hold = hook > 0.0F ? hook : Math.max(Move.smooth((blade.out() - 0.015F) / 0.13F), Move.smooth(blade.grip() * 2.0F));
         if (hold > 0.0F) {
             Vec3 way = hook > 0.0F ? kratos.hookWay(partial) : blade.way();
-            goal.slerp(aimed(way, yaw, hand), hold);
+            float since = now - kratos.clientStart;
+            float over = kratos.clientMove.over(since);
+            if (since < 4.0F) {
+                over = Mth.lerp(Move.smooth(since / 4.0F), kratos.lastMove.over(now - kratos.lastStart), over);
+            }
+            goal.slerp(aimed(way, yaw, hand, over, hand > 0 && blade.grip() > 0.0F ? 0.42F : 0.0F), hold);
             boolean pulling = hook > 0.0F && (kratos.hookBackAt >= 0 || now - kratos.clientStart > kratos.hookFlight() + 1);
             float bent = pulling ? -1.45F : blade.grip() > 0.0F ? -0.12F - 2.2F * (1.0F - blade.grip()) : -0.10F - 0.95F * (1.0F - Move.smooth(blade.out() * 1.7F));
             elbow = Mth.lerp(hold, elbow, hook > 0.0F && !pulling ? -0.10F : bent);
@@ -271,6 +279,32 @@ final class KratosModel extends EntityModel<KratosEntity> {
         float rate = Mth.lerp(Math.max(busy, hold), 0.6F, 2.4F);
         arm.aim = motion.arm(hand, goal, rate);
         forearm(hand).x = motion.follow(elbow, Mth.lerp(busy, 0.6F, 1.5F));
+    }
+
+    /** The left hand takes hold of something: shoulder and elbow bend so that the fist is there. */
+    void reach(PoseStack figure, Vector3f target, float part) {
+        Matrix4f back = new Matrix4f(KratosRenderer.at(figure, leftArm.parent)).invert();
+        Vector3f way = new Vector3f(target).mulPosition(back).mul(16.0F).sub(leftArm.pivot());
+        float upper = leftForearm.pivot().y, lower = 6.7F;
+        float far = Mth.clamp(way.length(), Math.abs(upper - lower) + 0.8F, upper + lower - 0.04F);
+        way.normalize();
+        float inner = (float) Math.acos(Mth.clamp((upper * upper + lower * lower - far * far) / (2.0F * upper * lower), -1.0F, 1.0F));
+        float bend = -(Mth.PI - inner);
+        Vector3f hand = new Vector3f(0.0F, upper + lower * Mth.cos(bend), lower * Mth.sin(bend)).normalize();
+        Quaternionf turn = new Quaternionf().rotationTo(hand, way);
+        // The elbow hangs down and a little outwards.
+        Vector3f elbow = new Vector3f(0.0F, 1.0F, 0.0F).rotate(turn);
+        elbow.sub(new Vector3f(way).mul(elbow.dot(way)));
+        Vector3f wanted = new Vector3f(0.75F, 1.0F, 0.35F);
+        wanted.sub(new Vector3f(way).mul(wanted.dot(way)));
+        if (elbow.lengthSquared() > 1.0E-4F && wanted.lengthSquared() > 1.0E-4F) {
+            elbow.normalize();
+            wanted.normalize();
+            float angle = (float) Math.atan2(new Vector3f(elbow).cross(wanted).dot(way), elbow.dot(wanted));
+            turn.premul(new Quaternionf().rotationAxis(angle, way));
+        }
+        leftArm.aim = new Quaternionf(leftArm.turned()).slerp(turn, part);
+        leftForearm.x = Mth.lerp(part, leftForearm.x, bend);
     }
 
     private static float hooking(KratosEntity kratos, float now) {
@@ -282,12 +316,18 @@ final class KratosModel extends EntityModel<KratosEntity> {
     }
 
     /** The turn that makes an arm on this body point that way, as far as a shoulder allows. */
-    private Quaternionf aimed(Vec3 way, float yaw, int hand) {
+    private Quaternionf aimed(Vec3 way, float yaw, int hand, float over, float sink) {
         double a = Math.toRadians(yaw);
         double ahead = -way.x * Math.sin(a) + way.z * Math.cos(a);
         double aside = -way.x * Math.cos(a) - way.z * Math.sin(a);
         Vector3f to = new Vector3f((float) -aside, (float) -way.y, (float) -ahead);
+        // Haft and arm are not one stick: the hand is lower than the axe is long.
+        to.y += sink * (1.0F - Math.abs(to.y));
+        to.normalize();
         to.rotate(new Quaternionf(root.turned()).mul(torso.turned()).conjugate());
+        if (over > 0.0F) {
+            to.lerp(new Vector3f(-0.16F * hand, -1.0F, -0.26F).normalize(), over).normalize();
+        }
         // Not through his own chest, and not further back than the joint goes.
         float outwards = -to.x * hand;
         if (outwards < -0.72F) {

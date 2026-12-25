@@ -31,11 +31,12 @@ final class Smithy {
     private static final RenderType GLOW = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/glow.png"));
     private static final RenderType RING = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/fire_ring.png"));
     private static final RenderType FROST = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/frost_ribbon.png"));
+    private static final RenderType RIME = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/rime_ribbon.png"));
     private static final RenderType FROST_GLOW = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/frost_glow.png"));
     private static final RenderType FROST_RING = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/frost_ring.png"));
     static final float BLADE_SIZE = 0.86F;
     /** From his hand to the head of the axe, as tools/leviathan.py has made it. */
-    static final float AXE_HEAD = 14.1F / 16.0F;
+    static final float AXE_HEAD = 18.7F / 16.0F;
     /** The middle of the handle, and the ring at its end, on the model of the blade. */
     private static final float GRIP = 2.9F / 16.0F;
     private static final float RING_AT = 0.6F / 16.0F;
@@ -60,10 +61,15 @@ final class Smithy {
 
     /** With the handle at that place. */
     static void blade(PoseStack pose, MultiBufferSource buffers, Vec3 origin, Vector3f at, Quaternionf turn, float heat) {
+        blade(pose, buffers, origin, at, turn, 1.0F, heat);
+    }
+
+    /** Smaller than they are, while they hang on his back. */
+    static void blade(PoseStack pose, MultiBufferSource buffers, Vec3 origin, Vector3f at, Quaternionf turn, float size, float heat) {
         pose.pushPose();
         pose.translate(at.x, at.y, at.z);
         pose.mulPose(turn);
-        pose.scale(BLADE_SIZE, BLADE_SIZE, BLADE_SIZE);
+        pose.scale(BLADE_SIZE * size, BLADE_SIZE * size, BLADE_SIZE * size);
         pose.translate(-0.5F, -GRIP, -0.5F);
         VertexConsumer out = buffers.getBuffer(Sheets.cutoutBlockSheet());
         int light = light(origin, at);
@@ -75,12 +81,12 @@ final class Smithy {
     }
 
     /** The Leviathan Axe with the hand at that place. Its edge looks to -x of the turn, its haft along y. */
-    static void axe(PoseStack pose, MultiBufferSource buffers, Vec3 origin, Vector3f at, Quaternionf turn, float cold) {
+    static void axe(PoseStack pose, MultiBufferSource buffers, Vec3 origin, Vector3f at, Quaternionf turn, float cold, float ice) {
         pose.pushPose();
         pose.translate(at.x, at.y, at.z);
         pose.mulPose(turn);
         int light = light(origin, at);
-        Leviathan.render(pose, buffers, LightTexture.pack(Math.max(LightTexture.block(light), 4), LightTexture.sky(light)), cold);
+        Leviathan.render(pose, buffers, LightTexture.pack(Math.max(LightTexture.block(light), 4), LightTexture.sky(light)), cold, ice);
         pose.popPose();
     }
 
@@ -184,9 +190,9 @@ final class Smithy {
         ribbon(pose, buffers.getBuffer(hot ? HOT : RIBBON), in0, out0, age0, in1, out1, age1, strength);
     }
 
-    /** The same out of frost. */
-    static void frost(PoseStack pose, MultiBufferSource buffers, Vector3f in0, Vector3f out0, float age0, Vector3f in1, Vector3f out1, float age1, float strength) {
-        ribbon(pose, buffers.getBuffer(FROST), in0, out0, age0, in1, out1, age1, strength);
+    /** The same out of frost: blue light, or white powder. */
+    static void frost(PoseStack pose, MultiBufferSource buffers, Vector3f in0, Vector3f out0, float age0, Vector3f in1, Vector3f out1, float age1, float strength, boolean blue) {
+        ribbon(pose, buffers.getBuffer(blue ? FROST : RIME), in0, out0, age0, in1, out1, age1, strength);
     }
 
     private static void ribbon(PoseStack pose, VertexConsumer to, Vector3f in0, Vector3f out0, float age0, Vector3f in1, Vector3f out1, float age1, float strength) {

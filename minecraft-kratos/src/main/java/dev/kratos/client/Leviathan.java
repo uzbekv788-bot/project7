@@ -26,15 +26,19 @@ final class Leviathan {
     private static final ResourceLocation RUNES = new ResourceLocation(KratosMod.ID, "textures/entity/leviathan_glow.png");
     private static Rig axe;
     private static Rig runes;
+    private static Rig frozen;
+    private static final ResourceLocation ICE = new ResourceLocation(KratosMod.ID, "textures/entity/leviathan_ice.png");
 
     private Leviathan() {
     }
 
     /** Cold is how brightly the runes shine, from 0, when it hangs on his back, to 1. */
-    static void render(PoseStack pose, MultiBufferSource buffers, int light, float cold) {
+    static void render(PoseStack pose, MultiBufferSource buffers, int light, float cold, float ice) {
         if (axe == null) {
             axe = Rig.load("/assets/kratos/leviathan.bin");
             runes = Rig.load("/assets/kratos/leviathan_glow.bin");
+            frozen = Rig.load("/assets/kratos/leviathan_ice.bin");
+            Minecraft.getInstance().getTextureManager().register(ICE, new Fine(ICE));
             Minecraft.getInstance().getTextureManager().register(SKIN, new Fine(SKIN));
             Minecraft.getInstance().getTextureManager().register(RUNES, new Fine(RUNES));
         }
@@ -42,6 +46,15 @@ final class Leviathan {
         float breath = 0.5F + 0.5F * Mth.sin((Util.getMillis() % 100000L) * 0.0024F);
         float shine = Mth.clamp(0.50F + 0.14F * breath + 0.5F * cold, 0.0F, 1.0F);
         runes.render(pose, buffers.getBuffer(RenderType.entityTranslucentEmissive(RUNES)), LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, shine);
+        if (ice > 0.02F) { // it grows out of the neck of the blade
+            pose.pushPose();
+            pose.translate(-0.05F, 18.7F / 16.0F, 0.0F);
+            float size = 0.55F + 0.45F * ice;
+            pose.scale(size, size, 0.6F + 0.4F * ice);
+            pose.translate(0.05F, -18.7F / 16.0F, 0.0F);
+            frozen.render(pose, buffers.getBuffer(RenderType.entityTranslucent(ICE)), LightTexture.pack(13, LightTexture.sky(light)), OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, Math.min(1.0F, ice * 1.3F));
+            pose.popPose();
+        }
     }
 
     /** The carving is finer than the points of the screen when he stands a few steps away: without smaller copies of the picture it would flicker. */

@@ -203,7 +203,7 @@ public final class Film {
     private static void script(Minecraft minecraft, int t) throws Exception {
         String only = System.getenv().getOrDefault("FILM_PART", "all");
         if (only.equals("moves")) {
-            combos(minecraft, t);
+            axeCombos(minecraft, t);
             return;
         }
         if (only.equals("close")) {
@@ -216,6 +216,10 @@ public final class Film {
         }
         if (only.equals("hunt")) {
             hunt(minecraft, t);
+            return;
+        }
+        if (only.equals("axecombos")) {
+            axeCombos(minecraft, t);
             return;
         }
         if (only.equals("runes")) {
@@ -314,6 +318,82 @@ public final class Film {
         }
     }
 
+    static final Move[][] COMBOS = {
+            {Move.REAP, Move.BACKHAND, Move.CLEAVE, Move.WHIRLWIND, Move.FLOURISH},
+            {Move.MAELSTROM, Move.CROSSCUT, Move.UPSWEEP, Move.FLOURISH},
+            {Move.REAP, Move.BACKHAND, Move.CLEAVE, Move.ICEFALL, Move.FLOURISH},
+            {Move.REAP, Move.BACKHAND, Move.CLEAVE, Move.ICEFALL, Move.HAMMERFALL, Move.DOOMFALL, Move.FLOURISH},
+            {Move.REAP, Move.FLOURISH, Move.DANCE},
+            {Move.REAP, Move.FLOURISH, Move.THROW},
+            {Move.REAP, Move.FLOURISH, Move.AWAKEN, Move.FROSTWHEEL, Move.AWAKEN, Move.FROSTFALL},
+            {Move.SUNDER, Move.RIME, Move.WINTERWHEEL},
+    };
+
+    /** The combinations his owner has played, seen from behind as in the game. FILM_DOLLS=0: nobody there; FILM_YAW: from another side. */
+    private static void axeCombos(Minecraft minecraft, int t) throws Exception {
+        int first = Integer.parseInt(System.getenv().getOrDefault("FILM_FROM", "0"));
+        int last = Math.min(COMBOS.length, Integer.parseInt(System.getenv().getOrDefault("FILM_TO", "99")));
+        boolean dolls = !System.getenv().getOrDefault("FILM_DOLLS", "1").equals("0");
+        double side = Double.parseDouble(System.getenv().getOrDefault("FILM_YAW", "194"));
+        int at = 12;
+        for (int i = first; i < last; i++) {
+            if (t == at) {
+                KratosMod.LOG.info("FILM combo {} from {}", i + 1, t);
+                middle = Vec3.atBottomCenterOf(STAGE);
+                kratos(minecraft, (level, kratos) -> {
+                    kratos.goalSelector.removeAllGoals(goal -> true);
+                    kratos.targetSelector.removeAllGoals(goal -> true);
+                    DOLLS.forEach(net.minecraft.world.entity.Entity::discard);
+                    DOLLS.clear();
+                    kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 0.5D, 180.0F, 0.0F);
+                    kratos.setTarget(null);
+                    if (dolls) {
+                        doll(level, EntityType.ZOMBIE, 0.0D, -2.2D, 60.0F);
+                        doll(level, EntityType.HUSK, 1.7D, -2.6D, 42.0F);
+                        doll(level, EntityType.DROWNED, -1.7D, -2.4D, 42.0F);
+                        kratos.setTarget(DOLLS.get(0));
+                    }
+                });
+            }
+            int begins = at + 6;
+            for (Move move : COMBOS[i]) {
+                if (t == begins) {
+                    KratosMod.LOG.info("FILM {} from {}", move, t);
+                    kratos(minecraft, (level, kratos) -> {
+                        DOLLS.removeIf(doll -> !doll.isAlive());
+                        if (!DOLLS.isEmpty()) {
+                            kratos.setTarget(DOLLS.get(0));
+                        }
+                        float yaw = DOLLS.isEmpty() ? 180.0F : kratos.yawTo(DOLLS.get(0));
+                        if (move == Move.THROW) {
+                            if (DOLLS.isEmpty()) {
+                                doll(level, EntityType.HUSK, 0.0D, -9.0D, 60.0F);
+                            }
+                            kratos.hurl(move, DOLLS.get(DOLLS.size() - 1));
+                        } else {
+                            kratos.begin(move, yaw);
+                        }
+                    });
+                }
+                begins += move == Move.THROW ? 62 : move.next;
+            }
+            if (t >= at && t < begins + 12) {
+                hurry = 0.30D;
+                double far = Double.parseDouble(System.getenv().getOrDefault("FILM_FAR", "4.3"));
+                chase(minecraft, side, far, far < 4.0D ? 1.7D : 2.3D);
+                look = look.add(0.0D, 0.1D, -0.6D);
+            }
+            at = begins + 12;
+        }
+        if (t == at) {
+            cut(minecraft);
+        }
+    }
+
+    /** Every blow of these combinations. */
+    static final Move[] BLOWS = {Move.REAP, Move.BACKHAND, Move.CLEAVE, Move.WHIRLWIND, Move.FLOURISH, Move.MAELSTROM, Move.CROSSCUT, Move.UPSWEEP, Move.ICEFALL, Move.HAMMERFALL, Move.DOOMFALL,
+            Move.SUNDER, Move.RIME, Move.WINTERWHEEL, Move.FROSTWHEEL, Move.FROSTFALL, Move.DANCE, Move.THROW};
+
     static final Move[] RUNES = {Move.HEL, Move.TEMPEST, Move.WRATH, Move.ANVIL, Move.HELHEIM, Move.THAMUR, Move.BITE, Move.FOG, Move.SKADI, Move.LANCE, Move.ASCENT, Move.RAKE, Move.ROAR, Move.STORM};
 
     /** The runic attacks in a row, seen over his shoulder as in the film from the game. FILM_FROM and FILM_TO choose some of them. */
@@ -323,7 +403,7 @@ public final class Film {
         int last = Math.min(RUNES.length, Integer.parseInt(System.getenv().getOrDefault("FILM_TO", "99")));
         for (int i = first; i < last; i++) {
             Move move = RUNES[i];
-            boolean thrown = move.release() > 0 && move != Move.ROAR || move == Move.STORM;
+            boolean thrown = move.release() > 0 && !move.orbits() || move == Move.STORM;
             int length = move == Move.HELHEIM ? 110 : move == Move.FOG ? 90 : move == Move.STORM ? 88 : thrown ? 72 : move.ticks + 8;
             if (t == at) {
                 KratosMod.LOG.info("FILM {} from {}", move, t);
@@ -372,7 +452,7 @@ public final class Film {
             kratos(minecraft, (level, kratos) -> {
                 kratos.goalSelector.removeAllGoals(goal -> true);
                 kratos.targetSelector.removeAllGoals(goal -> true);
-                kratos.begin(Move.BLIZZARD, 180.0F);
+                kratos.begin(Move.WHIRLWIND, 180.0F);
             });
         }
         if (t == 75) {
@@ -381,13 +461,13 @@ public final class Film {
                 doll(level, EntityType.HUSK, 1.5D, -2.0D, 60.0F);
             });
         }
-        Move[] moves = {Move.CHOP, Move.CHOP_BACK, Move.CHOP, Move.GLACIER, Move.STAB, Move.WHIRL, Move.BLIZZARD};
+        Move[] moves = {Move.REAP, Move.BACKHAND, Move.CLEAVE, Move.ICEFALL, Move.STAB, Move.WHIRL, Move.WHIRLWIND};
         int at = 90;
         for (Move move : moves) {
             if (t == at) {
                 kratos(minecraft, (level, kratos) -> kratos.begin(move, 180.0F));
             }
-            at += move == Move.GLACIER ? 34 : move.next;
+            at += move == Move.ICEFALL ? 34 : move.next;
         }
         at += 14;
         if (t == at) {

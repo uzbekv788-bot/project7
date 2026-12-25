@@ -132,6 +132,7 @@ final class GibParticle extends Particle {
             pose.popPose();
         }
         buffers.endBatch();
+        IceParticle.ready(); // for the particles that come after it
     }
 
     @Override
@@ -165,7 +166,7 @@ final class GibParticle extends Particle {
         return victim.getMobType() == MobType.ARTHROPOD ? 0x4C5A1A : BloodParticle.RED;
     }
 
-    static void tear(ClientLevel level, LivingEntity victim, Vec3 pull) {
+    static void tear(ClientLevel level, LivingEntity victim, Vec3 pull, int cut) {
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(victim) instanceof LivingEntityRenderer<?, ?> renderer)) {
             return;
         }
@@ -178,6 +179,9 @@ final class GibParticle extends Particle {
             }
             return;
         }
+        int whole = parts.size();
+        parts = cut(parts, cut);
+        boolean sliced = parts.size() < whole;
         Vec3 middle = Vec3.ZERO;
         Map<String, Vec3> middles = new LinkedHashMap<>();
         for (Map.Entry<String, List<Piece>> part : parts.entrySet()) {
@@ -209,11 +213,28 @@ final class GibParticle extends Particle {
             }
             Vec3 place = victim.position().add(at);
             Minecraft.getInstance().particleEngine.add(new GibParticle(level, place, speed, pieces, Math.min(0.26F, half), skin, blood));
-            for (int i = 0; blood != 0 && i < 13; i++) {
+            for (int i = 0; blood != 0 && i < (sliced ? 30 : 13); i++) {
                 Minecraft.getInstance().particleEngine.add(new BloodParticle(level, place.x, place.y, place.z, speed.x * level.random.nextDouble() * 1.3D + level.random.nextGaussian() * 0.09D,
                         0.08D + level.random.nextDouble() * 0.24D, speed.z * level.random.nextDouble() * 1.3D + level.random.nextGaussian() * 0.09D, blood, 0.04F + 0.08F * level.random.nextFloat()));
             }
         }
+    }
+
+    /** What stays together when an axe has gone through him. Somebody who has no waist falls into all his parts. */
+    private static Map<String, List<Piece>> cut(Map<String, List<Piece>> parts, int cut) {
+        if (cut == GibOptions.LIMBS || !parts.containsKey("head") || !parts.containsKey("body") || !parts.containsKey("right_leg")) {
+            return parts;
+        }
+        Map<String, List<Piece>> halves = new LinkedHashMap<>();
+        parts.forEach((name, pieces) -> {
+            String half = switch (cut) {
+                case GibOptions.WAIST -> name.endsWith("_leg") ? "below" : "above";
+                case GibOptions.DOWN -> name.startsWith("right_") ? "right" : name.startsWith("left_") ? "left" : "middle";
+                default -> name.equals("head") ? "head" : "below";
+            };
+            halves.computeIfAbsent(half, n -> new ArrayList<>()).addAll(pieces);
+        });
+        return halves;
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -291,7 +312,7 @@ final class GibParticle extends Particle {
         public Particle createParticle(GibOptions options, ClientLevel level, double x, double y, double z, double dx, double dy, double dz) {
             if (level.getEntity(options.victim()) instanceof LivingEntity victim && BloodParticle.sprites != null) {
                 try {
-                    tear(level, victim, new Vec3(dx, dy, dz));
+                    tear(level, victim, new Vec3(dx, dy, dz), options.cut());
                 } catch (RuntimeException e) {
                     KratosMod.LOG.warn("{} does not come apart", victim, e); // a model of another mod that is built in another way
                 }

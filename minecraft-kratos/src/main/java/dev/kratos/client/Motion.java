@@ -28,6 +28,40 @@ final class Motion {
     float spin;
     float air;
 
+    /** Where the axe has been in the last pictures: the fist in the world, and the turn of the haft. */
+    record Past(float time, net.minecraft.world.phys.Vec3 body, org.joml.Vector3f fist, Quaternionf turn) {
+        /** Between this one and an older one, on an arc round his body. */
+        net.minecraft.world.phys.Vec3 fist(Past older, float part) {
+            float a = (float) Mth.atan2(fist.z, fist.x), b = (float) Mth.atan2(older.fist.z, older.fist.x);
+            float turn = b - a;
+            while (turn > Mth.PI) {
+                turn -= Mth.TWO_PI;
+            }
+            while (turn < -Mth.PI) {
+                turn += Mth.TWO_PI;
+            }
+            float far = Mth.lerp(part, (float) Math.hypot(fist.x, fist.z), (float) Math.hypot(older.fist.x, older.fist.z));
+            float at = a + turn * part;
+            return body.lerp(older.body, part).add(Mth.cos(at) * far, Mth.lerp(part, fist.y, older.fist.y), Mth.sin(at) * far);
+        }
+    }
+
+    final java.util.ArrayDeque<Past> past = new java.util.ArrayDeque<>();
+
+    void remember(float now, net.minecraft.world.phys.Vec3 origin, org.joml.Vector3f fist, Quaternionf turn) {
+        if (!past.isEmpty() && now <= past.peekFirst().time) {
+            if (now < past.peekFirst().time - 1.0F) {
+                past.clear();
+            } else {
+                return;
+            }
+        }
+        past.addFirst(new Past(now, origin, new org.joml.Vector3f(fist), new Quaternionf(turn)));
+        while (past.size() > 3 && past.peekLast().time < now - 14.0F) {
+            past.removeLast();
+        }
+    }
+
     static Motion of(KratosEntity kratos) {
         return ALL.computeIfAbsent(kratos, k -> new Motion());
     }

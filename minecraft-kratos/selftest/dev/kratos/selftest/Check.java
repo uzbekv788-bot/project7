@@ -639,7 +639,7 @@ public final class Check {
         CASES.add(new Case("freezes with the ground, and fire bursts the ice", 160, () -> {
             if (time == 20) {
                 other.setTarget(husk);
-                other.begin(Move.GLACIER, 0.0F);
+                other.begin(Move.ICEFALL, 0.0F);
             }
             if (time == 40) {
                 seen[0] = husk.getTicksFrozen();
@@ -685,12 +685,13 @@ public final class Check {
 
     /** Every runic attack once: it hurts the enemy, it leaves a villager beside him alone, and he is himself again afterwards. */
     private static void runes() {
-        for (int lane = 0; lane < 2; lane++) {
+        for (int lane = 0; lane < 5; lane++) {
             BlockPos feet = arena();
             KratosEntity kratos = puppet(feet, "runes" + lane);
+            Move[] all = lane < 2 ? Film.RUNES : Film.BLOWS;
             List<Move> moves = new ArrayList<>();
-            for (int i = lane; i < Film.RUNES.length; i += 2) {
-                moves.add(Film.RUNES[i]);
+            for (int i = lane < 2 ? lane : lane - 2; i < all.length; i += lane < 2 ? 2 : 3) {
+                moves.add(all[i]);
             }
             Mob villager = doll(EntityType.VILLAGER, feet.offset(-2, 0, 1), 100.0F);
             Mob dog = doll(EntityType.WOLF, feet.offset(2, 0, 1), 100.0F);
@@ -700,7 +701,7 @@ public final class Check {
             Mob[] enemy = {null};
             int[] at = {0, 0};
             StringBuilder said = new StringBuilder();
-            CASES.add(new Case("the runic attacks, " + moves, 230 * moves.size(), () -> {
+            CASES.add(new Case((all == Film.RUNES ? "the runic attacks, " : "the blows of the combinations, ") + moves, 230 * moves.size(), () -> {
                 if (time < 20) {
                     return false;
                 }
@@ -712,7 +713,7 @@ public final class Check {
                     return true;
                 }
                 Move move = moves.get(at[0]);
-                boolean thrown = move.release() > 0 && move != Move.ROAR || move == Move.STORM;
+                boolean thrown = move.release() > 0 && !move.orbits() || move == Move.STORM;
                 if (at[1]++ == 0) {
                     kratos.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D, 0.0F, 0.0F);
                     kratos.setYBodyRot(0.0F);

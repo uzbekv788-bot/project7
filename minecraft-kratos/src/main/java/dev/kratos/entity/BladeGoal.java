@@ -32,11 +32,21 @@ final class BladeGoal extends Goal {
             {Move.RISE, Move.WHEEL, Move.PLUME},
     };
 
-    /** With the axe: closer to the enemy, one heavy blow after the other. */
+    /** With the axe, as his owner plays it: against one or two of them ... */
     private static final Move[][] AXE = {
-            {Move.CHOP, Move.CHOP_BACK, Move.GLACIER},
-            {Move.CHOP, Move.CHOP_BACK, Move.BLIZZARD},
-            {Move.CHOP, Move.CHOP_BACK, Move.CHOP, Move.GLACIER},
+            {Move.REAP, Move.BACKHAND, Move.CLEAVE, Move.WHIRLWIND, Move.FLOURISH},
+            {Move.MAELSTROM, Move.CROSSCUT, Move.UPSWEEP, Move.FLOURISH},
+            {Move.REAP, Move.BACKHAND, Move.CLEAVE, Move.ICEFALL, Move.FLOURISH},
+            {Move.SUNDER, Move.RIME, Move.WINTERWHEEL},
+            {Move.REAP, Move.FLOURISH, Move.THROW},
+    };
+    /** ... and against a crowd. */
+    private static final Move[][] AXES = {
+            {Move.REAP, Move.BACKHAND, Move.CLEAVE, Move.ICEFALL, Move.HAMMERFALL, Move.DOOMFALL, Move.FLOURISH},
+            {Move.REAP, Move.FLOURISH, Move.DANCE, Move.WHIRLWIND},
+            {Move.REAP, Move.FLOURISH, Move.AWAKEN, Move.FROSTWHEEL, Move.AWAKEN, Move.FROSTFALL},
+            {Move.SUNDER, Move.RIME, Move.WINTERWHEEL},
+            {Move.MAELSTROM, Move.WHIRLWIND, Move.ICEFALL},
     };
 
     private final KratosEntity kratos;
@@ -144,8 +154,8 @@ final class BladeGoal extends Goal {
         Move move = kratos.move();
         if (move != Move.NONE && !kratos.mayStrike()) {
             // In the middle of it: he steps into the light swings, as long as he is not too close already.
-            if (move.heat() < 1.0F && move.strikes.length > 0 && gap > 2.6D && kratos.aside(target) < 50.0F) {
-                kratos.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), 0.45D);
+            if (move.heat() < 1.0F && move != Move.THAMUR && move != Move.WRATH && (move.strikes.length > 0 || move == Move.DANCE) && gap > (move.axe() ? 1.5D : 2.6D) && (kratos.aside(target) < 50.0F || move.round())) {
+                kratos.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), move.axe() ? 0.8D : 0.45D);
             }
             return;
         }
@@ -207,7 +217,10 @@ final class BladeGoal extends Goal {
     private void choose() {
         LivingEntity next = kratos.rash();
         if (next == null) {
-            next = best(kratos.reach() + 1.0D);
+            next = wantsAxe() ? best(3.6D) : null; // with the axe whoever is near comes first
+            if (next == null) {
+                next = best(kratos.reach() + 1.0D);
+            }
         } else {
             combo = LIGHT[kratos.getRandom().nextInt(LIGHT.length - 1)];
             step = 0;
@@ -278,7 +291,7 @@ final class BladeGoal extends Goal {
             nearest = Double.MAX_VALUE;
             step = combo.length;
             kratos.getNavigation().stop();
-            if (rune.release() > 0 && rune != Move.ROAR || rune == Move.STORM) {
+            if (rune.release() > 0 && !rune.orbits() || rune == Move.STORM) {
                 kratos.hurl(rune, target);
             } else {
                 begin(rune);
@@ -294,13 +307,21 @@ final class BladeGoal extends Goal {
             kratos.hurl(Move.THROW, target);
             return;
         }
-        if (gap < 2.3D && Math.abs(high) < 2.0D) {
+        boolean goesOn = step > 0 && step < combo.length && combo[0].axe();
+        if (gap < (goesOn ? 3.4D : 2.4D) && Math.abs(high) < 2.0D) {
             kratos.getNavigation().stop();
-            if (step >= combo.length || !combo[0].axe()) {
-                combo = AXE[kratos.getRandom().nextInt(AXE.length)];
+            if (!goesOn) {
+                Move[][] all = kratos.enemiesWithin(4.5D).size() >= 3 ? AXES : AXE;
+                combo = all[kratos.getRandom().nextInt(all.length)];
                 step = 0;
             }
-            begin(kratos.aside(target) > 80.0F ? Move.BLIZZARD : combo[step++]);
+            Move next = combo[step++];
+            if (next == Move.THROW) {
+                kratos.hurl(next, target);
+                idle = 0;
+            } else {
+                begin(next);
+            }
             return;
         }
         come(gap);
