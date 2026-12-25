@@ -8,6 +8,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -50,6 +51,8 @@ public final class Wit {
     /** The last one he has beaten was a nuisance, or has got to know his sword. */
     private boolean annoyed;
     private boolean struck;
+    /** One of the last he has beaten was a zombie. */
+    private boolean zombie;
     @Nullable
     private LivingEntity opponent;
     private int opponentSince;
@@ -155,6 +158,7 @@ public final class Wit {
             won = true;
             wonAt = companion.tickCount;
         }
+        zombie |= victim instanceof Zombie;
         annoyed |= victim instanceof Enemy && victim == opponent && companion.tickCount - opponentSince > LONG_FIGHT;
         struck |= his && victim instanceof Enemy && !GunBridge.isGun(companion.getMainHandItem()) && companion.distanceToSqr(victim) < 25.0D;
         saved |= !his && victim instanceof Mob mob && mob.getTarget() == companion;
@@ -162,7 +166,8 @@ public final class Wit {
 
     /** Fighting side by side puts him in a good mood. */
     private void cheer() {
-        Voice line = saved && last != Voice.THANKS ? Voice.THANKS
+        Voice line = zombie && isRested(Voice.LOONY) ? Voice.LOONY
+                : saved && last != Voice.THANKS ? Voice.THANKS
                 : annoyed && isRested(Voice.ANNOYING) ? Voice.ANNOYING
                 : struck && cheers % 3 == 2 && isRested(Voice.TWEAKED) ? Voice.TWEAKED
                 : cheers % 3 == 1 ? Voice.THANKS_FOR_TIME : Voice.BOYS;
@@ -186,6 +191,9 @@ public final class Wit {
     public void tick() {
         LivingEntity target = companion.getTarget();
         if (target != null) {
+            if (target != opponent && target instanceof Zombie && !companion.isShouting() && companion.getRandom().nextInt(3) > 0) {
+                say(Voice.LOONY); // what a sight
+            }
             opponentSince = target == opponent ? opponentSince : companion.tickCount;
             opponent = target;
             lastFight = companion.tickCount;
@@ -234,6 +242,7 @@ public final class Wit {
             saved = false;
             annoyed = false;
             struck = false;
+            zombie = false;
         }
         if (near && companion.order() == Order.FOLLOW && target == null && companion.tickCount - lastFight > 600 && companion.ownerIdleTime() > BORED) {
             quip(Voice.CAN_WE_GO);

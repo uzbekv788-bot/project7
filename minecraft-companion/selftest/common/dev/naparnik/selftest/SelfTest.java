@@ -523,7 +523,7 @@ public final class SelfTest {
                 new Beat("meets a crowd", () -> {
                     later.run();
                     for (int i = 0; i < 5; i++) {
-                        threat.accept(EntityType.HUSK, feet.offset(-4 + i * 2, 0, 9));
+                        threat.accept(EntityType.VINDICATOR, feet.offset(-4 + i * 2, 0, 9));
                     }
                 }, Voice.OUT_OF_ORDER),
                 new Beat("has beaten the crowd", () -> {
@@ -532,13 +532,13 @@ public final class SelfTest {
                 }, Voice.BOYS),
                 new Beat("has beaten the last one", () -> {
                     later.run();
-                    threat.accept(EntityType.HUSK, feet.offset(0, 0, 9));
+                    threat.accept(EntityType.VINDICATOR, feet.offset(0, 0, 9));
                     slay.run();
                 }, Voice.THANKS_FOR_TIME),
                 new Beat("cheers when they fight together", () -> {
                     later.run();
                     companion.setStance(dev.naparnik.entity.Stance.AGGRESSIVE);
-                    threat.accept(EntityType.HUSK, feet.offset(0, 0, 9));
+                    threat.accept(EntityType.VINDICATOR, feet.offset(0, 0, 9));
                     owner.setLastHurtMob(crowd.get(0));
                 }, Voice.BOYS),
                 new Beat("does not cheer all the time", () -> {
@@ -547,14 +547,14 @@ public final class SelfTest {
                 }, null),
                 new Beat("thanks the owner for saving him", () -> {
                     later.run();
-                    threat.accept(EntityType.HUSK, feet.offset(0, 0, 9));
+                    threat.accept(EntityType.VINDICATOR, feet.offset(0, 0, 9));
                     crowd.get(0).setTarget(companion);
                     crowd.get(0).hurt(level.damageSources().playerAttack(owner), 1000.0F);
                     crowd.clear();
                 }, Voice.THANKS),
                 new Beat("warns", () -> {
                     later.run();
-                    threat.accept(EntityType.HUSK, feet.offset(0, 0, -7));
+                    threat.accept(EntityType.VINDICATOR, feet.offset(0, 0, -7));
                 }, null),
                 new Beat("was right to warn", slay, Voice.THOUGHT_SO),
                 new Beat("is near an explosion", () -> {
@@ -604,7 +604,7 @@ public final class SelfTest {
                 }, Voice.CAN_WE_GO),
                 new Beat("has fought the same one for a long time", () -> {
                     later.run();
-                    threat.accept(EntityType.HUSK, companion.blockPosition().offset(0, 0, 2));
+                    threat.accept(EntityType.VINDICATOR, companion.blockPosition().offset(0, 0, 2));
                     companion.setTarget(crowd.get(0));
                     companion.wit().tick();
                     companion.tickCount += 300;
@@ -612,9 +612,14 @@ public final class SelfTest {
                 }, Voice.ANNOYING),
                 new Beat("has beaten one with his sword", () -> {
                     companion.tickCount += 500;
-                    threat.accept(EntityType.HUSK, companion.blockPosition().offset(0, 0, 2));
+                    threat.accept(EntityType.VINDICATOR, companion.blockPosition().offset(0, 0, 2));
                     slay.run();
                 }, Voice.TWEAKED),
+                new Beat("has beaten a zombie", () -> {
+                    companion.tickCount += 1000;
+                    threat.accept(EntityType.HUSK, companion.blockPosition().offset(0, 0, 2));
+                    slay.run();
+                }, Voice.LOONY),
                 new Beat("finishes the sentence before he shouts", () -> {
                     later.run();
                     companion.hurt(level.damageSources().playerAttack(owner), 1.0F);

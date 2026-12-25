@@ -60,6 +60,11 @@ public final class MineJob implements Job {
     private int steps;
     private int leg;
     private int blockedTurns;
+    private int longLeg = LONG_LEG;
+    private int shortLeg = SHORT_LEG;
+    /** So many steps to one side, and then on in the old direction. */
+    private int aside;
+    private Direction course = Direction.NORTH;
     private int nextScan;
     /** He has just filled lava in the tunnel itself with rubble. */
     private boolean plugged;
@@ -90,6 +95,24 @@ public final class MineJob implements Job {
             lookForOre();
         }
         return ore != null;
+    }
+
+    /** The far end of the tunnel. */
+    BlockPos cell() {
+        return cell;
+    }
+
+    MineJob withLegs(int longLeg, int shortLeg) {
+        this.longLeg = longLeg;
+        this.shortLeg = shortLeg;
+        return this;
+    }
+
+    void stepAside(Direction direction, int howFar) {
+        course = companion.workDirection();
+        aside = howFar;
+        hands.stopDigging();
+        companion.setWorkDirection(direction);
     }
 
     boolean isDiggingOre() {
@@ -385,7 +408,11 @@ public final class MineJob implements Job {
             companion.setWorkDirection(companion.workDirection().getClockWise());
         }
         // A snake of parallel tunnels: 40 forward, 4 aside, 40 back, 4 aside...
-        if (!descend && steps >= (leg % 2 == 0 ? LONG_LEG : SHORT_LEG)) {
+        if (aside > 0 && --aside == 0) {
+            companion.setWorkDirection(course);
+            steps = 0;
+        }
+        if (!descend && aside == 0 && steps >= (leg % 2 == 0 ? longLeg : shortLeg)) {
             Direction direction = companion.workDirection();
             companion.setWorkDirection(leg % 4 < 2 ? direction.getClockWise() : direction.getCounterClockWise());
             leg++;
@@ -399,6 +426,7 @@ public final class MineJob implements Job {
     }
 
     private void turn() {
+        aside = 0;
         hands.stopDigging();
         companion.setWorkDirection(companion.workDirection().getClockWise());
         blockedTurns++;

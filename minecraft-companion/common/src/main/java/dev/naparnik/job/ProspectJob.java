@@ -133,6 +133,7 @@ public final class ProspectJob implements Job {
     private RaidJob hunt;
     /** No pickaxe left, and nothing to make one of. */
     private boolean pickless;
+    private final BedMining beds;
     private int brokenBefore;
     private int idleDigging;
     @Nullable
@@ -156,11 +157,12 @@ public final class ProspectJob implements Job {
         this.companion = companion;
         this.hands = companion.hands();
         this.level = companion.level();
+        this.beds = new BedMining(companion);
     }
 
     @Override
     public String state() {
-        return stage + (stage == Stage.DIG ? (resting ? " resting" : resuming ? " resuming " + index : " " + mine.state()) : wood != null ? " " + wood.state() : " " + index)
+        return stage + (stage == Stage.DIG && beds.isBusy() ? " " + beds : "") + (stage == Stage.DIG ? (resting ? " resting" : resuming ? " resuming " + index : " " + mine.state()) : wood != null ? " " + wood.state() : " " + index)
                 + (hunt != null ? " " + hunt.state() : "") + (stage == Stage.CLIMB || stage == Stage.FETCH ? " to " + (stage == Stage.FETCH ? prize : landing) + " " + trek : "") + (cutting > 0 ? " cutting " + cutting : "") + " y" + companion.targetY();
     }
 
@@ -171,6 +173,9 @@ public final class ProspectJob implements Job {
 
     @Override
     public boolean tick() {
+        if (level.dimension() == Level.NETHER && companion.tickCount % 4 == 0 && stage != Stage.HUNT && stage != Stage.REPORT && companion.getY() < 34.0D && companion.onGround()) {
+            hands.coverLava(3);
+        }
         switch (stage) {
             case SEEK -> seek();
             case DIG -> dig();
@@ -204,6 +209,10 @@ public final class ProspectJob implements Job {
             }
         }
         return null;
+    }
+
+    public static boolean hasBeds(CompanionEntity companion) {
+        return BedMining.hasBeds(companion);
     }
 
     /** Creepers come out at night, and sit in dark caves all day long. Ghasts are always about. */
@@ -267,7 +276,7 @@ public final class ProspectJob implements Job {
     private boolean isTodo(OreKind kind) {
         OreList list = list();
         return list != null && kind.isIn(level.dimension()) && list.missing(kind, hands) > 0 && (kind != OreKind.NETHERITE || canDigDebris())
-                && !(pickless && kind.hunt() == null);
+                && !(pickless && kind.hunt() == null) && !(kind == OreKind.NETHERITE && beds.isUsedUp());
     }
 
     private boolean isAnythingToDig() {
@@ -355,6 +364,9 @@ public final class ProspectJob implements Job {
     private void startMine() {
         companion.setMiningDepth(layer());
         mine = MineJob.prospecting(companion, this::isWanted, skipped, this::noticePrize);
+        if (level.dimension() == Level.NETHER && isTodo(OreKind.NETHERITE) && BedMining.hasBeds(companion)) {
+            mine.withLegs(BedMining.LONG_LEG, BedMining.SHORT_LEG);
+        }
         resuming = false;
     }
 
@@ -543,6 +555,10 @@ public final class ProspectJob implements Job {
         }
         if (hasEnough() && (companion.isStorageFull() || !mine.hasMore())) {
             goBack(false);
+            return;
+        }
+        if (level.dimension() == Level.NETHER && !mine.isDiggingOre() && (beds.isBusy() || isTodo(OreKind.NETHERITE)) && beds.tick(mine)) {
+            idleDigging = 0;
             return;
         }
         if (!mine.tick()) { // lava, water or somebody's walls on all sides: a few steps back and another direction
@@ -1185,6 +1201,8 @@ public final class ProspectJob implements Job {
         }
         if (level.dimension() == Level.NETHER && list.lacks(kind -> kind == OreKind.NETHERITE) && !canDigDebris()) {
             companion.say("need_diamond_pickaxe", 0);
+        } else if (level.dimension() == Level.NETHER && list.lacks(kind -> kind == OreKind.NETHERITE) && beds.isUsedUp()) {
+            companion.say("beds_gone", 0, list.wanted(OreKind.NETHERITE) - list.brought(OreKind.NETHERITE));
         }
         if (level.dimension() == Level.NETHER && list.lacks(kind -> kind == OreKind.PEARLS)) {
             companion.say("pearls_together", 0);

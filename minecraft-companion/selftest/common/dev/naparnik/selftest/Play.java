@@ -307,6 +307,20 @@ final class Play {
             then("the end", null, Mood.STILL, 100, never);
             return;
         }
+        if ("nether-beds".equals(System.getenv("PLAY_SCRIPT"))) {
+            then("arrives", null, Mood.STILL, 100, never);
+            when("gets wool, planks and a pickaxe", Mood.STILL, 20, () -> {
+                pat.storage().addItem(new ItemStack(Items.DIAMOND_PICKAXE));
+                pat.storage().addItem(new ItemStack(Items.STICK, 32));
+                pat.storage().addItem(new ItemStack(Items.WHITE_WOOL, 64));
+                pat.storage().addItem(new ItemStack(Items.OAK_PLANKS, 64));
+                pat.storage().addItem(new ItemStack(Items.COBBLESTONE, 64));
+            });
+            wants.put(OreKind.NETHERITE, 12);
+            then("netherite with beds", Action.COLLECT, Mood.STILL, 30000, () -> pat.order() == Order.FOLLOW);
+            then("the end", null, Mood.STILL, 100, never);
+            return;
+        }
         if ("nether-list".equals(System.getenv("PLAY_SCRIPT"))) {
             then("arrives", null, Mood.STILL, 100, never);
             when("gets a diamond pickaxe", Mood.STILL, 20, () -> {

@@ -43,7 +43,9 @@ public enum Voice {
     /** The owner has changed their mind about the list. */
     WHY_NOT("line_why", 19, 0),
     /** He has lost the owner. */
-    SEEN_LISBON("line_seen", 38, 1200);
+    SEEN_LISBON("line_seen", 38, 1200),
+    /** Meets a zombie, or has just finished one off. */
+    LOONY("line_loony", 23, 500);
 
     /** Sound volume; every whole unit carries 16 blocks. */
     public final float volume;

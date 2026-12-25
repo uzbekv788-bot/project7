@@ -28,6 +28,7 @@ LINES = {
     "why": "No? Why not?",
     "seen": "Excuse me, have you seen Lisbon?",
     "problem": "No problem.",
+    "loony": "You loony bitch!",
 }
 
 for folder in (FALLBACK, ROOT / "voice/assets/naparnik"):

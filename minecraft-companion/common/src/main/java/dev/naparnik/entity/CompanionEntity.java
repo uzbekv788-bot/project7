@@ -1346,6 +1346,9 @@ public class CompanionEntity extends PlatformCompanion {
     public boolean wantsItem(ItemEntity item) {
         // While walking with the owner let them grab their own loot first.
         int patience = isGift(item) ? 0 : order() == Order.FOLLOW ? 100 : 10;
+        if (order() == Order.PROSPECT && !isGift(item) && ItemSense.isRubble(item.getItem()) && hands.count(ItemSense::isFiller) >= 96) {
+            return false; // he has got enough stones, and there is netherite to be found
+        }
         return item.isAlive() && !item.getTags().contains(dev.naparnik.job.BarterJob.OFFER) && !item.hasPickUpDelay() && item.tickCount >= patience && storage.canAddItem(item.getItem());
     }
 

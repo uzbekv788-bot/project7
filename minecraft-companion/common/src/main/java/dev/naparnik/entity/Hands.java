@@ -466,6 +466,21 @@ public final class Hands {
         }
     }
 
+    /** Puts a stone on the nearest lava he sees within so many blocks, as everybody does who wants to get past it. */
+    public void coverLava(int range) {
+        Level level = companion.level();
+        BlockPos feet = companion.blockPosition();
+        BlockPos nearest = null;
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-range, -2, -range), feet.offset(range, Math.min(4, range), range))) {
+            if (BlockSense.isLava(level, pos) && (nearest == null || pos.distSqr(feet) < nearest.distSqr(feet)) && distanceTo(pos, false) < REACH && obstacleTo(pos) == null) {
+                nearest = pos.immutable();
+            }
+        }
+        if (nearest != null) {
+            placeFiller(nearest);
+        }
+    }
+
     /** Plugs lava touching a freshly dug spot. Returns false if some of it could not be stopped. */
     public boolean sealLava(BlockPos pos) {
         boolean safe = true;

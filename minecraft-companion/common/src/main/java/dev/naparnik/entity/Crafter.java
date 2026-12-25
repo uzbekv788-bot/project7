@@ -130,6 +130,39 @@ public final class Crafter {
                 || craftFromPlanks(companion, Items.WOODEN_SWORD, 1, 2, 1);
     }
 
+    /** Three pieces of the same wool. */
+    @Nullable
+    private static Item woolForBed(CompanionEntity companion) {
+        for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+            ItemStack stack = companion.storage().getItem(i);
+            if (stack.is(ItemTags.WOOL) && companion.hands().count(other -> other.is(stack.getItem())) >= 3) {
+                return stack.getItem();
+            }
+        }
+        return null;
+    }
+
+    public static boolean canCraftBed(CompanionEntity companion) {
+        Hands hands = companion.hands();
+        return woolForBed(companion) != null && hands.count(ItemSense::isPlanks) + 4 * hands.count(ItemSense::isLog) >= 3;
+    }
+
+    public static boolean craftBed(CompanionEntity companion) {
+        Item wool = woolForBed(companion);
+        if (wool == null) {
+            return false;
+        }
+        ensurePlanks(companion, 3);
+        Item bed = sibling(wool, ItemSense.path(new ItemStack(wool)).replace("_wool", "_bed"));
+        if (bed == null || companion.hands().count(ItemSense::isPlanks) < 3) {
+            return false;
+        }
+        take(companion, stack -> stack.is(wool), 3);
+        take(companion, ItemSense::isPlanks, 3);
+        companion.stash(new ItemStack(bed));
+        return true;
+    }
+
     /** Out of six planks and an iron ingot. Nobody who knows what is waiting out there goes without one. */
     public static boolean craftShield(CompanionEntity companion) {
         Hands hands = companion.hands();

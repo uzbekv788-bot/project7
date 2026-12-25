@@ -259,5 +259,15 @@
         "attenuation_distance": 16
       }
     ]
+  },
+  "line_loony": {
+    "category": "neutral",
+    "subtitle": "subtitles.naparnik.line",
+    "sounds": [
+      {
+        "name": "naparnik:loony1",
+        "attenuation_distance": 16
+      }
+    ]
   }
 }

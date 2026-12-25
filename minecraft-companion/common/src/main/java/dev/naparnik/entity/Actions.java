@@ -302,6 +302,9 @@ public final class Actions {
         }
         companion.startErrand(player.getDirection(), list);
         companion.say("list_go", 0, list.describe());
+        if (world == Level.NETHER && list.lacks(kind -> kind == OreKind.NETHERITE) && companion.hands().canHarvest(Blocks.ANCIENT_DEBRIS.defaultBlockState())) {
+            companion.say(ProspectJob.hasBeds(companion) ? "netherite_beds" : "beds_for_netherite", 2400);
+        }
         if (world == Level.NETHER && list.lacks(kind -> kind == OreKind.NETHERITE) && companion.hands().canHarvest(Blocks.ANCIENT_DEBRIS.defaultBlockState())
                 && companion.hands().count(stack -> stack.is(ItemTags.STONE_TOOL_MATERIALS)) < 24) {
             companion.say("stones_for_netherite", 2400);
