@@ -27,6 +27,7 @@ public final class Throat {
     private int nextRemark = 100;
     private int nextPain;
     private Voice saying;
+    private Voice shouting = Voice.LIGHT;
 
     Throat(KratosEntity kratos) {
         this.kratos = kratos;
@@ -42,9 +43,14 @@ public final class Throat {
 
     /** Something that is no word: with a blow, in pain, in rage. The louder ones cut the others short. */
     boolean shout(Voice voice, float chance) {
-        if (isSpeaking() || now() < shoutUntil && !voice.isLouder() || random.nextFloat() >= chance) {
+        boolean busy = now() < shoutUntil;
+        if (isSpeaking() || busy && (!voice.isLouder() || shouting.isLouder()) || random.nextFloat() >= chance) {
             return false;
         }
+        if (busy) {
+            stop(shouting); // he has only one mouth
+        }
+        shouting = voice;
         shoutUntil = now() + voice.ticks;
         play(voice);
         return true;
@@ -95,6 +101,10 @@ public final class Throat {
         if (best == null) {
             return false;
         }
+        if (now() < shoutUntil) {
+            stop(shouting);
+            shoutUntil = 0;
+        }
         said.put(best, now());
         saying = best;
         wordsUntil = now() + best.ticks + 4;
@@ -113,11 +123,17 @@ public final class Throat {
     }
 
     void hush() {
-        if (saying != null && isSpeaking() && kratos.level() instanceof ServerLevel level) {
-            ClientboundStopSoundPacket stop = new ClientboundStopSoundPacket(KratosMod.VOICES.get(saying).getId(), SoundSource.NEUTRAL);
-            level.players().forEach(player -> player.connection.send(stop));
+        if (isSpeaking()) {
+            stop(saying);
         }
         wordsUntil = 0;
+    }
+
+    private void stop(Voice voice) {
+        if (Voice.RECORDED && voice != null && kratos.level() instanceof ServerLevel level) {
+            ClientboundStopSoundPacket stop = new ClientboundStopSoundPacket(KratosMod.VOICES.get(voice).getId(), SoundSource.NEUTRAL);
+            level.players().forEach(player -> player.connection.send(stop));
+        }
     }
 
     private void play(Voice voice) {
