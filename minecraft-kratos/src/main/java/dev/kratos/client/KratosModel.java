@@ -200,14 +200,14 @@ final class KratosModel extends EntityModel<KratosEntity> {
         elbow = Mth.lerp(down, elbow, hand > 0 ? -0.30F : -0.95F);
         Quaternionf goal = new Quaternionf().rotationZYX(z, 0.0F, x);
 
-        float hook = hand > 0 ? hooking(kratos, now) : 0.0F;
+        float hook = hand > 0 || kratos.clientMove == Move.ZIP ? hooking(kratos, now) : 0.0F;
         KratosEntity.Blade blade = kratos.blade(hand, now + 0.7F); // the hand is ahead of the blade
-        float hold = hook > 0.0F ? hook : Move.smooth((blade.out() - 0.015F) / 0.13F);
+        float hold = hook > 0.0F ? hook : Math.max(Move.smooth((blade.out() - 0.015F) / 0.13F), Move.smooth(blade.grip() * 2.0F));
         if (hold > 0.0F) {
             Vec3 way = hook > 0.0F ? kratos.hookWay(partial) : blade.way();
             goal.slerp(aimed(way, yaw, hand), hold);
             boolean pulling = hook > 0.0F && (kratos.hookBackAt >= 0 || now - kratos.clientStart > kratos.hookFlight() + 1);
-            float bent = pulling ? -1.45F : -0.10F - 0.95F * (1.0F - Move.smooth(blade.out() * 1.7F));
+            float bent = pulling ? -1.45F : blade.grip() > 0.0F ? -0.12F - 2.2F * (1.0F - blade.grip()) : -0.10F - 0.95F * (1.0F - Move.smooth(blade.out() * 1.7F));
             elbow = Mth.lerp(hold, elbow, hook > 0.0F && !pulling ? -0.10F : bent);
         }
         float rate = Mth.lerp(Math.max(busy, hold), 0.6F, 2.4F);
@@ -216,7 +216,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
     }
 
     private static float hooking(KratosEntity kratos, float now) {
-        if (kratos.clientMove != Move.HOOK) {
+        if (!kratos.clientMove.chained()) {
             return 0.0F;
         }
         float in = Move.smooth((now - kratos.clientStart) / 3.0F);

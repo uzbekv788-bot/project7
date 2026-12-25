@@ -53,15 +53,15 @@ final class FollowGoal extends Goal {
     public void tick() {
         kratos.getLookControl().setLookAt(owner, 30.0F, 30.0F);
         double far = kratos.distanceTo(owner);
-        if (far < nearest - 0.5D || far < 8.0D) {
+        if (far < nearest - 0.5D) {
             nearest = far;
             stuck = 0;
         } else {
             stuck++;
             nearest = Math.min(nearest + 0.01D, far);
         }
-        if ((far > 44.0D || stuck > 160 && far > 12.0D) && owner instanceof ServerPlayer player && owner.onGround()) {
-            KratosStore.call(player);
+        if ((far > 44.0D || stuck > 130 && far > 4.5D) && owner instanceof ServerPlayer player && owner.onGround()) {
+            KratosStore.step(player);
             return;
         }
         if (--path <= 0) {

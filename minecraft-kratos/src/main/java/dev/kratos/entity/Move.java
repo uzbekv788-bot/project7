@@ -7,7 +7,8 @@ import net.minecraft.world.phys.Vec3;
  * What he does with the blades, taken from the third game move by move, with its timing (a tick is a twentieth of a second).
  * <p>
  * A blade is at an angle to the side (degrees, to his right is positive), an angle up (beyond 90 it is over his head and
- * behind him), and so far out on its chain (0 in his hand, 1 at full reach). The body has the lean, the twist of the
+ * behind him), and so far out on its chain (0 in his hand, 1 at full reach; below 0 it stays in his fist, and the arm goes
+ * that way: -0.5 with a bent elbow, -1 stretched out). The body has the lean, the twist of the
  * shoulders, the roll, the turn on the spot, the flip, how low the hips are, how high he is in the air, and for each foot how
  * far it is in front and how far off the ground, in sixteenths of a block. The server strikes along the very path one sees.
  */
@@ -82,7 +83,36 @@ public enum Move {
             "0 28 20 0 0 0 4.5 0 -7 0 6 0; 4 -14 48 6 0 0 1.4 0 -8 0 6 2; 8.5 44 -44 -4 0 0 7 0 -9 0 9 0; 13 26 -50 -4 0 0 7.6 0 -8 0 11 1.6; 17 44 -40 0 0 0 7 0 -9 0 11 0; 20 32 0 0 0 0 3 5 -8 2 7 2; 24 30 0 0 0 0 2.4 24 -5 8 5 8; 28 34 0 0 0 150 2.4 32 -3 9 4 9; 32 24 0 0 0 330 2.2 32 -4 8 4 8; 36 -34 0 0 0 360 1.8 22 -7 7 3 6; 38.5 24 0 0 0 360 4 9 -8 2 8 3; 40 64 0 0 0 360 9 0 -10 0 11 0; 43 70 0 0 0 360 10.6 0 -10 0 11 0; 47 58 0 0 0 360 8.4 0 -10 0 11 0; 52 38 0 0 0 360 5.6 0 -8 0 8 0; 60 28 0 0 0 360 4.5 0 -7 0 6 0",
             s(5, 9, 0.8F), push(14, 20, 0.9F), s(22, 28, 0.7F), s(29, 35, 0.7F), slam(37, 41, 2.0F, 40)),
 
+    /** Low on the ground both blades sweep forward from behind him, and one fire after the other bursts out of it, further and further. */
+    ERUPTION(38, 30, "0 60 -10 .06; 2.5 104 34 .26; 5 150 16 .70; 7 122 -13 1.0; 9 56 -15 1.08; 11 12 -14 1.12; 14 5 -14 1.08; 20 8 -14 .96; 25 24 -12 .40; 29 50 -8 .06; 38 60 -6 0", null,
+            "0 30 0 0 0 0 5 0 -7 0 6 0; 3.5 2 0 0 0 0 1 4 -6 2.5 5 3.5; 6.5 34 0 0 0 0 7.4 0 -9 0 8 0; 9 60 0 0 0 0 10 0 -10 0 11 0; 12 70 0 0 0 0 10.8 0 -10 0 12 0; 22 60 0 0 0 0 9.4 0 -10 0 11 0; 29 40 0 0 0 0 6 0 -9 0 9 0; 38 28 0 0 0 0 4.5 0 -7 0 6 0",
+            s(6, 11, 0.8F), wave(0.95F, 11, 3.0D), wave(1.0F, 13, 4.9D), wave(1.05F, 15, 6.8D), wave(1.1F, 17, 8.7D), wave(1.15F, 19, 10.6D)),
+
+    // ---------------------------------------------------------------- with his hands
+    /** Lifts somebody over his head and tears him apart. */
+    TEAR(46, 38, "0 24 -10 -.5; 3 12 -14 -.95; 5 12 -6 -.8; 8 20 36 -.7; 12 24 80 -1; 22 24 80 -1; 25 26 82 -.9; 28 84 34 -1; 34 82 14 -1; 40 70 0 -.4; 46 60 -6 0", null,
+            "0 28 0 0 0 0 4.5 0 -7 0 6 0; 3 48 0 0 0 0 6.6 0 -8 0 9 0; 6 42 0 0 0 0 8.6 0 -6 0 7 0; 9 8 0 0 0 0 4 0 -6 0 6 0; 12 -10 0 0 0 0 .8 0 -5.5 0 5.5 0; 17 -13 3 2 0 0 1.4 0 -5.5 0 5.5 0; 22 -10 -3 -2 0 0 .8 0 -5.5 0 5.5 0; 25 -18 0 0 0 0 .4 0 -5.5 0 5.5 0; 28 22 0 0 0 0 4.4 0 -7 0 7 0; 34 28 0 0 0 0 5 0 -7 0 7 0; 46 28 0 0 0 0 4.5 0 -7 0 6 0"),
+    /** Throws somebody down, puts a foot on him, and drives the blade home. */
+    STOMP(40, 32, "0 24 -10 -.5; 3 10 -14 -.95; 7 6 -30 -.9; 10 20 -10 -.5; 14 24 96 -.7; 18 14 118 -.8; 20.5 6 20 -1; 22 4 -56 -1; 27 4 -54 -1; 32 24 -20 -.4; 40 60 -6 0",
+            "0 -24 -10 -.5; 3 -10 -14 -.95; 7 -6 -30 -.9; 12 -40 -40 -.4; 20 -60 -30 -.4; 30 -80 -26 -.2; 40 -110 -20 0",
+            "0 28 0 0 0 0 4.5 0 -7 0 6 0; 3 48 0 0 0 0 6.6 0 -8 0 9 0; 7 58 0 0 0 0 9 0 -8 0 8 0; 10 30 -8 0 0 0 5 0 -7 0 9 5; 14 4 22 3 0 0 2.4 0 -7 0 12 3.4; 18 -10 30 4 0 0 1.4 0 -7 0 12 3.4; 22 56 -26 -2 0 0 7.6 0 -8 0 12 3; 27 58 -28 -2 0 0 7.8 0 -8 0 12 3; 33 34 -8 0 0 0 5 0 -7 0 9 3; 40 28 0 0 0 0 4.5 0 -7 0 6 0"),
+    /** Runs with somebody in front of him, right through all the others. */
+    RAM(30, 27, "0 24 -10 -.5; 3 10 -10 -.95; 6 10 2 -.62; 30 10 2 -.62", null,
+            stride("0 28 0 0 0 0 4.5 0 -7 0 6 0; 3 48 0 0 0 0 6.6 0 -8 0 9 0; ", "30 0 0 0 0 3.2", 5, 31)),
+    /** And throws him away. */
+    HURL(22, 14, "0 10 2 -.62; 3 22 64 -.6; 5 16 50 -.9; 6.5 8 6 -1; 9 8 -8 -1; 15 40 -10 -.3; 22 60 -6 0", null,
+            "0 30 0 0 0 0 3.2 0 -7 0 6 0; 3 -14 0 0 0 0 2 0 -8 0 7 1.5; 6.5 38 0 0 0 0 5.6 0 -9 0 10 0; 9 46 0 0 0 0 6.6 0 -9 0 10 0; 15 34 0 0 0 0 5 0 -8 0 8 0; 22 28 0 0 0 0 4.5 0 -7 0 6 0"),
+
     // ---------------------------------------------------------------- the rest
+    /** Both blades fly out and bite, and he pulls himself along the chains to the enemy. */
+    ZIP(60, 1, "0 30 -8 0; 60 30 -8 0", null,
+            "0 28 0 0 0 0 4.5 0 -7 0 6 0; 2.5 0 0 0 0 0 1.4 0 -8 0 7 2; 5 46 0 0 0 0 6.8 0 -9 0 11 0; 7 40 0 0 0 0 7.6 0 -9 0 9 0; 9 38 0 0 0 0 3 6 -11 3 4 5; 12 30 0 0 0 0 2.4 9 -12 4 6 7; 60 30 0 0 0 0 2.4 9 -12 4 6 7"),
+    /** The blades crossed in front of him: whoever strikes at them has a hard time. */
+    PARRY(16, 6, "0 40 0 -.5; 1.5 -30 22 -.62; 7 -34 26 -.66; 11 -10 10 -.6; 16 60 -6 0", null,
+            "0 28 0 0 0 0 4.5 0 -7 0 6 0; 1.5 20 0 0 0 0 6 0 -8 0 6 0; 4 14 0 0 0 0 6.8 0 -9.5 0 6 0; 8 20 0 0 0 0 6 0 -9 0 6 0; 16 28 0 0 0 0 4.5 0 -7 0 6 0"),
+    /** Out of the way: over his shoulder and back on his feet. */
+    ROLL(17, 12, "0 60 -6 0; 17 60 -6 0", "0 -110 -20 0; 17 -110 -20 0",
+            "0 28 0 0 0 0 4.5 0 -7 0 6 0; 2 62 0 0 0 26 8.6 0 -7 0 6 0; 4 92 10 0 0 104 8 2.0 -8 4 -5 5; 6.5 102 12 0 0 200 7.8 2.6 -7 7 -5 7; 9 98 8 0 0 292 9.4 1.1 -8 6 -4 5; 11.5 60 0 0 0 352 9.4 0 -8 0 4 0; 17 28 0 0 0 360 4.5 0 -7 0 6 0"),
     /** A blade flies out, bites, and drags the enemy to him. The entity knows how far that has got. */
     HOOK(70, 1, "0 30 -8 0; 70 30 -8 0", "0 -100 -20 0; 70 -110 -20 0", "0 28 40 0 0 0 4.5 0 -7 0 6 0; 3 34 -40 0 0 0 5.4 0 -8 0 9 0; 70 34 -40 0 0 0 5.4 0 -8 0 9 0"),
     /** Both blades up, in triumph. */
@@ -94,24 +124,46 @@ public enum Move {
     /** Every move fits into so many bits. */
     static final int BITS = 5;
 
-    /** Between two ticks the blades bite. What else they do to whoever they hit, and when it shakes the ground (-1: not at all). */
-    public record Strike(int from, int to, float power, boolean lifts, boolean pushes, int impact) {
+    /**
+     * Between two ticks the blades bite. What else they do to whoever they hit, when it shakes the ground (-1: not at all), and
+     * how far in front of him that is (0: where the blades come down).
+     */
+    public record Strike(int from, int to, float power, boolean lifts, boolean pushes, int impact, double ahead) {
     }
 
     private static Strike s(int from, int to, float power) {
-        return new Strike(from, to, power, false, false, -1);
+        return new Strike(from, to, power, false, false, -1, 0.0D);
     }
 
     private static Strike launch(int from, int to, float power) {
-        return new Strike(from, to, power, true, false, -1);
+        return new Strike(from, to, power, true, false, -1, 0.0D);
     }
 
     private static Strike push(int from, int to, float power) {
-        return new Strike(from, to, power, false, true, -1);
+        return new Strike(from, to, power, false, true, -1, 0.0D);
     }
 
     private static Strike slam(int from, int to, float power, int impact) {
-        return new Strike(from, to, power, false, false, impact);
+        return new Strike(from, to, power, false, false, impact, 0.0D);
+    }
+
+    private static Strike wave(float power, int impact, double ahead) {
+        return new Strike(-9, -9, power, true, false, impact, ahead);
+    }
+
+    /** Running steps from one tick to another, six ticks for two of them, after what comes first. "hold" is the rest of the body. */
+    private static String stride(String first, String hold, int from, int to) {
+        StringBuilder keys = new StringBuilder(first);
+        for (int half = 0; from + half * 1.5F <= to; half++) {
+            String feet = switch (half % 4) {
+                case 0 -> " -9.5 0 8 1";
+                case 1 -> " -1 0 -1 6";
+                case 2 -> " 8 1 -9.5 0";
+                default -> " -1 6 -1 0";
+            };
+            keys.append(half == 0 ? "" : "; ").append(from + half * 1.5F).append(' ').append(hold).append(half % 2 == 0 ? " 0" : " 1.2").append(feet);
+        }
+        return keys.toString();
     }
 
     public final int ticks;
@@ -131,10 +183,79 @@ public enum Move {
         this.body = Track.of(11, body.isEmpty() ? "0 28 0 0 0 0 4.5 0 -7 0 6 0" : body);
     }
 
+    /**
+     * Where somebody he has in his hands is: so far to his right, up and in front of him (in blocks, his feet), and turned over
+     * so far towards him and to his right (in degrees).
+     */
+    private static final class Grip {
+        private static final Track TEAR = Track.of(5, "4 0 .10 1.0 0 0; 6 -.2 .35 .95 0 10; 9 -.7 1.5 .75 0 60; 12 -.95 2.42 .12 0 90; 17 -.95 2.38 .10 0 92; 22 -.95 2.42 .10 0 88; 25 -.95 2.46 .10 0 90");
+        private static final Track STOMP = Track.of(5, "4 0 .15 1.0 0 0; 6.5 0 .62 1.0 -42 0; 9 0 .14 .85 -90 0; 10.5 0 .20 .85 -84 0; 12 0 .14 .85 -90 0; 20.5 0 .14 .85 -90 0; 22 0 .10 .85 -90 0");
+        private static final Track RAM = Track.of(5, "4 0 .10 1.0 0 0; 7 0 .42 1.0 -14 0; 30 0 .42 1.0 -14 0");
+        private static final Track HURL = Track.of(5, "0 0 .42 1.0 -14 0; 3 0 1.5 .55 30 0; 5 0 1.5 1.0 0 0; 6.5 0 1.0 1.6 -50 0");
+    }
+
+    /** From this tick on somebody is in his hands (-1: this is no such move), and at that one he lets go. */
+    public int grabs() {
+        return switch (this) {
+            case TEAR, STOMP, RAM -> 4;
+            case HURL -> 0;
+            default -> -1;
+        };
+    }
+
+    public int lets() {
+        return switch (this) {
+            case TEAR -> 26;
+            case STOMP -> 22;
+            case RAM -> 1000;
+            case HURL -> 6;
+            default -> -1;
+        };
+    }
+
+    public float[] grip(float tick) {
+        return (switch (this) {
+            case STOMP -> Grip.STOMP;
+            case RAM -> Grip.RAM;
+            case HURL -> Grip.HURL;
+            default -> Grip.TEAR;
+        }).at(tick);
+    }
+
+    /** Until this tick he still turns after his enemy; from then on the blow falls where it falls. */
+    public int locks() {
+        return grabs() >= 0 ? grabs() + 1 : chained() ? 6 : strikes.length == 0 ? 0 : strikes[0].from() + 1;
+    }
+
+    /** How short he takes the chains for somebody close to him (1: always at full length). */
+    public float shortest() {
+        return switch (this) {
+            case STAB, PLUME, HAMMER, HAMMER_LEFT, SKYFALL -> 0.52F;
+            case WHIRL, WHEEL, WHEELS, RISE, FLURRY -> 0.66F;
+            case RING, RINGS -> 0.80F;
+            default -> 1.0F;
+        };
+    }
+
+    /** It strikes all round, so it does not matter which way he looks. */
+    public boolean round() {
+        return this == RING || this == RINGS || this == CYCLONE;
+    }
+
+    /** Both hands are needed: the blades are on his back meanwhile. */
+    public boolean bare() {
+        return this == TEAR || this == RAM || this == HURL;
+    }
+
+    /** The chains reach for somebody: how far they have got the entity knows, not the path. */
+    public boolean chained() {
+        return this == HOOK || this == ZIP;
+    }
+
     /** The heavy ones burn yellow, the light ones red. */
     public float heat() {
         return switch (this) {
-            case STAB, WHIRL, WHEEL, RING, WHEELS, HOOK, SHOUT, NONE -> 0.0F;
+            case STAB, WHIRL, WHEEL, RING, WHEELS, HOOK, SHOUT, NONE, TEAR, RAM, HURL, ROLL, PARRY -> 0.0F;
             case RINGS -> 0.45F;
             default -> 1.0F;
         };
@@ -142,7 +263,7 @@ public enum Move {
 
     /** Whether he is in the air for a part of it, and how far it carries him (in blocks). */
     public double leap() {
-        return this == TARTARUS ? 3.4D : this == HYPERION ? 5.2D : this == SKYFALL ? 1.2D : 0.0D;
+        return this == TARTARUS ? 3.4D : this == HYPERION ? 5.2D : this == SKYFALL ? 1.2D : this == ROLL ? 3.8D : 0.0D;
     }
 
     public static float smooth(float x) {
@@ -150,10 +271,10 @@ public enum Move {
         return x * x * (3.0F - 2.0F * x);
     }
 
-    /** Angle to the right and angle up (in radians), and how far out. */
+    /** Angle to the right and angle up (in radians), and how far out (below 0: how far the arm is stretched out). */
     public Vec3 path(int hand, float tick) {
         float[] at = (hand == RIGHT_HAND ? right : left).at(tick);
-        return new Vec3(at[0] * Mth.DEG_TO_RAD, at[1] * Mth.DEG_TO_RAD, Math.max(0.0F, at[2]));
+        return new Vec3(at[0] * Mth.DEG_TO_RAD, at[1] * Mth.DEG_TO_RAD, at[2]);
     }
 
     public float[] body(float tick) {

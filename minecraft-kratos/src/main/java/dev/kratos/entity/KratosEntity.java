@@ -2,6 +2,7 @@ package dev.kratos.entity;
 
 import dev.kratos.KratosMod;
 import dev.kratos.data.KratosStore;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -40,6 +41,7 @@ import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.BlockPathTypes;
 import net.minecraft.world.phys.AABB;
@@ -54,8 +56,10 @@ import java.util.UUID;
 
 /** Kratos of the third war against the gods. He fights, he follows, and he does not die: he goes down on one knee and gets up again. */
 public class KratosEntity extends TamableAnimal {
-    /** Which move, which way he looked when it began, and a number that makes every one of them new. */
+    /** Which move, how short the chains are, and a number that makes every one of them new. */
     private static final EntityDataAccessor<Integer> MOVE = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.INT);
+    /** The way he faces while he fights, in degrees, without a jump at the full circle. */
+    private static final EntityDataAccessor<Float> HEADING = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.FLOAT);
     /** The one on the hook, how many ticks the blade needs to get there, and whether it is on its way back. */
     private static final EntityDataAccessor<Integer> HOOKED = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> FLIGHT = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.INT);
@@ -85,6 +89,21 @@ public class KratosEntity extends TamableAnimal {
     private int hookTick;
     private int hookRest;
     private int bigRest;
+    private int gripRest;
+    private int rollRest;
+    private int parryRest;
+    private int sweepRest;
+    /** The one whose blow he has just parried. */
+    @Nullable
+    private LivingEntity rash;
+    private float heading;
+    private float headingBefore;
+    private float turning;
+    /** Where the running move is meant to go. */
+    private float goal;
+    /** The one he is reaching for. */
+    @Nullable
+    private LivingEntity victim;
     private int kneel;
     private boolean mortal;
     private int calm;
@@ -94,16 +113,18 @@ public class KratosEntity extends TamableAnimal {
     // What the client needs to draw it: the move that is on, and the one before it, whose blade may still be flying home.
     public Move clientMove = Move.NONE;
     public int clientStart;
-    public float clientYaw;
+    private float clientShort = 1.0F;
+    private float lastShort = 1.0F;
+    private float shown;
+    private final float[] headings = new float[32];
     public Move lastMove = Move.NONE;
     public int lastStart;
-    public float lastYaw;
     public int hookBackAt = -1;
     public int drawnAt = -100;
     public int kneltAt = -100;
     public Vec3 hookEnd = Vec3.ZERO;
     /** Where he was in the last ticks: the fire stays in the air while he moves on. */
-    private final Vec3[] been = new Vec3[24];
+    private final Vec3[] been = new Vec3[32];
 
     public KratosEntity(EntityType<? extends KratosEntity> type, Level level) {
         super(type, level);
@@ -123,6 +144,7 @@ public class KratosEntity extends TamableAnimal {
     protected void defineSynchedData() {
         super.defineSynchedData();
         entityData.define(MOVE, 0);
+        entityData.define(HEADING, 0.0F);
         entityData.define(HOOKED, 0);
         entityData.define(FLIGHT, 0);
         entityData.define(BACK, false);
@@ -138,12 +160,18 @@ public class KratosEntity extends TamableAnimal {
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(2, new BladeGoal(this));
         goalSelector.addGoal(4, new FollowGoal(this));
+        goalSelector.addGoal(5, new PostGoal(this));
         goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 10.0F));
         goalSelector.addGoal(9, new RandomLookAroundGoal(this));
         targetSelector.addGoal(1, new OwnerHurtByTargetGoal(this));
         targetSelector.addGoal(2, new OwnerHurtTargetGoal(this));
         targetSelector.addGoal(3, new HurtByTargetGoal(this));
-        targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Mob.class, 5, true, false, enemy -> isThreat(enemy) && isWorthIt(enemy)));
+        targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Mob.class, 3, true, false, enemy -> isThreat(enemy) && isWorthIt(enemy)) {
+            @Override
+            protected AABB getTargetSearchArea(double range) {
+                return getBoundingBox().inflate(range, 14.0D, range); // up and down the hills as well
+            }
+        });
     }
 
     // ------------------------------------------------------------------ friends and enemies
@@ -168,10 +196,35 @@ public class KratosEntity extends TamableAnimal {
         return !(entity instanceof NeutralMob neutral) || neutral.isAngry() || entity instanceof Mob mob && mob.getTarget() != null && isFriend(mob.getTarget());
     }
 
-    /** He does not run off after somebody who is far from the owner. */
+    public static final float SIGHT = 34.0F;
+    /** How far from his post he goes for somebody. */
+    public static final float WATCH = 24.0F;
+    /** Those he cannot get at, and until when he leaves them alone. */
+    private final java.util.Map<Integer, Integer> beyond = new java.util.HashMap<>();
+    /** Where he has been told to stay. */
+    @Nullable
+    private Vec3 post;
+
+    /** Every one he sees, as long as it does not lead him too far away from the owner or from his post. */
     private boolean isWorthIt(LivingEntity enemy) {
+        if (beyond.getOrDefault(enemy.getId(), 0) > tickCount || distanceTo(enemy) > SIGHT) {
+            return false;
+        }
         LivingEntity owner = getOwner();
-        return distanceTo(enemy) < 24.0F && (owner == null || isStaying() ? distanceTo(enemy) < 14.0F : owner.distanceTo(enemy) < 24.0F);
+        if (isStaying()) {
+            return enemy.position().distanceTo(post()) < WATCH;
+        }
+        return owner == null || owner.level() != level() || owner.distanceTo(enemy) < SIGHT + 6.0F;
+    }
+
+    public void leaveAlone(LivingEntity enemy) {
+        beyond.values().removeIf(until -> until < tickCount);
+        beyond.put(enemy.getId(), tickCount + 300);
+        setTarget(null);
+    }
+
+    public Vec3 post() {
+        return post == null ? position() : post;
     }
 
     @Override
@@ -199,13 +252,18 @@ public class KratosEntity extends TamableAnimal {
         return moveTick;
     }
 
-    /** The direction the running move is meant for. */
-    public float moveYaw() {
-        return (entityData.get(MOVE) >> Move.BITS & 4095) * 360.0F / 4096.0F;
+    /** The direction he strikes in at this moment. */
+    public float heading() {
+        return heading;
+    }
+
+    /** How far he takes the chains in for this blow. */
+    private float shortened() {
+        return 0.5F + (entityData.get(MOVE) >> Move.BITS & 31) / 62.0F;
     }
 
     public boolean mayStrike() {
-        return !isKneeling() && (move() == Move.NONE || moveTick >= move().next) && (move() != Move.HOOK || entityData.get(BACK));
+        return !isKneeling() && (move() == Move.NONE || moveTick >= move().next) && (!move().chained() || entityData.get(BACK));
     }
 
     public double reach() {
@@ -250,27 +308,44 @@ public class KratosEntity extends TamableAnimal {
         return hookRest <= 0;
     }
 
+    /** Creepers he keeps away from himself, but not with the same blow all the time. */
+    public boolean canSweep() {
+        return sweepRest <= 0;
+    }
+
     public void begin(Move move, float yaw) {
+        if (move == Move.RINGS) {
+            sweepRest = 60;
+        }
         if (!isDrawn()) {
             entityData.set(DRAWN, true);
         }
-        int turn = Math.floorMod(Math.round(yaw * 4096.0F / 360.0F), 4096);
-        int number = (entityData.get(MOVE) >>> 17) + 1 & 16383;
-        entityData.set(MOVE, number << 17 | turn << Move.BITS | move.ordinal());
+        if (move() == Move.NONE) {
+            heading += Mth.wrapDegrees(yBodyRot - heading);
+            headingBefore = heading;
+            turning = 0.0F;
+        }
+        goal = move == Move.SHOUT ? heading : yaw;
+        leap = getTarget() == null || move == Move.ROLL ? move.leap() : Mth.clamp(distanceTo(getTarget()) - (move == Move.SKYFALL ? 2.6D : 4.7D), 0.0D, move.leap());
+        // The blade is to come down on the enemy, not behind him.
+        double fit = getTarget() == null ? 1.0D : (distanceTo(getTarget()) - leap - 0.45D) / (1.1D * (reach() - BLADE));
+        int taken = Math.round((float) (Mth.clamp(fit, move.shortest(), 1.0D) - 0.5D) * 62.0F);
+        int number = (entityData.get(MOVE) >>> 10) + 1 & 0x3FFFFF;
+        entityData.set(MOVE, number << 10 | taken << Move.BITS | move.ordinal());
         moveTick = 0;
         struck.clear();
-        yBodyRot = yaw;
-        if (move != Move.SHOUT) {
-            setYRot(yaw);
-        }
         calm = 0;
-        leap = getTarget() == null ? move.leap() : Mth.clamp(distanceTo(getTarget()) - 2.2D, 0.0D, move.leap());
-        if (move == Move.CYCLONE || move.leap() > 2.0D) {
+        if (move.grabs() < 0) {
+            ejectPassengers();
+        }
+        if (move == Move.CYCLONE || move != Move.ROLL && move.leap() > 2.0D) {
             bigRest = 110;
         }
-        if (move != Move.NONE && move != Move.SHOUT) {
+        if (move == Move.ROLL || move == Move.HURL || move == Move.PARRY) {
+            noise(SoundEvents.PLAYER_ATTACK_SWEEP, 0.7F, 0.55F);
+        } else if (move != Move.NONE && move != Move.SHOUT) {
             noise(SoundEvents.CHAIN_PLACE, 1.0F, 0.75F);
-            if (move == Move.HOOK) {
+            if (move.chained()) {
                 noise(SoundEvents.TRIDENT_THROW, 0.9F, 0.7F);
             }
         }
@@ -280,13 +355,51 @@ public class KratosEntity extends TamableAnimal {
         level().playSound(null, getX(), getY() + 1.0D, getZ(), sound, getSoundSource(), volume, pitch * (0.94F + random.nextFloat() * 0.12F));
     }
 
-    /** Throws a blade at somebody. */
-    public void hook(LivingEntity target) {
+    /** Throws a blade at somebody and drags him here, or both blades, and goes there himself. */
+    public void chain(Move move, LivingEntity target) {
         entityData.set(HOOKED, target.getId());
-        entityData.set(FLIGHT, Math.max(2, (int) Math.ceil(distanceTo(target) / HOOK_SPEED)));
+        entityData.set(FLIGHT, move == Move.ZIP ? 6 : Math.max(2, (int) Math.ceil(distanceTo(target) / HOOK_SPEED)));
         entityData.set(BACK, false);
         hookTick = 0;
-        begin(Move.HOOK, yawTo(target));
+        begin(move, yawTo(target));
+    }
+
+    /** Takes somebody into his hands who is nearly done for. */
+    public void seize(Move move, LivingEntity target) {
+        victim = target;
+        gripRest = 170;
+        begin(move, yawTo(target));
+    }
+
+    /** One as big as a man, no boss, and with little life left. */
+    public boolean canSeize(LivingEntity target) {
+        return gripRest <= 0 && canDrag(target) && target.getBbHeight() > 1.2F && target.getBbHeight() < 2.4F && target.getBbWidth() < 0.95F && !target.isPassenger() && !target.isVehicle()
+                && target.getHealth() <= Math.max(8.0F, target.getMaxHealth() * 0.4F);
+    }
+
+    /** Rolls that way, if there is ground to roll on. */
+    public boolean roll(float yaw) {
+        Vec3 way = Move.direction(Vec3.ZERO, yaw);
+        if (rollRest > 0 || isKneeling() || move() != Move.NONE && !mayStrike() || !level().noCollision(this, getBoundingBox().inflate(-0.1D, -0.3D, -0.1D).move(way.scale(2.0D)).move(0.0D, 0.4D, 0.0D)) || !floorAhead(way, 3.6D)) {
+            return false;
+        }
+        rollRest = 60;
+        begin(Move.ROLL, yaw);
+        return true;
+    }
+
+    private boolean floorAhead(Vec3 way, double far) {
+        for (int down = 0; down < 3; down++) {
+            net.minecraft.core.BlockPos pos = net.minecraft.core.BlockPos.containing(getX() + way.x * far, getY() - 0.5D - down, getZ() + way.z * far);
+            BlockState state = level().getBlockState(pos);
+            if (state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) {
+                return false;
+            }
+            if (!state.getCollisionShape(level(), pos).isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public float yawTo(Entity target) {
@@ -299,16 +412,60 @@ public class KratosEntity extends TamableAnimal {
         return box.getXsize() * box.getYsize() * box.getZsize() < 4.5D && target.getMaxHealth() <= 100.0F && target.canChangeDimensions();
     }
 
-    private void tickMove(ServerLevel level) {
-        hookRest--;
-        bigRest--;
+    /** Where somebody will be when the blow gets there. */
+    private float yawAhead(LivingEntity target, int ticks) {
+        Vec3 way = new Vec3(target.getX() - target.xo, 0.0D, target.getZ() - target.zo).scale(Mth.clamp(ticks, 0, 8));
+        if (way.length() > 1.6D) {
+            way = way.normalize().scale(1.6D);
+        }
+        return (float) Math.toDegrees(Mth.atan2(getX() - target.getX() - way.x, target.getZ() + way.z - getZ()));
+    }
+
+    /** How far somebody is off the way he faces, 0 to 180 degrees. */
+    public float aside(Entity target) {
+        return Math.abs(Mth.wrapDegrees(yawTo(target) - (move() == Move.NONE ? yBodyRot : heading)));
+    }
+
+    /** He turns like a man who weighs something: he gathers speed, brakes in time, and hardly turns at all in the middle of a blow. */
+    private void tickHeading() {
+        headingBefore = heading;
         Move move = move();
         if (move == Move.NONE) {
             return;
         }
+        boolean free = moveTick <= move.locks();
+        LivingEntity target = getTarget();
+        if (target != null && target.isAlive() && move != Move.ROLL && move != Move.SHOUT && move != Move.HURL && !(move == Move.RAM && !free)) {
+            goal = yawAhead(target, move.locks() - moveTick);
+        }
+        float most = move == Move.ROLL ? 40.0F : free ? 27.0F : moveTick >= move.next ? 9.0F : 4.0F;
+        float wish = Mth.clamp(Mth.wrapDegrees(goal - heading) * 0.46F, -most, most);
+        turning += Mth.clamp(wish - turning, -12.0F, 12.0F);
+        heading += turning;
+        entityData.set(HEADING, heading);
+        setYRot(heading);
+        yBodyRot = heading;
+    }
+
+    private void tickMove(ServerLevel level) {
+        hookRest--;
+        bigRest--;
+        gripRest--;
+        rollRest--;
+        parryRest--;
+        sweepRest--;
+        Move move = move();
+        if (move.grabs() < 0 && isVehicle()) {
+            ejectPassengers();
+        }
+        if (move == Move.NONE) {
+            return;
+        }
         moveTick++;
-        if (move == Move.HOOK) {
-            tickHook(level);
+        if (move.chained()) {
+            tickHook(level, move);
+        } else if (move.grabs() >= 0) {
+            tickGrip(level, move);
         } else {
             for (int i = 0; i < move.strikes.length; i++) {
                 Move.Strike strike = move.strikes[i];
@@ -332,8 +489,9 @@ public class KratosEntity extends TamableAnimal {
     }
 
     private void stopMove() {
-        entityData.set(MOVE, ((entityData.get(MOVE) >>> 17) + 1 & 16383) << 17);
+        entityData.set(MOVE, ((entityData.get(MOVE) >>> 10) + 1 & 0x3FFFFF) << 10 | 31 << Move.BITS);
         moveTick = 0;
+        ejectPassengers();
     }
 
     /** One sees him in the air; his feet stay on the ground, so he cannot fly over a wall. */
@@ -346,7 +504,7 @@ public class KratosEntity extends TamableAnimal {
             up += move.body(i)[6] > 1.0F ? 1 : 0;
         }
         if (move.body(moveTick)[6] > 1.0F) {
-            Vec3 way = Move.direction(Vec3.ZERO, moveYaw()).scale(leap / Math.max(1, up));
+            Vec3 way = Move.direction(Vec3.ZERO, heading).scale(leap / Math.max(1, up));
             setDeltaMovement(way.x, getDeltaMovement().y, way.z);
             hasImpulse = true;
             fallDistance = 0.0F;
@@ -358,7 +516,7 @@ public class KratosEntity extends TamableAnimal {
     /** Where the tip of a blade is at that tick of the move, seen from his feet. */
     private Vec3 tip(Move move, int hand, float tick, float yaw) {
         Vec3 path = move.path(hand, tick);
-        return new Vec3(0.0D, SHOULDER, 0.0D).add(Move.direction(path, yaw).scale(path.z * (reach() - BLADE) + BLADE));
+        return new Vec3(0.0D, SHOULDER, 0.0D).add(Move.direction(path, yaw).scale(path.z * (level().isClientSide ? 1.0F : shortened()) * (reach() - BLADE) + BLADE));
     }
 
     /** Strikes everybody the chains have swept over since the last tick. */
@@ -370,7 +528,7 @@ public class KratosEntity extends TamableAnimal {
                 if (move.path(hand, tick).z < 0.16D) {
                     continue;
                 }
-                Vec3 tip = position().add(tip(move, hand, tick, moveYaw()));
+                Vec3 tip = position().add(tip(move, hand, tick, Mth.lerp((i + 0.5F) / 6.0F, headingBefore, heading)));
                 for (LivingEntity enemy : level().getEntitiesOfClass(LivingEntity.class, new AABB(shoulder, tip).inflate(1.0D), this::mayHit)) {
                     AABB body = enemy.getBoundingBox().inflate(0.4D, 0.5D, 0.4D);
                     int key = enemy.getId() * 16 + number;
@@ -414,6 +572,9 @@ public class KratosEntity extends TamableAnimal {
 
     /** Where the blades come down, on the ground in front of him. Seen from his feet. */
     public Vec3 impact(Move move, Move.Strike strike, float yaw) {
+        if (strike.ahead() > 0.0D) {
+            return Move.direction(Vec3.ZERO, yaw).scale(strike.ahead());
+        }
         Vec3 spot = Vec3.ZERO;
         int blades = 0;
         for (int hand = -1; hand <= 1; hand += 2) {
@@ -427,21 +588,29 @@ public class KratosEntity extends TamableAnimal {
 
     /** The ground bursts into flames there, and a line of fire runs along the chains. */
     private void burst(ServerLevel level, Move move, Move.Strike strike) {
-        Vec3 way = impact(move, strike, moveYaw());
+        Vec3 way = impact(move, strike, heading);
         Vec3 spot = position().add(way);
+        if (strike.ahead() > 0.0D && level.clip(new net.minecraft.world.level.ClipContext(position().add(0.0D, 1.0D, 0.0D), spot.add(0.0D, 1.0D, 0.0D),
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, this)).getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+            return; // not through walls
+        }
         double wide = 1.7D + strike.power() * 0.75D + 0.2D * bladeLevel();
         for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(spot, spot).inflate(wide, 2.0D, wide), this::mayHit)) {
             enemy.invulnerableTime = 0;
             enemy.setSecondsOnFire(4 + bladeLevel());
             if (enemy.hurt(damageSources().mobAttack(this), power() * strike.power() * 0.6F)) {
                 double hold = 1.0D - enemy.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
-                enemy.setDeltaMovement(enemy.getDeltaMovement().add(0.0D, 0.42D * hold, 0.0D));
+                Vec3 speed = enemy.getDeltaMovement();
+                enemy.setDeltaMovement(speed.x, Math.max(speed.y, Math.min(0.46D, speed.y + 0.42D)) * hold, speed.z);
                 enemy.hasImpulse = true;
             }
         }
         int size = Math.round(strike.power() * 10.0F);
         level.sendParticles(KratosMod.BLAZE.get(), spot.x, spot.y + 0.7D, spot.z, size, 0.35D * strike.power(), 0.35D, 0.35D * strike.power(), 0.03D * strike.power());
         level.sendParticles(ParticleTypes.LAVA, spot.x, spot.y + 0.2D, spot.z, 4, 0.8D, 0.1D, 0.8D, 0.0D);
+        if (strike.ahead() > 0.0D) {
+            level.sendParticles(KratosMod.BLAZE.get(), spot.x, spot.y + 1.6D, spot.z, 7, 0.22D, 0.8D, 0.22D, 0.02D);
+        }
         if (strike.power() > 1.3F) {
             for (double far = 1.6D; far < way.length(); far += 0.42D) {
                 Vec3 at = position().add(way.normalize().scale(far));
@@ -456,13 +625,13 @@ public class KratosEntity extends TamableAnimal {
         noise(SoundEvents.BLAZE_SHOOT, 0.7F, 0.6F);
     }
 
-    private void tickHook(ServerLevel level) {
+    private void tickHook(ServerLevel level, Move move) {
         hookTick++;
         int flight = hookFlight();
         boolean over = entityData.get(BACK);
         if (over) {
             if (moveTick > hookTick + 100 || hookTick >= 7) {
-                moveTick = Move.HOOK.ticks;
+                moveTick = move.ticks;
             }
             return;
         }
@@ -479,14 +648,18 @@ public class KratosEntity extends TamableAnimal {
                 reelIn();
                 return;
             }
-            strike(target, new Move.Strike(0, 0, 0.6F, false, false, -1));
+            strike(target, new Move.Strike(0, 0, 0.6F, false, false, -1, 0.0D));
             noise(SoundEvents.CHAIN_HIT, 1.2F, 0.7F);
-            if (!canDrag(target)) {
+            if (move == Move.HOOK && !canDrag(target)) {
                 reelIn();
             }
             return;
         }
-        Vec3 goal = position().add(Move.direction(Vec3.ZERO, moveYaw()).scale(1.9D)).add(0.0D, 0.25D, 0.0D);
+        if (move == Move.ZIP) {
+            zip(level, target);
+            return;
+        }
+        Vec3 goal = position().add(Move.direction(Vec3.ZERO, heading).scale(1.9D)).add(0.0D, 0.25D, 0.0D);
         Vec3 way = goal.subtract(target.position());
         if (way.length() < 1.3D || hookTick > flight + 24) {
             target.setDeltaMovement(target.getDeltaMovement().scale(0.15D));
@@ -502,10 +675,162 @@ public class KratosEntity extends TamableAnimal {
         }
     }
 
+    /** The blades hold, and he flies along the chains, shoulder first. */
+    private void zip(ServerLevel level, LivingEntity target) {
+        Vec3 way = target.position().subtract(position());
+        double far = way.length() - 1.5D - target.getBbWidth() / 2.0D;
+        int since = hookTick - hookFlight();
+        fallDistance = 0.0F;
+        if (far > 0.5D && since < 18 && !(since > 3 && horizontalCollision)) {
+            setDeltaMovement(way.normalize().scale(Math.min(1.5D, 0.55D + far * 0.3D)).add(0.0D, 0.08D, 0.0D));
+            hasImpulse = true;
+            if (canDrag(target)) {
+                target.setDeltaMovement(target.getDeltaMovement().multiply(0.2D, 1.0D, 0.2D));
+            }
+            return;
+        }
+        setDeltaMovement(getDeltaMovement().scale(0.1D));
+        if (far < 1.6D) {
+            Move.Strike blow = new Move.Strike(0, 0, 1.2F, false, true, -1, 0.0D);
+            strike(target, blow);
+            for (LivingEntity enemy : enemiesWithin(2.6D)) {
+                if (enemy != target) {
+                    strike(enemy, blow);
+                }
+            }
+            Vec3 spot = target.getBoundingBox().getCenter();
+            level.sendParticles(KratosMod.BLAZE.get(), spot.x, spot.y, spot.z, 8, 0.3D, 0.3D, 0.3D, 0.04D);
+            noise(SoundEvents.GENERIC_EXPLODE, 0.4F, 1.5F);
+        }
+        reelIn();
+    }
+
     private void reelIn() {
         entityData.set(BACK, true);
         hookTick = 0;
         hookRest = 50;
+    }
+
+    // ------------------------------------------------------------------ with his bare hands
+
+    private void tickGrip(ServerLevel level, Move move) {
+        LivingEntity held = getFirstPassenger() instanceof LivingEntity living ? living : null;
+        Vec3 ahead = Move.direction(Vec3.ZERO, heading);
+        boolean here = victim != null && victim.isAlive() && victim.level() == level && distanceTo(victim) < 4.6F;
+        if (moveTick < move.grabs()) {
+            if (here) {
+                Vec3 way = position().add(ahead).subtract(victim.position());
+                victim.setDeltaMovement(way.x * 0.4D, victim.getDeltaMovement().y, way.z * 0.4D);
+                victim.hurtMarked = true;
+            }
+            return;
+        }
+        if (moveTick == move.grabs() && held == null) {
+            if (!here || !victim.startRiding(this, true)) {
+                stopMove(); // got away
+                return;
+            }
+            held = victim;
+            noise(SoundEvents.PLAYER_ATTACK_STRONG, 1.0F, 0.5F);
+        }
+        if (held instanceof Mob mob) {
+            mob.setTarget(null);
+            mob.getNavigation().stop();
+        }
+        if (move == Move.RAM) {
+            ram(level, held, ahead);
+        } else if (moveTick == move.lets() && held != null) {
+            ejectPassengers();
+            Vec3 spot = held.getBoundingBox().getCenter();
+            finish(held);
+            if (move == Move.HURL) {
+                held.setDeltaMovement(ahead.scale(1.25D).add(0.0D, 0.34D, 0.0D));
+                held.hurtMarked = true;
+                AABB line = new AABB(position(), position().add(ahead.scale(6.0D))).inflate(0.9D, 0.0D, 0.9D).expandTowards(0.0D, 2.0D, 0.0D);
+                level.getEntitiesOfClass(LivingEntity.class, line, this::mayHit).forEach(enemy -> strike(enemy, BUMP));
+            } else {
+                level.sendParticles(ParticleTypes.CRIT, spot.x, spot.y, spot.z, 40, 0.5D, 0.3D, 0.5D, 0.5D);
+                BlockState bits = (held.getType().is(net.minecraft.tags.EntityTypeTags.SKELETONS) ? Blocks.BONE_BLOCK : Blocks.REDSTONE_BLOCK).defaultBlockState();
+                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, bits), spot.x, spot.y, spot.z, 70, 0.55D, 0.25D, 0.55D, 0.2D);
+                level.sendParticles(ParticleTypes.POOF, spot.x, spot.y, spot.z, 8, 0.5D, 0.15D, 0.5D, 0.05D);
+                if (held.isDeadOrDying()) {
+                    held.deathTime = 19; // nothing of him is left
+                }
+                noise(move == Move.STOMP ? SoundEvents.ANVIL_LAND : SoundEvents.GENERIC_EXPLODE, 0.35F, move == Move.STOMP ? 0.5F : 1.6F);
+            }
+            noise(SoundEvents.PLAYER_ATTACK_CRIT, 1.0F, 0.55F);
+        }
+    }
+
+    private static final Move.Strike BUMP = new Move.Strike(0, 0, 0.8F, false, true, -1, 0.0D);
+
+    /** With the enemy as a shield through all the others. At a wall, at an abyss and out of breath he throws him away. */
+    private void ram(ServerLevel level, @Nullable LivingEntity held, Vec3 ahead) {
+        if (held == null) {
+            stopMove();
+            return;
+        }
+        if (moveTick < 7) {
+            return;
+        }
+        if (moveTick >= 26 || moveTick > 9 && horizontalCollision || !floorAhead(ahead, 1.4D)) {
+            setDeltaMovement(0.0D, getDeltaMovement().y, 0.0D);
+            begin(Move.HURL, heading);
+            return;
+        }
+        setDeltaMovement(ahead.x * 0.46D, getDeltaMovement().y, ahead.z * 0.46D);
+        hasImpulse = true;
+        Vec3 front = position().add(ahead.scale(1.3D));
+        for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(front, front).inflate(1.1D, 0.5D, 1.1D).expandTowards(0.0D, 1.5D, 0.0D), this::mayHit)) {
+            if (enemy != held && struck.add(enemy.getId())) {
+                strike(enemy, BUMP);
+            }
+        }
+        if (moveTick % 3 == 0) {
+            level.sendParticles(ParticleTypes.CLOUD, getX(), getY() + 0.1D, getZ(), 2, 0.2D, 0.02D, 0.2D, 0.01D);
+            noise(SoundEvents.CHAIN_STEP, 1.0F, 0.7F);
+        }
+    }
+
+    /** That is the end of whoever he has in his hands. */
+    private void finish(LivingEntity enemy) {
+        enemy.invulnerableTime = 0;
+        enemy.hurt(damageSources().mobAttack(this), Math.max(power() * 4.0F, enemy.getHealth() * 6.0F));
+    }
+
+    @Override
+    protected void positionRider(Entity rider, Entity.MoveFunction to) {
+        Move move = level().isClientSide ? clientMove : move();
+        float[] at = move.grabs() < 0 ? Move.RAM.grip(10.0F) : move.grip(level().isClientSide ? tickCount - clientStart : moveTick);
+        float yaw = level().isClientSide ? headingAt(tickCount) : heading;
+        Vec3 ahead = Move.direction(Vec3.ZERO, yaw);
+        to.accept(rider, getX() - ahead.z * at[0] + ahead.x * at[2], getY() + at[1], getZ() + ahead.x * at[0] + ahead.z * at[2]);
+        rider.setYRot(yaw + 180.0F);
+        rider.setYHeadRot(yaw + 180.0F);
+        rider.setYBodyRot(yaw + 180.0F);
+        rider.fallDistance = 0.0F;
+    }
+
+    /** How somebody in his hands is turned over at this moment: towards him, and to his right, in degrees. */
+    public float[] turned(float partial) {
+        float[] at = clientMove.grabs() < 0 ? Move.RAM.grip(10.0F) : clientMove.grip(tickCount + partial - clientStart);
+        return new float[]{at[3], at[4]};
+    }
+
+    @Override
+    public Vec3 getDismountLocationForPassenger(LivingEntity rider) {
+        return rider.position();
+    }
+
+    @Override
+    public boolean shouldRiderSit() {
+        return false;
+    }
+
+    @Nullable
+    @Override
+    public LivingEntity getControllingPassenger() {
+        return null; // nobody rides him
     }
 
     // ------------------------------------------------------------------ souls
@@ -553,6 +878,10 @@ public class KratosEntity extends TamableAnimal {
     @Override
     public void tick() {
         super.tick();
+        if ((level().isClientSide ? clientMove : move()) == Move.NONE) {
+            // He is a heavy man: he does not spin on his heel when he sets off in another direction.
+            yBodyRot = yBodyRotO + Mth.clamp(Mth.wrapDegrees(yBodyRot - yBodyRotO) * 0.45F, -22.0F, 22.0F);
+        }
         if (level() instanceof ServerLevel level) {
             if (kneel > 0 && --kneel == 0) {
                 entityData.set(KNEELING, false);
@@ -562,6 +891,7 @@ public class KratosEntity extends TamableAnimal {
                 begin(Move.SHOUT, getYRot());
             }
             if (isAlive() && !isKneeling()) {
+                tickHeading();
                 tickMove(level);
                 tickCalm();
             }
@@ -569,11 +899,14 @@ public class KratosEntity extends TamableAnimal {
                 KratosStore.track(this);
             }
         } else {
+            if (clientMove == Move.NONE) {
+                shown += Mth.wrapDegrees(yBodyRot - shown);
+            } else {
+                shown += Mth.wrapDegrees(entityData.get(HEADING) - shown) * 0.62F;
+                yBodyRot = shown;
+            }
+            headings[Math.floorMod(tickCount, headings.length)] = shown;
             sparks();
-        }
-        Move move = level().isClientSide ? clientMove : move();
-        if (move != Move.NONE && move != Move.SHOUT && (!level().isClientSide || tickCount - clientStart < move.ticks)) {
-            yBodyRot = Mth.approachDegrees(yBodyRotO, level().isClientSide ? clientYaw : moveYaw(), 36.0F); // he faces what he strikes at
         }
     }
 
@@ -641,10 +974,67 @@ public class KratosEntity extends TamableAnimal {
             mortal = true;
             return super.hurt(source, amount);
         }
-        if (isKneeling() || source.getEntity() != null && isFriend(source.getEntity()) && !(source.getEntity() instanceof KratosEntity)) {
+        if (source.getEntity() instanceof LivingEntity enemy && !isFriend(enemy) && !hasPassenger(enemy) && !source.is(DamageTypeTags.IS_EXPLOSION) && (source.is(DamageTypeTags.IS_PROJECTILE) ? dodge(enemy) : source.getDirectEntity() == enemy && parry(enemy, 0.65F))) {
+            return false;
+        }
+        if (isKneeling() || move() == Move.ROLL && moveTick < 12 || source.getEntity() != null && hasPassenger(source.getEntity())) {
+            return false;
+        }
+        if (source.getEntity() != null && isFriend(source.getEntity()) && !(source.getEntity() instanceof KratosEntity)) {
             return false;
         }
         return super.hurt(source, amount);
+    }
+
+    /** A blow from the front, while his blades are free: they catch it, and the answer comes at once. */
+    public boolean parry(LivingEntity enemy, float chance) {
+        if (move() == Move.PARRY && moveTick < 9) {
+            return true;
+        }
+        if (parryRest > 0 || isKneeling() || move() != Move.NONE && !mayStrike() || aside(enemy) > 75.0F || random.nextFloat() > chance) {
+            return false;
+        }
+        parryRest = 45;
+        begin(Move.PARRY, yawTo(enemy));
+        rash = enemy;
+        if (distanceTo(enemy) < 4.0F) {
+            Vec3 way = Move.direction(Vec3.ZERO, yawTo(enemy));
+            enemy.knockback(0.55D, -way.x, -way.z);
+        }
+        if (level() instanceof ServerLevel level) {
+            Vec3 spot = position().add(Move.direction(Vec3.ZERO, yawTo(enemy)).scale(0.8D)).add(0.0D, 1.5D, 0.0D);
+            level.sendParticles(ParticleTypes.CRIT, spot.x, spot.y, spot.z, 14, 0.15D, 0.2D, 0.15D, 0.5D);
+            level.sendParticles(ParticleTypes.FLAME, spot.x, spot.y, spot.z, 8, 0.1D, 0.15D, 0.1D, 0.08D);
+        }
+        noise(SoundEvents.ANVIL_LAND, 0.35F, 1.7F);
+        noise(SoundEvents.SHIELD_BLOCK, 0.9F, 0.8F);
+        return true;
+    }
+
+    /** Whoever has just struck at his blades, once. */
+    @Nullable
+    public LivingEntity rash() {
+        LivingEntity enemy = rash;
+        rash = null;
+        return enemy != null && enemy.isAlive() && distanceTo(enemy) < reach() ? enemy : null;
+    }
+
+    /** Sends an arrow back where it has come from. */
+    public boolean returns(net.minecraft.world.entity.projectile.AbstractArrow arrow) {
+        if (!(arrow.getOwner() instanceof LivingEntity shooter) || isFriend(shooter) || !parry(shooter, 0.5F)) {
+            return false;
+        }
+        Vec3 way = shooter.getEyePosition().subtract(arrow.position());
+        arrow.setOwner(this);
+        arrow.shoot(way.x, way.y + way.horizontalDistance() * 0.06D, way.z, 2.2F, 1.0F);
+        arrow.hasImpulse = true;
+        return true;
+    }
+
+    /** An arrow: he is no longer where it was meant for. */
+    private boolean dodge(Entity shooter) {
+        float side = random.nextBoolean() ? 80.0F : -80.0F;
+        return roll(yawTo(shooter) + side) || roll(yawTo(shooter) - side);
     }
 
     @Override
@@ -678,6 +1068,7 @@ public class KratosEntity extends TamableAnimal {
             owner.displayClientMessage(Component.translatable(stay ? "kratos.stays" : "kratos.follows"), true);
         }
         entityData.set(STAY, stay);
+        post = stay ? position() : null;
         getNavigation().stop();
     }
 
@@ -728,6 +1119,11 @@ public class KratosEntity extends TamableAnimal {
         tag.putInt("Souls", souls());
         tag.putInt("BladeLevel", bladeLevel());
         tag.putBoolean("Stay", isStaying());
+        if (post != null) {
+            tag.putDouble("PostX", post.x);
+            tag.putDouble("PostY", post.y);
+            tag.putDouble("PostZ", post.z);
+        }
         tag.putInt("Generation", generation);
     }
 
@@ -737,6 +1133,7 @@ public class KratosEntity extends TamableAnimal {
         entityData.set(SOULS, tag.getInt("Souls"));
         entityData.set(LEVEL, Mth.clamp(tag.getInt("BladeLevel"), 1, MAX_LEVEL));
         entityData.set(STAY, tag.getBoolean("Stay"));
+        post = isStaying() && tag.contains("PostX") ? new Vec3(tag.getDouble("PostX"), tag.getDouble("PostY"), tag.getDouble("PostZ")) : null;
         generation = tag.getInt("Generation");
     }
 
@@ -792,12 +1189,12 @@ public class KratosEntity extends TamableAnimal {
             if (clientMove != Move.NONE) {
                 lastMove = clientMove;
                 lastStart = clientStart;
-                lastYaw = clientYaw;
+                lastShort = clientShort;
             }
             clientMove = move();
             clientStart = tickCount;
-            clientYaw = moveYaw();
-            if (clientMove == Move.HOOK) {
+            clientShort = shortened();
+            if (clientMove.chained()) {
                 hookBackAt = -1;
             }
         } else if (BACK.equals(key)) {
@@ -809,29 +1206,43 @@ public class KratosEntity extends TamableAnimal {
         }
     }
 
-    /** Where a blade is: which way from his shoulder, and how far out. */
-    public record Blade(Vec3 way, float out) {
+    /** Where a blade is: which way from his shoulder, and how far out; and how far the arm goes that way while it is in his fist. */
+    public record Blade(Vec3 way, float out, float grip) {
     }
 
-    private static Blade blade(Move move, float yaw, int hand, float tick) {
+    private static Blade blade(Move move, float yaw, float shortened, int hand, float tick) {
         Vec3 path = move.path(hand, tick);
-        return new Blade(Move.direction(path, yaw), (float) path.z);
+        return new Blade(Move.direction(path, yaw), (float) Math.max(0.0D, path.z) * shortened, (float) Math.max(0.0D, -path.z));
+    }
+
+    /** From one direction to another along the shortest arc, evenly, and over his head rather than through him. */
+    private static Vec3 arc(Vec3 from, Vec3 to, float part) {
+        double angle = Math.acos(Mth.clamp(from.dot(to), -1.0D, 1.0D));
+        if (angle < 0.02D) {
+            return to;
+        }
+        if (angle > 2.6D) {
+            Vec3 middle = from.add(to).scale(0.5D).add(0.0D, 0.9D, 0.0D).normalize();
+            return part < 0.5F ? arc(from, middle, part * 2.0F) : arc(middle, to, part * 2.0F - 1.0F);
+        }
+        double all = Math.sin(angle);
+        return from.scale(Math.sin((1.0D - part) * angle) / all).add(to.scale(Math.sin(part * angle) / all)).normalize();
     }
 
     /** At this moment. One move flows into the next: the blade never stops and never goes home in between. */
     public Blade blade(int hand, float now) {
         float since = now - clientStart;
-        Blade fresh = blade(clientMove, clientYaw, hand, since);
-        if (since >= 4.0F || lastMove == Move.NONE || lastMove == Move.HOOK) {
+        float yaw = headingAt(now);
+        Blade fresh = blade(clientMove, yaw, clientShort, hand, since);
+        if (since >= 5.0F || lastMove == Move.NONE || lastMove.chained()) {
             return fresh;
         }
-        Blade old = blade(lastMove, lastYaw, hand, now - lastStart);
-        float part = Move.smooth(since / 4.0F);
-        Vec3 way = old.way.scale(1.0F - part).add(fresh.way.scale(part));
-        if (way.lengthSqr() < 0.01D) {
-            way = fresh.way;
-        }
-        return new Blade(way.normalize(), Mth.lerp(part, old.out, fresh.out));
+        Blade old = blade(lastMove, yaw, lastShort, hand, now - lastStart);
+        float part = Move.smooth(since / 5.0F);
+        // On a long way round he takes the chain in, so that the blade does not race.
+        float far = (float) Math.acos(Mth.clamp(old.way.dot(fresh.way), -1.0D, 1.0D)) / Mth.PI;
+        float in = 1.0F - 0.75F * far * Mth.sin(part * Mth.PI);
+        return new Blade(arc(old.way, fresh.way, part), Mth.lerp(part, old.out, fresh.out) * in, Mth.lerp(part, old.grip, fresh.grip));
     }
 
     /** How yellow the fire burns now. */
@@ -842,24 +1253,43 @@ public class KratosEntity extends TamableAnimal {
 
     /** Where he was at a moment not long ago. */
     public Vec3 been(float time) {
-        int tick = Mth.floor(time);
-        Vec3 a = been[Math.floorMod(tick, been.length)];
-        Vec3 b = been[Math.floorMod(tick + 1, been.length)];
-        if (tick >= tickCount || tick < tickCount - been.length + 2 || a == null || b == null) {
+        int tick = Mth.floor(time); // at the beginning of a tick one still sees him where he was at the end of the last one
+        Vec3 a = been[Math.floorMod(tick - 1, been.length)];
+        Vec3 b = been[Math.floorMod(tick, been.length)];
+        if (tick >= tickCount || tick < tickCount - been.length + 3 || a == null || b == null) {
             return getPosition(Mth.clamp(time - tickCount, 0.0F, 1.0F));
         }
         return a.lerp(b, time - tick);
     }
 
+    /** Which way he faced at a moment not long ago, or will face in a moment. */
+    public float headingAt(float time) {
+        int tick = Mth.clamp(Mth.floor(time), tickCount - headings.length + 3, tickCount);
+        float a = headings[Math.floorMod(tick - 1, headings.length)];
+        float b = headings[Math.floorMod(tick, headings.length)];
+        return a + Mth.wrapDegrees(b - a) * Mth.clamp(time - tick, 0.0F, 2.0F);
+    }
+
+    /** Where the blades came down on the ground, for the one who watches. */
+    public Vec3 impact(Move move, Move.Strike strike, int start) {
+        Vec3 way = impact(move, strike, headingAt(start + strike.impact()));
+        float taken = move == clientMove && start == clientStart ? clientShort : lastShort;
+        if (strike.ahead() > 0.0D) {
+            return way;
+        }
+        double far = way.length() / 0.92D;
+        return way.scale(((far - BLADE) * taken + BLADE) / far);
+    }
+
     public Vec3 hookWay(float partial) {
         Vec3 way = hookEnd.subtract(getPosition(partial).add(0.0D, SHOULDER, 0.0D));
-        return way.lengthSqr() < 0.01D ? Move.direction(Vec3.ZERO, clientYaw) : way.normalize();
+        return way.lengthSqr() < 0.01D ? Move.direction(Vec3.ZERO, headingAt(tickCount + partial)) : way.normalize();
     }
 
     /** Fire that drips from the blades while they fly. */
     private void sparks() {
         been[Math.floorMod(tickCount, been.length)] = position();
-        if (clientMove == Move.HOOK) {
+        if (clientMove.chained()) {
             if (hooked() != null && hookBackAt < 0 && tickCount - clientStart >= hookFlight()) {
                 Vec3 at = hooked().getBoundingBox().getCenter();
                 level().addParticle(KratosMod.LICK.get(), at.x, at.y, at.z, 0.0D, 0.03D, 0.0D);
@@ -883,7 +1313,7 @@ public class KratosEntity extends TamableAnimal {
 
     @Override
     public AABB getBoundingBoxForCulling() {
-        return clientMove == Move.NONE && lastMove == Move.NONE ? super.getBoundingBoxForCulling().inflate(1.0D) : super.getBoundingBoxForCulling().inflate(clientMove == Move.HOOK ? 18.0D : 7.0D);
+        return clientMove == Move.NONE && lastMove == Move.NONE ? super.getBoundingBoxForCulling().inflate(1.0D) : super.getBoundingBoxForCulling().inflate(clientMove.chained() ? 18.0D : 7.0D);
     }
 
     public List<LivingEntity> enemiesWithin(double range) {

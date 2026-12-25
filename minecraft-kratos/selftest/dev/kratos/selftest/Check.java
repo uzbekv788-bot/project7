@@ -56,6 +56,13 @@ public final class Check {
             event.getServer().setDifficulty(net.minecraft.world.Difficulty.HARD, true);
             level.setDayTime(18000);
             crowd();
+            hands();
+            ramStops();
+            zips();
+            aims();
+            parries();
+            both();
+            watches();
             hook();
             bigOnes();
             kneels();
@@ -88,6 +95,7 @@ public final class Check {
             }
         }
         if (CASES.isEmpty()) {
+            KratosMod.LOG.info("KCHECK blows {}", BLOWS);
             KratosMod.LOG.info("KCHECK DONE passed={} failed={}", passed, failed);
             level = null;
             event.getServer().halt(false);
@@ -280,5 +288,238 @@ public final class Check {
             }
             return false;
         }, () -> "live " + (self[0] == null ? "" : KratosStore.live(self[0]))));
+    }
+
+    // ------------------------------------------------------------------ what he does with his hands, and his instincts
+
+    /** Patrick from the other mod, if it is here. */
+    static Mob patrick(net.minecraft.server.level.ServerPlayer owner) {
+        try {
+            return (Mob) Class.forName("dev.naparnik.data.Companions").getMethod("hire", net.minecraft.server.level.ServerPlayer.class, String.class).invoke(null, owner, null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static final java.util.Map<String, Integer> BLOWS = new java.util.HashMap<>();
+
+    @SubscribeEvent(priority = net.minecraftforge.eventbus.api.EventPriority.HIGHEST)
+    public static void onBlow(net.minecraftforge.event.entity.living.LivingAttackEvent event) {
+        if (event.getSource().getEntity() != null) {
+            BLOWS.merge(event.getSource().getEntity().getType().toShortString() + ">" + event.getEntity().getType().toShortString(), 1, Integer::sum);
+        }
+    }
+
+    /** Somebody who only stands there. */
+    private static Mob doll(EntityType<? extends Mob> type, BlockPos at, float health) {
+        Mob mob = mob(type, at);
+        mob.goalSelector.removeAllGoals(goal -> true);
+        mob.targetSelector.removeAllGoals(goal -> true);
+        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100.0D);
+        mob.setHealth(health);
+        return mob;
+    }
+
+    /** He does nothing of his own accord. */
+    private static KratosEntity puppet(BlockPos feet, String name) {
+        KratosEntity kratos = KratosStore.call(player(feet.offset(0, 0, -9), name));
+        kratos.goalSelector.removeAllGoals(goal -> true);
+        kratos.targetSelector.removeAllGoals(goal -> true);
+        kratos.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D, 0.0F, 0.0F);
+        kratos.setYBodyRot(0.0F);
+        return kratos;
+    }
+
+    private static void hands() {
+        for (Move move : new Move[]{Move.TEAR, Move.STOMP, Move.RAM}) {
+            BlockPos feet = arena();
+            KratosEntity kratos = puppet(feet, "hands" + move);
+            Mob victim = doll(EntityType.ZOMBIE, feet.offset(0, 0, 2), 9.0F);
+            Mob next = doll(EntityType.HUSK, feet.offset(0, 0, 6), 100.0F);
+            boolean[] held = {false};
+            CASES.add(new Case("has somebody in his hands: " + move, 160, () -> {
+                if (time == 20) {
+                    if (kratos.canSeize(next) || !kratos.canSeize(victim)) {
+                        throw new IllegalStateException("seizes the wrong ones");
+                    }
+                    kratos.seize(move, victim);
+                }
+                held[0] |= victim.getVehicle() == kratos;
+                if (time > 24 && time < 40 && move != Move.RAM && victim.getVehicle() != kratos) {
+                    throw new IllegalStateException("lost him at " + time);
+                }
+                return held[0] && !victim.isAlive() && !kratos.isVehicle() && kratos.move() == Move.NONE && (move != Move.RAM || next.getHealth() < 100.0F && kratos.getZ() > feet.getZ() + 4.0D);
+            }, () -> "held " + held[0] + " victim " + victim + " he " + kratos + " " + kratos.move() + " next " + next.getHealth()));
+        }
+    }
+
+    /** With somebody before him he runs neither into a wall nor into an abyss, and not into lava. */
+    private static void ramStops() {
+        for (int kind = 0; kind < 3; kind++) {
+            BlockPos feet = arena();
+            for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-4, kind == 0 ? 0 : kind == 1 ? -3 : -1, 6), feet.offset(4, kind == 0 ? 4 : -1, 11))) {
+                level.setBlock(pos, (kind == 0 ? Blocks.STONE : kind == 1 ? Blocks.AIR : Blocks.LAVA).defaultBlockState(), 2);
+            }
+            KratosEntity kratos = puppet(feet, "ram" + kind);
+            Mob victim = doll(EntityType.ZOMBIE, feet.offset(0, 0, 2), 9.0F);
+            int which = kind;
+            CASES.add(new Case("stops running with him at " + (kind == 0 ? "a wall" : kind == 1 ? "a pit" : "lava"), 160, () -> {
+                if (time == 20) {
+                    kratos.seize(Move.RAM, victim);
+                }
+                if (kratos.getY() < feet.getY() - 0.5D || kratos.getZ() > feet.getZ() + 6.3D) {
+                    throw new IllegalStateException("he went on to " + kratos.position());
+                }
+                return time > 70 && !victim.isAlive() && kratos.move() == Move.NONE;
+            }, () -> which + " " + kratos.position() + " " + kratos.move() + " " + victim));
+        }
+    }
+
+    /** On the chains to one whom he cannot drag. */
+    private static void zips() {
+        BlockPos feet = arena();
+        KratosEntity kratos = puppet(feet, "zip");
+        Mob ravager = doll(EntityType.RAVAGER, feet.offset(0, 0, 13), 100.0F);
+        CASES.add(new Case("pulls himself to a big one", 120, () -> {
+            if (time == 20) {
+                kratos.chain(Move.ZIP, ravager);
+            }
+            return time > 20 && time < 60 && kratos.distanceTo(ravager) < 4.2F && ravager.getHealth() < 90.0F;
+        }, () -> "far " + kratos.distanceTo(ravager) + " health " + ravager.getHealth()));
+    }
+
+    /** The heavy blow comes down on the one it is meant for, however close he stands, and he turns round without a jump. */
+    private static void aims() {
+        for (int i = 0; i < 4; i++) {
+            BlockPos feet = arena();
+            KratosEntity kratos = puppet(feet, "aim" + i);
+            int[][] places = {{0, 3}, {0, 5}, {4, 0}, {-2, -3}};
+            Mob enemy = doll(EntityType.HUSK, feet.offset(places[i][0], 0, places[i][1]), 100.0F);
+            float[] most = {0.0F, 0.0F};
+            int which = i;
+            CASES.add(new Case("strikes where the enemy stands, " + i, 90, () -> {
+                if (time == 20) {
+                    kratos.setTarget(enemy);
+                    kratos.begin(Move.HAMMER, kratos.yawTo(enemy));
+                    most[1] = kratos.yBodyRot;
+                }
+                if (time > 20) {
+                    most[0] = Math.max(most[0], Math.abs(net.minecraft.util.Mth.wrapDegrees(kratos.yBodyRot - most[1])));
+                    most[1] = kratos.yBodyRot;
+                }
+                if (most[0] > 29.0F) {
+                    throw new IllegalStateException("jerks by " + most[0]);
+                }
+                if (kratos.move() == Move.HAMMER && kratos.moveTick() == 12) {
+                    double off = kratos.position().add(kratos.impact(Move.HAMMER, Move.HAMMER.strikes[0], kratos.heading())).distanceTo(enemy.position());
+                    if (off > 1.5D) {
+                        throw new IllegalStateException("comes down " + off + " beside him");
+                    }
+                }
+                return time > 45 && enemy.getHealth() < 100.0F;
+            }, () -> which + " turned " + most[0] + " health " + enemy.getHealth()));
+        }
+    }
+
+    /** Blows from the front: over a hundred of them he catches many, and arrows fly back. */
+    private static void parries() {
+        BlockPos feet = arena();
+        KratosEntity kratos = puppet(feet, "parry");
+        Mob brute = doll(EntityType.VINDICATOR, feet.offset(0, 0, 2), 100.0F);
+        BlockPos there = arena();
+        KratosEntity other = puppet(there, "arrows");
+        Mob archer = doll(EntityType.SKELETON, there.offset(0, 0, 9), 100.0F);
+        int[] caught = {0, 0};
+        CASES.add(new Case("catches blows and sends arrows back", 900, () -> {
+            if (time > 20 && time % 60 == 0 && caught[1] < 12) {
+                brute.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 2.5D, 0.0F, 0.0F);
+                kratos.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D, 0.0F, 0.0F);
+                kratos.setYBodyRot(0.0F);
+                float before = kratos.getHealth();
+                kratos.hurt(level.damageSources().mobAttack(brute), 6.0F);
+                caught[0] += kratos.getHealth() == before && kratos.move() == Move.PARRY ? 1 : 0;
+                caught[1]++;
+                other.moveTo(there.getX() + 0.5D, there.getY(), there.getZ() + 0.5D, 0.0F, 0.0F);
+                other.setYBodyRot(0.0F);
+                net.minecraft.world.entity.projectile.Arrow arrow = new net.minecraft.world.entity.projectile.Arrow(level, archer);
+                arrow.shoot(0.0D, 0.02D, -1.0D, 1.6F, 0.0F);
+                level.addFreshEntity(arrow);
+            }
+            return caught[1] == 12 && caught[0] >= 4 && archer.getHealth() < 100.0F;
+        }, () -> "caught " + caught[0] + " of " + caught[1] + " archer " + archer.getHealth()));
+    }
+
+    /** He and Patrick in the same fight, side by side. */
+    private static void both() {
+        if (!net.minecraftforge.fml.ModList.get().isLoaded("naparnik")) {
+            KratosMod.LOG.info("KCHECK (without Patrick)");
+            return;
+        }
+        BlockPos feet = arena();
+        FakePlayer owner = player(feet, "both");
+        KratosEntity kratos = KratosStore.call(owner);
+        Mob patrick = patrick(owner);
+        patrick.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_SWORD));
+        List<Mob> monsters = new ArrayList<>();
+        CASES.add(new Case("fights side by side with Patrick", 700, () -> {
+            if (time == 10 || time == 200) {
+                for (int i = 0; i < 9; i++) {
+                    double a = Math.PI * 2.0D * i / 9.0D;
+                    EntityType<? extends Mob> type = i % 2 == 0 ? EntityType.HUSK : EntityType.ZOMBIE;
+                    monsters.add(mob(type, feet.offset((int) (Math.cos(a) * 8), 0, (int) (Math.sin(a) * 8))));
+                }
+            }
+            if (time >= 60 && time % 40 == 0 && kratos.distanceTo(patrick) > 1.0F && kratos.mayStrike()) { // the worst that can happen: a whirl with Patrick right beside him
+                patrick.moveTo(kratos.getX() + 1.5D, kratos.getY(), kratos.getZ(), 0.0F, 0.0F);
+                kratos.begin(Move.CYCLONE, 0.0F);
+            }
+            if (patrick.getTarget() == kratos || kratos.getTarget() == patrick || kratos.getLastHurtByMob() == patrick || patrick.getLastHurtByMob() == kratos) {
+                throw new IllegalStateException("they are at each other's throats");
+            }
+            return time > 260 && monsters.stream().noneMatch(LivingEntity::isAlive);
+        }, () -> "left " + monsters.stream().filter(LivingEntity::isAlive).count() + " patrick " + patrick.getHealth() + " " + BLOWS));
+    }
+
+    /** He goes for the monsters he sees by himself: far away, from his post and back again; and not for one he cannot get at. */
+    private static void watches() {
+        BlockPos feet = arena();
+        FakePlayer owner = player(feet, "sees");
+        KratosEntity kratos = KratosStore.call(owner);
+        Mob far = doll(EntityType.ZOMBIE, feet.offset(28, 0, 6), 20.0F);
+        Mob calm = doll(EntityType.ZOMBIFIED_PIGLIN, feet.offset(-8, 0, 6), 20.0F);
+        CASES.add(new Case("goes for a monster he sees 28 blocks away and comes back, and leaves a calm one alone", 500, () ->
+                !far.isAlive() && calm.getHealth() == 20.0F && kratos.distanceTo(owner) < 6.0F, () -> "monster " + far.getHealth() + " calm " + calm.getHealth() + " he " + kratos.position() + " target " + kratos.getTarget()));
+
+        BlockPos there = arena();
+        KratosEntity guard = KratosStore.call(player(there, "guard"));
+        guard.order(true);
+        net.minecraft.world.phys.Vec3 post = guard.position();
+        Mob thief = doll(EntityType.HUSK, there.offset(0, 0, 20), 20.0F);
+        CASES.add(new Case("goes for one from his post and returns to it", 500, () -> !thief.isAlive() && guard.position().distanceTo(post) < 2.0D && guard.isStaying(),
+                () -> "thief " + thief.getHealth() + " he " + guard.position() + " post " + post + " target " + guard.getTarget()));
+
+        BlockPos edge = arena();
+        for (BlockPos pos : BlockPos.betweenClosed(edge.offset(-30, -3, 5), edge.offset(30, -1, 33))) {
+            level.setBlock(pos, (pos.getY() == edge.getY() - 1 ? Blocks.AIR : Blocks.LAVA).defaultBlockState(), 2);
+        }
+        BlockPos island = edge.offset(0, -1, 26);
+        level.setBlock(island, Blocks.STONE.defaultBlockState(), 2);
+        FakePlayer waiting = player(edge.offset(0, 0, -4), "edge");
+        KratosEntity wise = KratosStore.call(waiting);
+        Mob beyond = doll(EntityType.ZOMBIE, island.above(), 20.0F);
+        boolean[] looked = {false};
+        CASES.add(new Case("gives up one beyond an abyss", 600, () -> {
+            looked[0] |= wise.getTarget() == beyond;
+            return time > 300 && looked[0] && wise.getTarget() == null && wise.distanceTo(waiting) < 6.0F && wise.getY() > edge.getY() - 0.5D;
+        }, () -> "looked " + looked[0] + " he " + wise.position() + " target " + wise.getTarget() + " it " + beyond.getHealth()));
+
+        BlockPos pit = arena();
+        for (BlockPos pos : BlockPos.betweenClosed(pit.offset(-1, -3, 6), pit.offset(1, -1, 8))) {
+            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
+        }
+        FakePlayer above = player(pit, "pit");
+        KratosStore.call(above).moveTo(pit.getX() + 0.5D, pit.getY() - 3, pit.getZ() + 7.5D, 0.0F, 0.0F);
+        CASES.add(new Case("gets out of a pit beside his owner", 300, () -> KratosStore.live(above).getY() > pit.getY() - 0.5D && KratosStore.live(above).distanceTo(above) < 5.0F,
+                () -> "he " + KratosStore.live(above).position()));
     }
 }

@@ -77,6 +77,7 @@ public final class KratosStore extends SavedData {
         Entry entry = store.entries.computeIfAbsent(owner, id -> new Entry());
         entry.generation = kratos.generation();
         entry.snapshot = kratos.saveWithoutId(new CompoundTag());
+        entry.snapshot.remove("Passengers"); // whoever he has in his hands stays out of it
         store.setDirty();
     }
 
@@ -111,6 +112,12 @@ public final class KratosStore extends SavedData {
             kratos.order(false);
             return kratos;
         }
+        return step(owner);
+    }
+
+    /** Through the fire, right beside the owner, however near he is: he has got stuck, or it is too far to walk. */
+    public static KratosEntity step(ServerPlayer owner) {
+        KratosEntity kratos = live(owner);
         MinecraftServer server = owner.serverLevel().getServer();
         KratosStore store = of(server);
         if (kratos != null) {

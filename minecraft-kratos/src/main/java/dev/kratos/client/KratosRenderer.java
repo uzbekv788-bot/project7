@@ -47,21 +47,26 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         figure.translate(0.0F, -1.501F, 0.0F);
         Vec3 origin = kratos.getPosition(partial);
         float drawn = KratosModel.drawn(kratos, now);
-        boolean hooks = kratos.clientMove == Move.HOOK;
+        boolean hooks = kratos.clientMove.chained();
+        float away = away(kratos, now);
         for (int hand = -1; hand <= 1; hand += 2) {
             Matrix4f forearm = at(figure, model.forearm(hand));
             Held held = drawn < 0.5F ? sheathed(at(figure, model.body), hand) : fist(forearm);
+            if (away > 0.0F && drawn >= 0.5F) {
+                Held back = sheathed(at(figure, model.body), hand);
+                held = new Held(new Vector3f(held.at).lerp(back.at, away), new Quaternionf(held.turn).slerp(back.turn, away));
+            }
             Vector3f wrist = new Vector3f(0.0F, 5.0F / 16.0F, 0.0F).mulPosition(forearm);
             KratosEntity.Blade blade = kratos.blade(hand, now);
             float out = 0.0F;
-            if (hooks && hand == Move.RIGHT_HAND) {
-                out = throwIt(kratos, now - kratos.clientStart, now, partial, pose, buffers, origin, held, wrist);
+            if (hooks && (hand == Move.RIGHT_HAND || kratos.clientMove == Move.ZIP)) {
+                out = throwIt(kratos, hand, now - kratos.clientStart, now, partial, pose, buffers, origin, held, wrist);
             } else if (blade.out() > 0.004F) {
                 out = blade.out();
                 swing(kratos, hand, now, blade, pose, buffers, origin, held, wrist);
             } else {
                 Smithy.blade(pose, buffers, origin, held.at, held.turn, drawn < 0.5F ? 0.0F : 0.12F + 0.05F * Mth.sin(now * 0.3F + hand));
-                if (drawn >= 0.5F) {
+                if (drawn >= 0.5F && away < 0.3F) {
                     hang(kratos, pose, buffers, origin, wrist, Smithy.pommel(held.at, held.turn), now, hand);
                 }
             }
@@ -69,6 +74,13 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             Smithy.wraps(pose, buffers, forearm, TURNS * (1.0F - 0.55F * Math.min(1.0F, out)), light);
         }
         rings(kratos, now, origin, pose, buffers);
+    }
+
+    /** For the moves that need both hands the blades go onto his back for a moment. */
+    private static float away(KratosEntity kratos, float now) {
+        float since = now - kratos.clientStart;
+        float before = kratos.lastMove.bare() ? 1.0F : 0.0F;
+        return Mth.lerp(Move.smooth(since / 4.0F), before, kratos.clientMove.bare() && (kratos.clientMove == Move.RAM || since < kratos.clientMove.ticks - 5) ? 1.0F : 0.0F);
     }
 
     private record Held(Vector3f at, Quaternionf turn) {
@@ -216,13 +228,18 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
     }
 
     /** The hook: straight at the enemy with a wave in the chain, taut while he pulls, and loose on the way home. */
-    private float throwIt(KratosEntity kratos, float since, float now, float partial, PoseStack pose, MultiBufferSource buffers, Vec3 origin, Held held, Vector3f wrist) {
+    private float throwIt(KratosEntity kratos, int hand, float since, float now, float partial, PoseStack pose, MultiBufferSource buffers, Vec3 origin, Held held, Vector3f wrist) {
         Entity target = kratos.hooked();
         if (kratos.hookBackAt < 0 && target != null) {
             Vec3 middle = target.getPosition(partial).add(0.0D, target.getBbHeight() * 0.6D, 0.0D);
             kratos.hookEnd = middle;
         }
         Vector3f goal = kratos.hookEnd.subtract(origin).toVector3f();
+        boolean both = kratos.clientMove == Move.ZIP;
+        if (both) { // one on each side
+            Vec3 look = Move.direction(Vec3.ZERO, kratos.headingAt(now));
+            goal.add((float) -look.z * 0.3F * hand, 0.12F * hand, (float) look.x * 0.3F * hand);
+        }
         float home = kratos.hookBackAt < 0 ? 0.0F : Move.smooth((now - kratos.hookBackAt) / 6.0F);
         float gone = kratos.hookBackAt < 0 ? Mth.clamp((since - 0.6F) / Math.max(1.0F, kratos.hookFlight() - 0.6F), 0.0F, 1.0F) : 1.0F - home;
         boolean taut = kratos.hookBackAt < 0 && gone >= 1.0F;
@@ -252,11 +269,11 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         Smithy.chain(pose, buffers, origin, line, 0.9F, 1.0F);
         if (!taut && home == 0.0F) {
             // A streak of fire behind the blade.
-            for (int hand = 0; hand < 2; hand++) {
-                Vector3f across = new Vector3f(hand == 0 ? side : up).mul(0.20F);
+            for (int i = 0; i < 2; i++) {
+                Vector3f across = new Vector3f(i == 0 ? side : up).mul(0.20F);
                 Vector3f tip = new Vector3f(way).mul(0.9F).add(at);
                 Vector3f rear = new Vector3f(way).mul(-Math.min(3.2F, length * gone)).add(at);
-                Smithy.ribbon(pose, buffers, new Vector3f(tip).sub(across), new Vector3f(tip).add(across), 0.0F, new Vector3f(rear).sub(across), new Vector3f(rear).add(across), 1.0F, free, false);
+                Smithy.ribbon(pose, buffers, new Vector3f(tip).sub(across), new Vector3f(tip).add(across), 0.0F, new Vector3f(rear).sub(across), new Vector3f(rear).add(across), 1.0F, free, both);
             }
         }
         return Math.min(1.0F, length * gone / 5.0F);
@@ -264,22 +281,22 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
 
     /** The ground burns where the blades have come down. */
     private static void rings(KratosEntity kratos, float now, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
-        ring(kratos, kratos.clientMove, kratos.clientStart, kratos.clientYaw, now, origin, pose, buffers);
-        ring(kratos, kratos.lastMove, kratos.lastStart, kratos.lastYaw, now, origin, pose, buffers);
+        ring(kratos, kratos.clientMove, kratos.clientStart, now, origin, pose, buffers);
+        ring(kratos, kratos.lastMove, kratos.lastStart, now, origin, pose, buffers);
     }
 
-    private static void ring(KratosEntity kratos, Move move, int start, float yaw, float now, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
+    private static void ring(KratosEntity kratos, Move move, int start, float now, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
         for (Move.Strike strike : move.strikes) {
             float since = now - start - strike.impact();
             if (strike.impact() < 0 || since < 0.0F || since > 14.0F) {
                 continue;
             }
-            Vector3f spot = kratos.impact(move, strike, yaw).add(kratos.been(start + strike.impact())).subtract(origin).toVector3f();
+            Vector3f spot = kratos.impact(move, strike, start).add(kratos.been(start + strike.impact())).subtract(origin).toVector3f();
             float p = since / 14.0F;
             for (int i = 0; i < 3; i++) {
                 float late = Mth.clamp(p * 1.25F - i * 0.12F, 0.0F, 1.0F);
                 if (late > 0.0F) {
-                    Smithy.ring(pose, buffers, new Vector3f(spot.x, spot.y + 0.05F + 0.03F * i, spot.z), 0.8F + (1.2F + 1.3F * strike.power()) * (1.0F - (1.0F - late) * (1.0F - late)), i * 1.7F + yaw, (1.0F - late) * (1.0F - 0.2F * i));
+                    Smithy.ring(pose, buffers, new Vector3f(spot.x, spot.y + 0.05F + 0.03F * i, spot.z), 0.8F + (1.2F + 1.3F * strike.power()) * (1.0F - (1.0F - late) * (1.0F - late)), i * 1.7F + start, (1.0F - late) * (1.0F - 0.2F * i));
                 }
             }
         }

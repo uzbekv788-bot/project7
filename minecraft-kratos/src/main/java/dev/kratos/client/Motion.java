@@ -54,7 +54,14 @@ final class Motion {
 
     Quaternionf arm(int hand, Quaternionf goal, float rate) {
         Quaternionf arm = arms[hand > 0 ? 0 : 1];
-        arm.slerp(goal, part(rate)).normalize();
+        // An arm does not get faster than an arm can: about a quarter of a turn in one tick and a half.
+        float dot = Math.min(1.0F, Math.abs(arm.dot(goal)));
+        float angle = 2.0F * (float) Math.acos(dot);
+        float part = part(rate);
+        if (!fresh && angle * part > 1.05F * passed) {
+            part = 1.05F * passed / angle;
+        }
+        arm.slerp(goal, part).normalize();
         return new Quaternionf(arm);
     }
 

@@ -1,14 +1,18 @@
 package dev.kratos.entity;
 
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Comparator;
 import java.util.EnumSet;
 
 /**
- * How he fights: he gets close and goes through one of his combinations, whirls when they are all around him, leaps at those
+ * How he fights. He looks for the one who matters most and is easiest to turn to, gets close, and goes through one of his
+ * combinations; if somebody stands behind him he strikes out of a turn, if they are all around him he whirls, he leaps at those
  * who are some way off, and drags to him whoever stays far away. If one falls in the middle of it, the next one gets the rest.
  */
 final class BladeGoal extends Goal {
@@ -16,12 +20,13 @@ final class BladeGoal extends Goal {
     private static final Move[][] LIGHT = {
             {Move.STAB, Move.WHIRL, Move.WHEEL, Move.RING, Move.WHEELS, Move.RINGS},
             {Move.STAB, Move.WHIRL, Move.PLUME},
-            {Move.STAB, Move.WHIRL, Move.PLUME},
+            {Move.STAB, Move.WHIRL, Move.WHEEL, Move.ERUPTION},
             {Move.FLURRY},
     };
     private static final Move[][] HEAVY = {
             {Move.HAMMER, Move.HAMMER_LEFT, Move.RINGS},
             {Move.HAMMER, Move.HAMMER_LEFT, Move.SKYFALL},
+            {Move.HAMMER, Move.HAMMER_LEFT, Move.ERUPTION},
             {Move.RISE, Move.WHEEL, Move.PLUME},
     };
 
@@ -32,6 +37,8 @@ final class BladeGoal extends Goal {
     private int idle;
     private int path;
     private int unseen;
+    private int vain;
+    private double nearest;
 
     BladeGoal(KratosEntity kratos) {
         this.kratos = kratos;
@@ -48,7 +55,7 @@ final class BladeGoal extends Goal {
     public boolean canContinueToUse() {
         if (!canUse()) {
             // The nearest of the others, at once, so that the blades do not have to stop.
-            LivingEntity other = kratos.isKneeling() ? null : kratos.enemiesWithin(kratos.reach() + 2.5D).stream().min(Comparator.comparingDouble(kratos::distanceToSqr)).orElse(null);
+            LivingEntity other = kratos.isKneeling() ? null : best(kratos.reach() + 2.5D);
             if (other == null) {
                 return false;
             }
@@ -56,12 +63,36 @@ final class BladeGoal extends Goal {
             target = other;
         }
         LivingEntity owner = kratos.getOwner();
-        boolean tooFar = kratos.isStaying() ? kratos.distanceTo(target) > 18.0F : owner != null && owner.level() == kratos.level() && kratos.distanceTo(owner) > 34.0F;
+        boolean tooFar = kratos.isStaying() ? target.position().distanceTo(kratos.post()) > KratosEntity.WATCH + 4.0F : owner != null && owner.level() == kratos.level() && kratos.distanceTo(owner) > KratosEntity.SIGHT + 10.0F;
         if (tooFar || unseen > 200) {
             kratos.setTarget(null);
             return false;
         }
         return true;
+    }
+
+    /** How little he likes to go for this one: far away and behind him is bad, whoever is at the owner's throat or draws a bow comes first. */
+    private double trouble(LivingEntity enemy) {
+        double trouble = kratos.distanceTo(enemy) + kratos.aside(enemy) / 32.0D;
+        if (enemy == target) {
+            trouble -= 1.6D;
+        }
+        if (enemy instanceof Mob mob && mob.getTarget() != null && mob.getTarget() == kratos.getOwner()) {
+            trouble -= 2.5D;
+        } else if (enemy instanceof Mob mob && mob.getTarget() != null && mob.getTarget() != kratos && kratos.isFriend(mob.getTarget())) {
+            trouble -= 1.5D; // his companions need him too
+        }
+        if (enemy instanceof Creeper || enemy instanceof RangedAttackMob) {
+            trouble -= 1.2D;
+        }
+        if (kratos.canSeize(enemy)) {
+            trouble -= 1.0D;
+        }
+        return trouble + (Math.abs(enemy.getY() - kratos.getY()) > 2.5D ? 3.0D : 0.0D) + (kratos.hasLineOfSight(enemy) ? 0.0D : 6.0D);
+    }
+
+    private LivingEntity best(double range) {
+        return kratos.enemiesWithin(range).stream().min(Comparator.comparingDouble(this::trouble)).orElse(null);
     }
 
     @Override
@@ -76,6 +107,8 @@ final class BladeGoal extends Goal {
         path = 0;
         unseen = 0;
         idle = 0;
+        vain = 0;
+        nearest = Double.MAX_VALUE;
     }
 
     @Override
@@ -86,7 +119,10 @@ final class BladeGoal extends Goal {
 
     @Override
     public void tick() {
-        kratos.getLookControl().setLookAt(target, 60.0F, 60.0F);
+        kratos.getLookControl().setLookAt(target, 25.0F, 30.0F);
+        if (kratos.mayStrike()) {
+            choose();
+        }
         boolean seen = kratos.hasLineOfSight(target);
         unseen = seen ? 0 : unseen + 1;
         double gap = kratos.distanceTo(target) - target.getBbWidth() / 2.0F;
@@ -94,15 +130,22 @@ final class BladeGoal extends Goal {
         double high = target.getY() - kratos.getY();
         Move move = kratos.move();
         if (move != Move.NONE && !kratos.mayStrike()) {
-            // In the middle of it: he steps into the light swings.
-            if (move.heat() < 1.0F && move != Move.HOOK && gap > 2.4D) {
-                kratos.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), 0.5D);
+            // In the middle of it: he steps into the light swings, as long as he is not too close already.
+            if (move.heat() < 1.0F && move.strikes.length > 0 && gap > 2.6D && kratos.aside(target) < 50.0F) {
+                kratos.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), 0.45D);
             }
             return;
         }
         if (++idle > 25) {
             combo = new Move[0];
             step = 0;
+        }
+        if (target instanceof Creeper creeper && creeper.getSwellDir() > 0 && gap < 3.5D && kratos.roll(kratos.yawTo(target) + 180.0F)) {
+            return; // let it burst alone
+        }
+        if (seen && gap < 3.4D && kratos.aside(target) < 60.0F && Math.abs(high) < 1.2D && kratos.canSeize(target) && kratos.onGround() && (kratos.enemiesWithin(4.0D).size() < 4 || inLine(10.0D) >= 2)) {
+            seize();
+            return;
         }
         if (seen && gap < reach - 1.0D && Math.abs(high) < 3.4D) {
             strike(gap);
@@ -113,10 +156,20 @@ final class BladeGoal extends Goal {
             begin(gap > reach + 2.0D ? Move.HYPERION : Move.TARTARUS);
             return;
         }
-        if (seen && kratos.canHook() && gap > reach + 0.4D && gap < KratosEntity.HOOK_RANGE && (kratos.canDrag(target) || high > 3.0D)) {
+        if (seen && kratos.canHook() && gap > reach + 0.4D && gap < KratosEntity.HOOK_RANGE) {
+            // The big ones do not move, so he goes to them; with the others he does the one or the other.
+            boolean goes = Math.abs(high) < 2.5D && (!kratos.canDrag(target) || !kratos.isStaying() && kratos.getRandom().nextInt(5) < 2);
             kratos.getNavigation().stop();
-            kratos.hook(target);
+            kratos.chain(goes ? Move.ZIP : Move.HOOK, target);
             idle = 0;
+            return;
+        }
+        // He gets no nearer: there is an abyss or a wall between them.
+        if (gap < nearest - 0.4D) {
+            nearest = gap;
+            vain = 0;
+        } else if (++vain > 110) {
+            kratos.leaveAlone(target);
             return;
         }
         if (--path <= 0) {
@@ -125,9 +178,44 @@ final class BladeGoal extends Goal {
         }
     }
 
+    /** Between two blows he looks round: the one who has just struck at his blades gets the answer, else whoever matters most. */
+    private void choose() {
+        LivingEntity next = kratos.rash();
+        if (next == null) {
+            next = best(kratos.reach() + 1.0D);
+        } else {
+            combo = LIGHT[kratos.getRandom().nextInt(LIGHT.length - 1)];
+            step = 0;
+        }
+        if (next != null && next != target) {
+            kratos.setTarget(next);
+            target = next;
+            vain = 0;
+            nearest = Double.MAX_VALUE;
+            kratos.getLookControl().setLookAt(target, 25.0F, 30.0F);
+        }
+    }
+
     private void begin(Move move) {
         idle = 0;
+        vain = 0;
+        nearest = Double.MAX_VALUE;
         kratos.begin(move, kratos.yawTo(target));
+    }
+
+    /** Those behind him get to feel it too, if there are any; if not, he makes an end of this one. */
+    private void seize() {
+        idle = 0;
+        combo = new Move[0];
+        step = 0;
+        kratos.getNavigation().stop();
+        kratos.seize(inLine(10.0D) >= 2 ? Move.RAM : kratos.getRandom().nextBoolean() ? Move.TEAR : Move.STOMP, target);
+    }
+
+    /** How many others stand behind this one. */
+    private long inLine(double range) {
+        Vec3 look = Move.direction(Vec3.ZERO, kratos.yawTo(target));
+        return kratos.enemiesWithin(range).stream().filter(enemy -> enemy != target && enemy.position().subtract(kratos.position()).normalize().dot(look) > 0.88D).count();
     }
 
     private void strike(double gap) {
@@ -136,9 +224,11 @@ final class BladeGoal extends Goal {
         }
         int around = 0;
         int behind = 0;
+        int close = 0;
         Vec3 look = Move.direction(Vec3.ZERO, kratos.yawTo(target));
         for (LivingEntity enemy : kratos.enemiesWithin(kratos.reach() - 0.5D)) {
             around++;
+            close += kratos.distanceTo(enemy) < 3.2F ? 1 : 0;
             behind += enemy.position().subtract(kratos.position()).normalize().dot(look) < 0.1D ? 1 : 0;
         }
         if (kratos.canGoWild() && (around >= 5 || behind >= 3)) {
@@ -147,11 +237,25 @@ final class BladeGoal extends Goal {
             begin(Move.CYCLONE);
             return;
         }
+        boolean aside = kratos.aside(target) > 70.0F;
+        if (behind >= 2 && close >= 3 || target instanceof Creeper && gap < 2.8D && kratos.canSweep()) {
+            step = combo.length; // some room first
+            begin(Move.RINGS);
+            return;
+        }
+        if (aside && !(step < combo.length && combo[step].round())) {
+            begin(Move.RING); // out of the turn, and with the next blow he is face to face with him
+            return;
+        }
         if (step >= combo.length) {
-            Move[][] some = kratos.getRandom().nextInt(5) < 3 ? LIGHT : HEAVY;
+            Move[][] some = target.getHealth() > 45.0F || kratos.getRandom().nextInt(5) >= 3 ? HEAVY : LIGHT;
             combo = some[kratos.getRandom().nextInt(some.length)];
             step = 0;
         }
-        begin(combo[step++]);
+        Move move = combo[step++];
+        if (move.heat() == 1.0F && step == combo.length && inLine(9.0D) >= 2) {
+            move = Move.ERUPTION; // they stand in a row
+        }
+        begin(move);
     }
 }

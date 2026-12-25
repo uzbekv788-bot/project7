@@ -132,6 +132,11 @@ public final class Film {
                 raw[i * 4 + 3] = (byte) 255;
             }
             film.write(raw);
+            for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+                if (entity instanceof KratosEntity kratos) {
+                    dev.kratos.client.Probe.write(System.getenv("FILM") + ".csv", kratos, minecraft.getFrameTime());
+                }
+            }
         }
     }
 
@@ -201,6 +206,10 @@ public final class Film {
             combos(minecraft, t);
             return;
         }
+        if (only.equals("hands")) {
+            hands(minecraft, t);
+            return;
+        }
         if (only.equals("fight")) {
             t += 210;
         }
@@ -224,13 +233,105 @@ public final class Film {
         }
     }
 
+    private static final java.util.List<Mob> DOLLS = new java.util.ArrayList<>();
+
+    /** Somebody who only stands there. */
+    private static Mob doll(ServerLevel level, EntityType<? extends Mob> type, double x, double z, float health) {
+        Mob mob = type.create(level);
+        mob.moveTo(STAGE.getX() + 0.5D + x, STAGE.getY(), STAGE.getZ() + 0.5D + z, 0.0F, 0.0F);
+        mob.goalSelector.removeAllGoals(goal -> true);
+        mob.targetSelector.removeAllGoals(goal -> true);
+        mob.setPersistenceRequired();
+        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(60.0D);
+        mob.setHealth(health);
+        level.addFreshEntity(mob);
+        DOLLS.add(mob);
+        return mob;
+    }
+
+    /** One after the other: what he does with the chains and with his hands. He looks to -z. */
+    private static void hands(Minecraft minecraft, int t) throws Exception {
+        int[] starts = {20, 95, 165, 230, 310, 370, 410};
+        int scene = 0;
+        while (scene + 1 < starts.length && t >= starts[scene + 1]) {
+            scene++;
+        }
+        int since = t - starts[scene];
+        if (since == 0 || t == 5) {
+            int now = t == 5 ? -1 : scene;
+            middle = Vec3.atBottomCenterOf(STAGE);
+            kratos(minecraft, (level, kratos) -> {
+                kratos.goalSelector.removeAllGoals(goal -> true);
+                kratos.targetSelector.removeAllGoals(goal -> true);
+                DOLLS.forEach(net.minecraft.world.entity.Entity::discard);
+                DOLLS.clear();
+                kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 0.5D + (now == 0 || now == 3 ? 6.0D : 0.0D), 180.0F, 0.0F);
+                kratos.setDeltaMovement(Vec3.ZERO);
+                switch (now) {
+                    case 0 -> {
+                        doll(level, EntityType.HUSK, 0.0D, -6.0D, 60.0F);
+                        doll(level, EntityType.ZOMBIE, 1.4D, -7.0D, 60.0F);
+                    }
+                    case 1 -> doll(level, EntityType.ZOMBIE, 0.0D, -2.0D, 8.0F);
+                    case 2 -> doll(level, EntityType.HUSK, 0.0D, -2.0D, 8.0F);
+                    case 3 -> {
+                        doll(level, EntityType.ZOMBIE, 0.0D, 4.0D, 8.0F);
+                        for (double[] at : new double[][]{{-.4, 0}, {.5, -1.5}, {0, -3.2}, {.6, -5}}) {
+                            doll(level, EntityType.HUSK, at[0], at[1], 60.0F);
+                        }
+                    }
+                    case 4 -> {
+                        for (int i = 0; i < 5; i++) {
+                            doll(level, i % 2 == 0 ? EntityType.ZOMBIE : EntityType.SKELETON, (i % 2) * 0.8D - 0.4D, -2.8D - 1.9D * i, 60.0F);
+                        }
+                    }
+                    default -> {
+                    }
+                }
+            });
+        }
+        if (since == 8) {
+            int now = scene;
+            kratos(minecraft, (level, kratos) -> {
+                switch (now) {
+                    case 0 -> kratos.chain(Move.ZIP, DOLLS.get(0));
+                    case 1 -> kratos.seize(Move.TEAR, DOLLS.get(0));
+                    case 2 -> kratos.seize(Move.STOMP, DOLLS.get(0));
+                    case 3 -> kratos.seize(Move.RAM, DOLLS.get(0));
+                    case 4 -> kratos.begin(Move.ERUPTION, 180.0F);
+                    default -> kratos.begin(Move.ROLL, 180.0F);
+                }
+            });
+        }
+        if (scene == 0 && since == 25) {
+            kratos(minecraft, (level, kratos) -> kratos.begin(Move.RINGS, 180.0F));
+        }
+        hurry = scene == 0 || scene == 3 ? 0.42D : 0.14D;
+        switch (scene) {
+            case 0 -> chase(minecraft, 100.0D, 6.4D, 2.0D);
+            case 1 -> chase(minecraft, 28.0D, 4.0D, 1.9D);
+            case 2 -> chase(minecraft, 60.0D, 3.9D, 1.7D);
+            case 3 -> chase(minecraft, 95.0D, 6.2D, 2.1D);
+            case 4 -> {
+                chase(minecraft, 118.0D, 6.8D, 2.7D);
+                look = middle.add(0.0D, 1.0D, -3.0D);
+            }
+            default -> chase(minecraft, 80.0D, 4.6D, 1.7D);
+        }
+        if (t == 412) {
+            cut(minecraft);
+        }
+    }
+
     private static Vec3 middle = Vec3.atBottomCenterOf(STAGE);
 
     /** The camera goes round him slowly and never lets him out of sight. */
+    private static double hurry = 0.14D;
+
     private static void chase(Minecraft minecraft, double turn, double far, double high) {
         for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
             if (entity instanceof KratosEntity kratos) {
-                middle = middle.add(kratos.position().subtract(middle).scale(0.14D));
+                middle = middle.add(kratos.position().subtract(middle).scale(hurry));
             }
         }
         double a = Math.toRadians(turn);
@@ -239,7 +340,7 @@ public final class Film {
     }
 
     private static void fight(Minecraft minecraft, int t) throws Exception {
-        chase(minecraft, -42.0D + t * 0.42D, 6.6D, 2.9D);
+        chase(minecraft, -42.0D + t * 0.42D, 6.0D, 3.3D);
         if (t == 1) {
             kratos(minecraft, (level, kratos) -> kratos.order(true));
             on(minecraft, (level, player) -> spawn(level, new double[][]{{-3, -9}, {2, -10}, {8, -7}}, false));
@@ -247,10 +348,13 @@ public final class Film {
         if (t == 110) {
             on(minecraft, (level, player) -> spawn(level, new double[][]{{-7, -5}, {7, -4}, {-5, 6}, {6, 6}, {0, -8}, {0, 8}, {-8, 1}, {8, 1}}, true));
         }
+        if (t % 200 == 100 && t > 400) {
+            on(minecraft, (level, player) -> spawn(level, new double[][]{{-8, -6}, {5, -10}, {9, 4}, {-9, 3}, {1, 10}, {3, -11}}, true));
+        }
         if (t == 300) {
             on(minecraft, (level, player) -> spawn(level, new double[][]{{-4, -10}, {5, -10}, {9, 2}, {-9, 3}, {0, 10}}, true));
         }
-        if (t == 460) {
+        if (t == 460 + 200 * Integer.parseInt(System.getenv().getOrDefault("FILM_MORE", "0"))) {
             cut(minecraft);
         }
     }
@@ -319,6 +423,18 @@ public final class Film {
         player.teleportTo(level, 0.5D, -58.0D, -4.0D, 0.0F, 0.0F);
         KratosEntity kratos = KratosStore.call(player);
         kratos.order(true);
+        if ("1".equals(System.getenv("FILM_PATRICK"))) {
+            // Somebody nobody sees stands in the middle: that is whom Patrick keeps to.
+            var host = new net.minecraftforge.common.util.FakePlayer(level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "host"));
+            host.moveTo(STAGE.getX() + 2.5D, STAGE.getY(), STAGE.getZ() + 1.5D, 180.0F, 0.0F);
+            level.addNewPlayer(host);
+            Mob patrick = Check.patrick(host);
+            patrick.moveTo(STAGE.getX() + 3.5D, STAGE.getY(), STAGE.getZ() + 2.0D, 180.0F, 0.0F);
+            patrick.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+            patrick.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
+            patrick.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.NETHERITE_LEGGINGS));
+            patrick.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.NETHERITE_BOOTS));
+        }
         kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 0.5D, 180.0F, 0.0F);
         kratos.setYBodyRot(180.0F);
         kratos.setYHeadRot(180.0F);
