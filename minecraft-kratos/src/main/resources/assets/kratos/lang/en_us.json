@@ -1,0 +1,12 @@
+{
+  "entity.kratos.kratos": "Kratos",
+  "item.kratos.blades_of_chaos": "Blades of Chaos",
+  "item.kratos.blades_of_chaos.hint": "Right-click: call Kratos",
+  "kratos.arrived": "Kratos has come. The Blades of Chaos burn for you.",
+  "kratos.follows": "Kratos follows you",
+  "kratos.stays": "Kratos stands guard here",
+  "kratos.not_here": "Kratos is not near you. Call him with the blades or with /kratos",
+  "kratos.level": "The Blades of Chaos grow stronger: level %s",
+  "kratos.kneels": "Kratos is on his knee. He will rise.",
+  "kratos.info": "Kratos: health %1$s/%2$s, blades level %3$s, souls %4$s"
+}

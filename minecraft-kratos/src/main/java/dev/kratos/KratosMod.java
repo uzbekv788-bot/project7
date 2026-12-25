@@ -1,0 +1,64 @@
+package dev.kratos;
+
+import dev.kratos.data.KratosStore;
+import dev.kratos.entity.KratosEntity;
+import dev.kratos.entity.SoulOptions;
+import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+@Mod(KratosMod.ID)
+public final class KratosMod {
+    public static final String ID = "kratos";
+    public static final Logger LOG = LogManager.getLogger("Kratos");
+
+    private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
+    private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
+    private static final DeferredRegister<ParticleType<?>> PARTICLES = DeferredRegister.create(ForgeRegistries.PARTICLE_TYPES, ID);
+
+    public static final RegistryObject<EntityType<KratosEntity>> KRATOS = ENTITIES.register("kratos",
+            () -> EntityType.Builder.of(KratosEntity::new, MobCategory.MISC).sized(0.75F, 2.15F).fireImmune().clientTrackingRange(10).updateInterval(2).build("kratos"));
+    public static final RegistryObject<Item> BLADES = ITEMS.register("blades_of_chaos", BladesItem::new);
+    public static final RegistryObject<ParticleType<SoulOptions>> SOUL = PARTICLES.register("soul", SoulOptions.Type::new);
+    /** A ball of fire, and a small flame. */
+    public static final RegistryObject<SimpleParticleType> BLAZE = PARTICLES.register("blaze", () -> new SimpleParticleType(true));
+    public static final RegistryObject<SimpleParticleType> LICK = PARTICLES.register("lick", () -> new SimpleParticleType(true));
+
+    public KratosMod() {
+        IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
+        ENTITIES.register(bus);
+        ITEMS.register(bus);
+        PARTICLES.register(bus);
+        bus.addListener((EntityAttributeCreationEvent event) -> event.put(KRATOS.get(), KratosEntity.attributes().build()));
+        bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
+            if (event.getTabKey() == CreativeModeTabs.COMBAT) {
+                event.accept(BLADES);
+            }
+        });
+        MinecraftForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> KratosCommand.register(event.getDispatcher()));
+        MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> KratosStore.forgetAll());
+        MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
+            // Somebody has called him while this chunk was unloaded: he is somewhere else by now.
+            if (!event.getLevel().isClientSide() && event.getEntity() instanceof KratosEntity kratos && KratosStore.isOutdated(kratos)) {
+                event.setCanceled(true);
+            }
+        });
+    }
+}

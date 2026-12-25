@@ -30,7 +30,7 @@ legacyForge {
                 programArguments.addAll('--quickPlaySingleplayer', 'world', '--width', '1280', '--height', '720')
             }
         }
-        server { server(); gameDirectory = file('run'); programArgument '--nogui' }
+        server { server(); gameDirectory = file(project.hasProperty('checkdir') ? 'run-check' : 'run'); programArgument '--nogui' }
     }
     mods {
         kratos { sourceSet sourceSets.main }

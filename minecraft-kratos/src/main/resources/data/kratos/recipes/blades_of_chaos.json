@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": ["S S", "BGB", "C C"],
+  "key": {
+    "S": {"item": "minecraft:iron_sword"},
+    "B": {"item": "minecraft:blaze_rod"},
+    "G": {"item": "minecraft:gold_block"},
+    "C": {"item": "minecraft:chain"}
+  },
+  "result": {"item": "kratos:blades_of_chaos"}
+}

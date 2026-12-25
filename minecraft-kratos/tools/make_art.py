@@ -235,13 +235,14 @@ print(len(elements), 'cuboids and', len(glowing), 'glowing ones')
 
 # ---------------------------------------------------------------- one link of the chain, eight pixels long and five wide
 link = Image.new('RGBA', (16, 16), (0, 0, 0, 0))
-IRON = [(35, 32, 34), (52, 47, 48), (74, 67, 66), (101, 92, 88), (134, 122, 114)]
+IRON = [(40, 37, 39), (66, 61, 62), (96, 89, 87), (130, 122, 117), (172, 163, 155)]
 for y in range(16):
     for x in range(16):
-        shade = 2 + (x % 5 == 0) - (y % 7 == 3) + (random.random() > 0.72) - (random.random() > 0.8)
-        colour = IRON[max(0, min(4, shade))]
-        if random.random() > 0.9:
-            colour = (96, 52, 30)  # rust, or old blood
+        # Smooth dark iron, lit along one edge, with a speck of rust here and there.
+        shade = 1.6 + 1.5 * math.cos((x % 8) * 0.75) + 0.5 * math.sin(y * 0.8) + random.uniform(-0.35, 0.35)
+        colour = IRON[max(0, min(4, round(shade)))]
+        if random.random() > 0.965:
+            colour = (92, 54, 34)
         link.putpixel((x, y), colour + (255,))
 link.save(os.path.join(OUT, 'textures', 'item', 'chain.png'))
 
@@ -262,21 +263,85 @@ save_json(os.path.join(OUT, 'models', 'item', 'chain_link.json'), {'textures': {
 
 # ---------------------------------------------------------------- fire: from the blade (left) to where it dies away (right)
 os.makedirs(os.path.join(OUT, 'textures', 'effect'), exist_ok=True)
-ribbon = Image.new('RGBA', (128, 32), (0, 0, 0, 255))
-streaks = [(random.random(), random.uniform(0.55, 1.0), random.uniform(0.3, 1.0)) for _ in range(32)]
-for y in range(32):
-    across = y / 31.0  # 0 at the handle, 1 at the tip
-    offset, strength, length = streaks[y]
-    for x in range(128):
-        age = x / 127.0
-        body = max(0.0, 1.0 - age / (0.35 + 0.65 * length)) ** 1.1
-        tip = 0.25 + 0.75 * across ** 0.8 - (0.6 * (across - 0.94) / 0.06 if across > 0.94 else 0.0)
-        lick = 0.75 + 0.25 * math.sin(x * 0.16 + offset * 40 + math.sin(x * 0.05 + y) * 2)
-        heat = max(0.0, min(1.0, body * tip * strength * lick * 1.25))
-        ribbon.putpixel((x, y), (int(255 * min(1.0, heat * 1.7)), int(255 * heat ** 1.7 * 0.78), int(255 * heat ** 3.4 * 0.42), 255))
-ribbon.save(os.path.join(OUT, 'textures', 'effect', 'fire_ribbon.png'))
 
-ring = Image.new('RGBA', (64, 64), (0, 0, 0, 255))
+
+def flame(heat, hot=1.0):
+    """From dark red over orange to a yellow that is nearly white; the cooler, the more one sees through it. Light moves burn redder."""
+    heat = max(0.0, min(1.0, heat))
+    green = 34 + 200 * heat ** (1.9 - 0.85 * hot)
+    blue = 14 + (150 - 10 * hot) * heat ** (3.0 + 0.6 * hot)
+    return (int(190 + 65 * min(1.0, heat * 1.9)), int(min(250, green + 18 * hot * heat)), int(blue), int(255 * min(1.0, heat * 1.7) ** 1.1))
+
+
+def fire_ribbon(name, hot):
+    """Hundreds of thin streaks that lag behind each other, white-hot at the blade, as if a brush of fire had been drawn through the air."""
+    wide, high = 256, 48
+    picture = Image.new('RGBA', (wide, high), (0, 0, 0, 0))
+    lengths = [random.uniform(0.35, 1.0) for _ in range(high)]
+    lengths = [max(lengths[k], 0.6 * lengths[max(0, k - 1)]) for k in range(high)]
+    powers = [random.uniform(0.55, 1.0) for _ in range(high)]
+    shift = [random.random() * 9 for _ in range(high)]
+    for y in range(high):
+        across = y / (high - 1.0)  # 0 at the handle, 1 at the tip
+        shape = min(1.0, 0.30 + 1.15 * across) * (1.0 if across < 0.93 else 1.0 - 0.75 * (across - 0.93) / 0.07)
+        for x in range(wide):
+            age = x / (wide - 1.0)
+            fade = max(0.0, 1.0 - age / (0.30 + 0.70 * lengths[y])) ** (0.85 if hot > 0.5 else 1.0)
+            lick = 0.80 + 0.20 * math.sin(x * 0.09 + shift[y] + 1.6 * math.sin(x * 0.031 + y * 0.6))
+            edge = 0.35 * max(0.0, 1.0 - age / 0.10)
+            heat = fade * shape * (0.45 + 0.55 * powers[y]) * lick * (1.18 + 0.22 * hot) + edge * shape
+            picture.putpixel((x, y), flame(heat, hot))
+    picture.save(os.path.join(OUT, 'textures', 'effect', name))
+
+
+fire_ribbon('fire_ribbon.png', 0.15)
+fire_ribbon('fire_ribbon_hot.png', 1.0)
+
+glow_picture = Image.new('RGBA', (32, 32), (0, 0, 0, 0))
+for y in range(32):
+    for x in range(32):
+        far = math.hypot(x - 15.5, y - 15.5) / 16.0
+        power = max(0.0, 1.0 - far) ** 1.7
+        glow_picture.putpixel((x, y), (255, int(120 + 110 * power), int(40 + 90 * power ** 2), int(225 * power)))
+glow_picture.save(os.path.join(OUT, 'textures', 'effect', 'glow.png'))
+
+
+def noise(seed):
+    """Smooth random hills."""
+    r = random.Random(seed)
+    grid = [[r.random() for _ in range(12)] for _ in range(12)]
+
+    def at(x, y):
+        x, y = x % 11, y % 11
+        i, j = int(x), int(y)
+        u, v = x - i, y - j
+        u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
+        return (grid[j][i] * (1 - u) + grid[j][i + 1] * u) * (1 - v) + (grid[j + 1][i] * (1 - u) + grid[j + 1][i + 1] * u) * v
+    return at
+
+
+# A ball of fire: it bursts, boils, breaks up into flakes and is gone.
+os.makedirs(os.path.join(OUT, 'textures', 'particle'), exist_ok=True)
+PUFFS = 10
+hills, ripples = noise(3), noise(8)
+for frame in range(PUFFS):
+    puff = Image.new('RGBA', (32, 32), (0, 0, 0, 0))
+    age = frame / (PUFFS - 1.0)
+    size = 0.55 + 0.42 * min(1.0, age * 2.6)
+    for y in range(32):
+        for x in range(32):
+            dx, dy = (x - 15.5) / 16.0, (y - 15.5) / 16.0
+            far = math.hypot(dx, dy) / size
+            boil = 0.62 * hills(x * 0.21 + frame * 0.35, y * 0.21 + frame * 0.75) + 0.38 * ripples(x * 0.46, y * 0.46 + frame * 1.1)
+            heat = 1.25 - far * 0.85 - age * 0.95 + (boil - 0.5) * (0.9 + 0.9 * age)
+            if far < 1.0 and heat > 0.16:
+                colour = flame(min(1.0, heat), 1.0 - 0.5 * age)
+                puff.putpixel((x, y), colour[:3] + (min(255, int(colour[3] * (1.0 if heat > 0.3 else 0.7))),))
+    puff.save(os.path.join(OUT, 'textures', 'particle', 'blaze_%d.png' % frame))
+for kind in ('blaze', 'lick'):
+    save_json(os.path.join(OUT, 'particles', kind + '.json'), {'textures': ['kratos:blaze_%d' % k for k in range(PUFFS)]})
+
+ring = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
 flames = [random.uniform(0.55, 1.0) for _ in range(40)]
 for y in range(64):
     for x in range(64):
@@ -285,7 +350,7 @@ for y in range(64):
         reach = flames[int(turn)]
         heat = max(0.0, 1.0 - abs(far - 0.78 * reach) / 0.24) * (0.7 + 0.3 * random.random()) + max(0.0, 0.42 - far) * 0.8
         heat = min(1.0, heat)
-        ring.putpixel((x, y), (int(255 * min(1.0, heat * 1.6)), int(255 * heat ** 1.6 * 0.72), int(255 * heat ** 3.5 * 0.4), 255))
+        ring.putpixel((x, y), flame(heat))
 ring.save(os.path.join(OUT, 'textures', 'effect', 'fire_ring.png'))
 
 # ---------------------------------------------------------------- the red orbs that fly to him
