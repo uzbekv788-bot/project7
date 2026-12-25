@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.kratos.entity.KratosEntity;
 import dev.kratos.entity.Move;
 import net.minecraft.client.model.EntityModel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -26,6 +27,8 @@ final class KratosModel extends EntityModel<KratosEntity> {
     private final Rig.Bone rightLeg = rig.bone("right_leg"), rightShin = rig.bone("right_shin"), rightFoot = rig.bone("right_foot");
     private final Rig.Bone leftLeg = rig.bone("left_leg"), leftShin = rig.bone("left_shin"), leftFoot = rig.bone("left_foot");
     private final Rig.Bone front = rig.bone("cloth_front"), back = rig.bone("cloth_back"), rightFlap = rig.bone("cloth_right"), leftFlap = rig.bone("cloth_left");
+    /** So many pixels of the figure are a block of the world. */
+    private static final double PIXELS = 16.0D / KratosEntity.SIZE;
     private float partial;
 
     Rig.Bone arm(int hand) {
@@ -66,6 +69,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
         }
         float rate = Mth.lerp(busy, 0.55F, 1.7F);
 
+        pose[HIPS] = Math.max(pose[HIPS], duck(kratos));
         float low = motion.follow(pose[HIPS], rate);
         float air = motion.follow(pose[AIR], rate);
         float spin = pose[SPIN];
@@ -170,6 +174,12 @@ final class KratosModel extends EntityModel<KratosEntity> {
         return kratos.isKneeling() ? since : 1.0F - since;
     }
 
+    /** Under a low ceiling he bends his knees, so many pixels deep. */
+    private static float duck(KratosEntity kratos) {
+        BlockPos above = BlockPos.containing(kratos.getX(), kratos.getY() + 2.05D, kratos.getZ());
+        return kratos.level().getBlockState(above).isSuffocating(kratos.level(), above) ? 6.4F : 0.0F;
+    }
+
     /** The feet go where the pose wants them, but not through the ground and not along it: Feet makes steps out of that. */
     private void legs(KratosEntity kratos, Motion motion, float yaw, float[] ahead, float[] up, float wide, float low, boolean loose, float stick) {
         Vec3 at = kratos.getPosition(partial);
@@ -181,7 +191,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
         for (int i = 0; i < 2; i++) {
             int side = i == 0 ? -1 : 1;
             double fx = side * wide, fz = -ahead[i];
-            double mx = -(fx * spinCos + fz * spinSin + root.dx) / 16.0D, mz = (-fx * spinSin + fz * spinCos + root.dz) / 16.0D;
+            double mx = -(fx * spinCos + fz * spinSin + root.dx) / PIXELS, mz = (-fx * spinSin + fz * spinCos + root.dz) / PIXELS;
             x[i] = at.x + mx * cos + mz * sin;
             z[i] = at.z - mx * sin + mz * cos;
             toes[i] = yaw + root.y * Mth.RAD_TO_DEG - side * 11.0F;
@@ -195,7 +205,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
             int side = i == 0 ? -1 : 1;
             // Back from the world into the figure.
             double wx = motion.feet.x(i) - at.x, wz = motion.feet.z(i) - at.z;
-            double mx = -(wx * cos - wz * sin) * 16.0D - root.dx, mz = (wx * sin + wz * cos) * 16.0D - root.dz;
+            double mx = -(wx * cos - wz * sin) * PIXELS - root.dx, mz = (wx * sin + wz * cos) * PIXELS - root.dz;
             float fx = Mth.lerp(stick, side * wide, (float) (mx * spinCos - mz * spinSin));
             float fz = Mth.lerp(stick, -ahead[i], (float) (mx * spinSin + mz * spinCos));
             float toe = Mth.lerp(stick, side * 11.0F, Mth.wrapDegrees(yaw + root.y * Mth.RAD_TO_DEG - motion.feet.yaw(i)));

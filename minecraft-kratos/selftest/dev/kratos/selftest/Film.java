@@ -210,6 +210,10 @@ public final class Film {
             close(minecraft, t);
             return;
         }
+        if (only.equals("mobs")) {
+            mobs(minecraft, t);
+            return;
+        }
         if (only.equals("hands")) {
             hands(minecraft, t);
             return;
@@ -233,6 +237,34 @@ public final class Film {
             fight(minecraft, t - 210);
         }
         if (only.equals("look") && t == 210) {
+            cut(minecraft);
+        }
+    }
+
+    private static final java.util.List<EntityType<? extends Mob>> CAUGHT = java.util.List.of(EntityType.CREEPER, EntityType.SPIDER, EntityType.PIGLIN, EntityType.HOGLIN, EntityType.ENDERMAN, EntityType.SKELETON, EntityType.SLIME, EntityType.WITCH);
+
+    /** All sorts of them, one after the other. */
+    private static void mobs(Minecraft minecraft, int t) throws Exception {
+        int length = 58;
+        int number = (t - 10) / length;
+        int since = (t - 10) % length;
+        if (t >= 10 && since == 0 && number < CAUGHT.size()) {
+            kratos(minecraft, (level, kratos) -> {
+                kratos.goalSelector.removeAllGoals(goal -> true);
+                kratos.targetSelector.removeAllGoals(goal -> true);
+                Mob mob = doll(level, CAUGHT.get(number), 0.0D, -2.2D, 8.0F);
+                if (mob instanceof net.minecraft.world.entity.monster.Slime slime) {
+                    slime.setSize(2, true);
+                }
+            });
+        }
+        if (t >= 10 && since == 8 && number < CAUGHT.size()) {
+            kratos(minecraft, (level, kratos) -> kratos.seize(number % 4 == 2 ? Move.STOMP : Move.TEAR, DOLLS.get(DOLLS.size() - 1)));
+        }
+        hurry = 0.2D;
+        chase(minecraft, 34.0D, 5.0D, 2.0D);
+        look = look.add(0.0D, 0.35D, 0.0D);
+        if (t == 10 + length * CAUGHT.size()) {
             cut(minecraft);
         }
     }

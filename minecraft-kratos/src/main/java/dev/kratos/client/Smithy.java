@@ -30,7 +30,7 @@ final class Smithy {
     private static final RenderType HOT = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/fire_ribbon_hot.png"));
     private static final RenderType GLOW = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/glow.png"));
     private static final RenderType RING = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/fire_ring.png"));
-    static final float BLADE_SIZE = 0.80F;
+    static final float BLADE_SIZE = 0.86F;
     /** The middle of the handle, and the ring at its end, on the model of the blade. */
     private static final float GRIP = 2.9F / 16.0F;
     private static final float RING_AT = 0.6F / 16.0F;

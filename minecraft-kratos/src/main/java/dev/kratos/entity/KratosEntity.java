@@ -73,8 +73,10 @@ public class KratosEntity extends TamableAnimal {
     public static final int MAX_LEVEL = 5;
     /** Souls it takes to get from one level of the blades to the next. */
     private static final int[] PRICE = {0, 60, 160, 340, 640};
+    /** He is a little taller than other men. */
+    public static final float SIZE = 1.08F;
     /** From his feet up to the shoulders, where the chains turn round. */
-    public static final double SHOULDER = 1.55D;
+    public static final double SHOULDER = 1.55D * SIZE;
     /** Length of a blade in his hand. */
     public static final double BLADE = 1.0D;
     public static final double HOOK_RANGE = 16.0D;
@@ -371,9 +373,9 @@ public class KratosEntity extends TamableAnimal {
         begin(move, yawTo(target));
     }
 
-    /** One as big as a man, no boss, and with little life left. */
+    /** Whoever is not much bigger than he is, from a silverfish to an enderman, no boss, and with little life left. */
     public boolean canSeize(LivingEntity target) {
-        return gripRest <= 0 && canDrag(target) && target.getBbHeight() > 1.2F && target.getBbHeight() < 2.4F && target.getBbWidth() < 0.95F && !target.isPassenger() && !target.isVehicle()
+        return gripRest <= 0 && canDrag(target) && target.getBbHeight() < 3.0F && target.getBbWidth() < 1.5F && !target.isPassenger() && !target.isVehicle()
                 && target.getHealth() <= Math.max(8.0F, target.getMaxHealth() * 0.4F);
     }
 
@@ -778,8 +780,9 @@ public class KratosEntity extends TamableAnimal {
 
     /** Whether there is blood in him. */
     private static boolean bleeds(LivingEntity enemy) {
-        return !enemy.getType().is(net.minecraft.tags.EntityTypeTags.SKELETONS) && enemy.getMobType() != net.minecraft.world.entity.MobType.UNDEFINED
-                || enemy instanceof net.minecraft.world.entity.raid.Raider || enemy instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+        net.minecraft.world.entity.MobType kind = enemy.getMobType();
+        return !enemy.getType().is(net.minecraft.tags.EntityTypeTags.SKELETONS) && (kind == net.minecraft.world.entity.MobType.UNDEAD || kind == net.minecraft.world.entity.MobType.ILLAGER)
+                || enemy instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || enemy instanceof net.minecraft.world.entity.raid.Raider || enemy instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin;
     }
 
     /** One who has just died comes apart: the head, the arms and the legs fly off, pulled that way. */
@@ -835,7 +838,7 @@ public class KratosEntity extends TamableAnimal {
     @Override
     protected void positionRider(Entity rider, Entity.MoveFunction to) {
         Move move = level().isClientSide ? clientMove : move();
-        float[] at = move.grabs() < 0 ? Move.RAM.grip(10.0F) : move.grip(level().isClientSide ? tickCount - clientStart : moveTick);
+        float[] at = grip(move, level().isClientSide ? tickCount - clientStart : moveTick, rider);
         float yaw = level().isClientSide ? headingAt(tickCount) : heading;
         Vec3 ahead = Move.direction(Vec3.ZERO, yaw);
         to.accept(rider, getX() - ahead.z * at[0] + ahead.x * at[2], getY() + at[1], getZ() + ahead.x * at[0] + ahead.z * at[2]);
@@ -845,10 +848,42 @@ public class KratosEntity extends TamableAnimal {
         rider.fallDistance = 0.0F;
     }
 
+    /** Broader than high, like a spider: one does not lay such a creature on its side. */
+    private static boolean isFlat(Entity rider) {
+        return rider.getBbHeight() < rider.getBbWidth() * 1.25F;
+    }
+
+    /** Where he holds this one. The moves are made for a man; the small, the long and the flat are held in another way. */
+    private static float[] grip(Move move, float tick, Entity rider) {
+        float[] at = move.grabs() < 0 ? Move.RAM.grip(10.0F) : move.grip(tick);
+        float wide = Math.max(0.0F, rider.getBbWidth() - 0.6F) / 2.0F;
+        if (isFlat(rider)) {
+            at[0] = 0.0F;
+            at[3] = 0.0F;
+            at[4] = 0.0F;
+            if (move == Move.STOMP) {
+                at[2] += 0.45F;
+            }
+        } else {
+            at[0] *= rider.getBbHeight() / 1.95F;
+            at[1] += move == Move.TEAR ? wide : 0.0F;
+        }
+        at[2] += at[1] > 1.4F ? 0.0F : wide;
+        for (int i = 0; i < 3; i++) {
+            at[i] *= SIZE;
+        }
+        return at;
+    }
+
     /** How somebody in his hands is turned over at this moment: towards him, and to his right, in degrees. */
-    public float[] turned(float partial) {
-        float[] at = clientMove.grabs() < 0 ? Move.RAM.grip(10.0F) : clientMove.grip(tickCount + partial - clientStart);
+    public float[] turned(float partial, Entity rider) {
+        float[] at = grip(clientMove, tickCount + partial - clientStart, rider);
         return new float[]{at[3], at[4]};
+    }
+
+    @Override
+    protected float getStandingEyeHeight(net.minecraft.world.entity.Pose pose, net.minecraft.world.entity.EntityDimensions size) {
+        return 1.82F;
     }
 
     @Override

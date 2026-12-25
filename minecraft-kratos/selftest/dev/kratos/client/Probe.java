@@ -32,6 +32,7 @@ public final class Probe {
         PoseStack figure = new PoseStack();
         figure.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
         figure.scale(-1.0F, -1.0F, 1.0F);
+        figure.scale(KratosEntity.SIZE, KratosEntity.SIZE, KratosEntity.SIZE);
         figure.translate(0.0F, -1.501F, 0.0F);
         java.lang.reflect.Field field = KratosModel.class.getDeclaredField("rig");
         field.setAccessible(true);

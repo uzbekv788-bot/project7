@@ -63,6 +63,8 @@ public final class Check {
             parries();
             both();
             watches();
+            everybody();
+            lowTunnel();
             hook();
             bigOnes();
             kneels();
@@ -521,5 +523,74 @@ public final class Check {
         KratosStore.call(above).moveTo(pit.getX() + 0.5D, pit.getY() - 3, pit.getZ() + 7.5D, 0.0F, 0.0F);
         CASES.add(new Case("gets out of a pit beside his owner", 300, () -> KratosStore.live(above).getY() > pit.getY() - 0.5D && KratosStore.live(above).distanceTo(above) < 5.0F,
                 () -> "he " + KratosStore.live(above).position()));
+    }
+
+    private static final List<EntityType<? extends Mob>> KINDS = List.of(EntityType.CREEPER, EntityType.SPIDER, EntityType.CAVE_SPIDER, EntityType.SKELETON, EntityType.WITCH, EntityType.SILVERFISH, EntityType.SLIME,
+            EntityType.ENDERMAN, EntityType.PIGLIN, EntityType.HOGLIN, EntityType.WITHER_SKELETON, EntityType.MAGMA_CUBE, EntityType.PILLAGER, EntityType.DROWNED, EntityType.BLAZE, EntityType.ENDERMITE, EntityType.ZOMBIFIED_PIGLIN);
+
+    /** One after the other, whoever lives in caves and in the Nether and is not too big: he gets hold of all of them. */
+    private static void everybody() {
+        BlockPos feet = arena();
+        KratosEntity kratos = puppet(feet, "everybody");
+        Mob[] now = {null};
+        boolean[] held = {false};
+        int[] number = {0};
+        int[] since = {0};
+        CASES.add(new Case("tears apart everybody of his size", 70 * KINDS.size() + 60, () -> {
+            if (now[0] == null) {
+                if (number[0] == KINDS.size()) {
+                    return true;
+                }
+                if (kratos.move() != Move.NONE || time < 20) {
+                    return false;
+                }
+                now[0] = doll(KINDS.get(number[0]), feet.offset(0, 0, 2), 6.0F);
+                if (now[0] instanceof net.minecraft.world.entity.monster.Slime slime) {
+                    slime.setSize(2, false);
+                    slime.setHealth(1.0F);
+                }
+                held[0] = false;
+                since[0] = 0;
+                return false;
+            }
+            if (++since[0] == 2) {
+                if (!kratos.canDrag(now[0])) {
+                    throw new IllegalStateException("cannot seize " + now[0]);
+                }
+                kratos.seize(number[0] % 3 == 2 ? Move.STOMP : Move.TEAR, now[0]);
+            }
+            held[0] |= now[0].getVehicle() == kratos;
+            if (since[0] > 60) {
+                throw new IllegalStateException("not " + now[0] + " held " + held[0]);
+            }
+            if (since[0] > 3 && !now[0].isAlive() && kratos.move() == Move.NONE) {
+                if (!held[0] || kratos.isVehicle()) {
+                    throw new IllegalStateException("never held " + now[0]);
+                }
+                level.getEntitiesOfClass(net.minecraft.world.entity.monster.Slime.class, new AABB(feet).inflate(20.0D)).forEach(net.minecraft.world.entity.Entity::discard);
+                now[0] = null;
+                number[0]++;
+            }
+            return false;
+        }, () -> "at " + number[0] + " " + now[0]));
+    }
+
+    /** A mine, two blocks high and one wide: he comes along on his own feet. */
+    private static void lowTunnel() {
+        BlockPos feet = arena();
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-8, 0, 4), feet.offset(8, 5, 14))) {
+            boolean inside = pos.getX() == feet.getX() && pos.getY() < feet.getY() + 2;
+            level.setBlock(pos, (inside ? Blocks.AIR : Blocks.STONE).defaultBlockState(), 2);
+        }
+        FakePlayer owner = player(feet, "miner");
+        KratosEntity kratos = KratosStore.call(owner);
+        boolean[] inside = {false};
+        CASES.add(new Case("follows through a mine two blocks high", 260, () -> {
+            if (time == 20) {
+                owner.setPos(owner.getX(), owner.getY(), owner.getZ() + 18.0D);
+            }
+            inside[0] |= kratos.getZ() > feet.getZ() + 7 && kratos.getZ() < feet.getZ() + 12 && Math.abs(kratos.getX() - feet.getX() - 0.5D) < 0.4D;
+            return time > 30 && inside[0] && !kratos.isRemoved() && kratos.distanceTo(owner) < 5.0F;
+        }, () -> "inside " + inside[0] + " he " + kratos.position() + " removed " + kratos.isRemoved()));
     }
 }

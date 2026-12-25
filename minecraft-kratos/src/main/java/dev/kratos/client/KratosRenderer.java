@@ -28,6 +28,11 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
     }
 
     @Override
+    protected void scale(KratosEntity kratos, PoseStack pose, float partial) {
+        pose.scale(KratosEntity.SIZE, KratosEntity.SIZE, KratosEntity.SIZE);
+    }
+
+    @Override
     public ResourceLocation getTextureLocation(KratosEntity kratos) {
         return SKIN;
     }
@@ -134,7 +139,7 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
     /** Where the chains turn round: his shoulders, wherever the move has taken them. */
     private static float shoulder(KratosEntity kratos, float now) {
         float[] body = kratos.clientMove.body(now - kratos.clientStart);
-        return (float) KratosEntity.SHOULDER + (body[6] * 0.85F - (body[5] - 4.5F) * 0.55F) / 16.0F;
+        return (float) KratosEntity.SHOULDER + (body[6] * 0.85F - (body[5] - 4.5F) * 0.55F) / 16.0F * KratosEntity.SIZE;
     }
 
     /** A blade on its way. */

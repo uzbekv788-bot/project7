@@ -35,7 +35,7 @@ public final class KratosMod {
     private static final DeferredRegister<ParticleType<?>> PARTICLES = DeferredRegister.create(ForgeRegistries.PARTICLE_TYPES, ID);
 
     public static final RegistryObject<EntityType<KratosEntity>> KRATOS = ENTITIES.register("kratos",
-            () -> EntityType.Builder.of(KratosEntity::new, MobCategory.MISC).sized(0.75F, 2.15F).fireImmune().clientTrackingRange(10).updateInterval(2).build("kratos"));
+            () -> EntityType.Builder.of(KratosEntity::new, MobCategory.MISC).sized(0.75F, 1.95F).fireImmune().clientTrackingRange(10).updateInterval(2).build("kratos"));
     public static final RegistryObject<Item> BLADES = ITEMS.register("blades_of_chaos", BladesItem::new);
     public static final RegistryObject<ParticleType<SoulOptions>> SOUL = PARTICLES.register("soul", SoulOptions.Type::new);
     /** A ball of fire, and a small flame. */

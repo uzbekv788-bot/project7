@@ -9,9 +9,11 @@ import dev.kratos.entity.KratosEntity;
 import dev.kratos.entity.Move;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.AgeableListModel;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.ListModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
@@ -25,15 +27,23 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MobType;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.Endermite;
+import net.minecraft.world.entity.monster.MagmaCube;
+import net.minecraft.world.entity.monster.Slime;
+import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -131,12 +141,43 @@ final class GibParticle extends Particle {
 
     // ------------------------------------------------------------------ taking somebody apart
 
+    // What the renderers and the models keep to themselves.
+    private static final Method SCALE = ObfuscationReflectionHelper.findMethod(LivingEntityRenderer.class, "m_7546_", LivingEntity.class, PoseStack.class, float.class);
+    private static final Method HEAD = ObfuscationReflectionHelper.findMethod(AgeableListModel.class, "m_5607_");
+    private static final Method BODY = ObfuscationReflectionHelper.findMethod(AgeableListModel.class, "m_5608_");
+
+    private static int blood(LivingEntity victim) {
+        if (victim instanceof Creeper) {
+            return 0x2F5A1C;
+        }
+        if (victim instanceof EnderMan || victim instanceof Endermite) {
+            return 0x5B1E7A;
+        }
+        if (victim instanceof MagmaCube) {
+            return 0xD4581A;
+        }
+        if (victim instanceof Slime) {
+            return 0x58A63E;
+        }
+        if (victim instanceof Blaze || victim instanceof Vex) {
+            return 0;
+        }
+        return victim.getMobType() == MobType.ARTHROPOD ? 0x4C5A1A : BloodParticle.RED;
+    }
+
     static void tear(ClientLevel level, LivingEntity victim, Vec3 pull) {
         if (!(Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(victim) instanceof LivingEntityRenderer<?, ?> renderer)) {
             return;
         }
-        int blood = victim.getType().is(EntityTypeTags.SKELETONS) ? 0 : victim instanceof Creeper ? 0x2F5A1C : victim instanceof EnderMan ? 0x5B1E7A : BloodParticle.RED;
-        Map<String, List<Piece>> parts = parts(victim, renderer.getModel());
+        int blood = victim.getType().is(EntityTypeTags.SKELETONS) ? 0 : blood(victim);
+        Map<String, List<Piece>> parts = parts(victim, renderer);
+        if (parts.isEmpty()) { // built in a way we do not know: blood is all one sees
+            Vec3 at = victim.getBoundingBox().getCenter();
+            for (int i = 0; blood != 0 && i < 60; i++) {
+                Minecraft.getInstance().particleEngine.add(new BloodParticle(level, at.x, at.y, at.z, level.random.nextGaussian() * 0.12D, 0.08D + level.random.nextDouble() * 0.28D, level.random.nextGaussian() * 0.12D, blood, 0.05F + 0.08F * level.random.nextFloat()));
+            }
+            return;
+        }
         Vec3 middle = Vec3.ZERO;
         Map<String, Vec3> middles = new LinkedHashMap<>();
         for (Map.Entry<String, List<Piece>> part : parts.entrySet()) {
@@ -182,7 +223,8 @@ final class GibParticle extends Particle {
 
     /** All the boxes he is made of, by limbs, each where it is on him now, measured from his feet. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static Map<String, List<Piece>> parts(LivingEntity victim, EntityModel model) {
+    private static Map<String, List<Piece>> parts(LivingEntity victim, LivingEntityRenderer renderer) {
+        EntityModel model = renderer.getModel();
         Map<String, List<Piece>> parts = new LinkedHashMap<>();
         model.attackTime = 0.0F;
         model.riding = false;
@@ -191,10 +233,18 @@ final class GibParticle extends Particle {
         model.setupAnim(victim, 0.0F, 0.0F, victim.tickCount, 0.0F, 0.0F);
         PoseStack pose = new PoseStack();
         if (victim.getVehicle() instanceof KratosEntity kratos) {
-            HeldPose.turn(pose, kratos, 1.0F);
+            HeldPose.turn(pose, kratos, victim, 1.0F);
         }
         pose.mulPose(Axis.YP.rotationDegrees(180.0F - victim.yBodyRot));
         pose.scale(-1.0F, -1.0F, 1.0F);
+        try {
+            SCALE.invoke(renderer, victim, pose, 1.0F); // big and small slimes, cave spiders, wither skeletons
+        } catch (ReflectiveOperationException e) {
+            KratosMod.LOG.debug("no size for {}", victim, e);
+        }
+        if (victim.isBaby()) {
+            pose.scale(0.5F, 0.5F, 0.5F);
+        }
         pose.translate(0.0F, -1.501F, 0.0F);
         if (model instanceof HumanoidModel<?> body) {
             collect(parts, "head", body.head, pose);
@@ -205,6 +255,22 @@ final class GibParticle extends Particle {
             collect(parts, "left_leg", body.leftLeg, pose);
         } else if (model instanceof HierarchicalModel<?> tree) {
             collect(parts, null, tree.root(), pose);
+        } else if (model instanceof ListModel<?> list) {
+            int number = 0;
+            for (ModelPart part : list.parts()) {
+                collect(parts, "part" + number++, part, pose);
+            }
+        } else if (model instanceof AgeableListModel<?>) { // hoglins
+            try {
+                int number = 0;
+                for (Method some : List.of(HEAD, BODY)) {
+                    for (ModelPart part : (Iterable<ModelPart>) some.invoke(model)) {
+                        collect(parts, "part" + number++, part, pose);
+                    }
+                }
+            } catch (ReflectiveOperationException e) {
+                KratosMod.LOG.debug("no limbs of {}", victim, e);
+            }
         }
         return parts;
     }

@@ -5,6 +5,7 @@ import dev.kratos.KratosMod;
 import dev.kratos.entity.KratosEntity;
 import dev.kratos.entity.Move;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLivingEvent;
@@ -26,11 +27,11 @@ public final class HeldPose {
         }
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
-        turn(pose, kratos, event.getPartialTick());
+        turn(pose, kratos, event.getEntity(), event.getPartialTick());
     }
 
-    static void turn(PoseStack pose, KratosEntity kratos, float partial) {
-        float[] turned = kratos.turned(partial);
+    static void turn(PoseStack pose, KratosEntity kratos, Entity rider, float partial) {
+        float[] turned = kratos.turned(partial, rider);
         Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(kratos.tickCount + partial));
         pose.mulPose(new Quaternionf().rotationAxis(turned[1] * Mth.DEG_TO_RAD, (float) ahead.x, 0.0F, (float) ahead.z));
         pose.mulPose(new Quaternionf().rotationAxis(turned[0] * Mth.DEG_TO_RAD, (float) -ahead.z, 0.0F, (float) ahead.x));
