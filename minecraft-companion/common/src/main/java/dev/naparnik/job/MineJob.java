@@ -277,7 +277,7 @@ public final class MineJob implements Job {
 
     /** The whole vein: if he cannot get at one block of it, the next one is no better. */
     private void skipOre() {
-        int until = companion.tickCount + (helper ? 1200 : skipped.containsKey(ore) ? 24000 : 600); // everything deserves a second chance
+        int until = companion.tickCount + (helper ? 1200 : 24000);
         Block kind = level.getBlockState(ore).getBlock();
         ArrayDeque<BlockPos> open = new ArrayDeque<>(List.of(ore));
         skipped.put(ore, until);

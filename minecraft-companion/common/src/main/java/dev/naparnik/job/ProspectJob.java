@@ -515,6 +515,9 @@ public final class ProspectJob implements Job {
         if (prize == null && companion.tickCount % 40 == 0 && canDigDiamonds()) {
             lookForDiamonds();
         }
+        if (list() != null && level.dimension() == Level.OVERWORLD && prize == null && companion.tickCount % 20 == 5 && !mine.isDiggingOre() && !resuming) {
+            lookAround();
+        }
         if (strolls()) {
             return;
         }
@@ -665,12 +668,14 @@ public final class ProspectJob implements Job {
     private void lookAround() {
         RandomSource random = companion.getRandom();
         Vec3 eyes = companion.getEyePosition();
+        int patience = 2;
         for (int i = 0; i < GLANCES; i++) {
             Vec3 way = Vec3.directionFromRotation(random.nextFloat() * 85.0F - 50.0F, random.nextFloat() * 360.0F);
             BlockHitResult hit = level.clip(new ClipContext(eyes, eyes.add(way.scale(VIEW)), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, companion));
             BlockPos pos = hit.getBlockPos();
-            if (hit.getType() == HitResult.Type.BLOCK && isInTheOpen(level.getBlockState(pos)) && !tried.contains(pos)
-                    && (prize == null || pos.distSqr(companion.blockPosition()) < prize.distSqr(companion.blockPosition()))) {
+            if (hit.getType() == HitResult.Type.BLOCK && isOnTheList(level.getBlockState(pos)) && !tried.contains(pos)
+                    && (prize == null || pos.distSqr(companion.blockPosition()) < prize.distSqr(companion.blockPosition()))
+                    && (isInTheOpen(level.getBlockState(pos)) || --patience >= 0 && isEasy(pos))) {
                 prize = pos;
             }
         }
@@ -741,9 +746,7 @@ public final class ProspectJob implements Job {
     private void setOutForPrize() {
         companion.stopMakingWay();
         hands.stopDigging();
-        Path way = hands.pathTo(prize);
-        boolean easy = way != null && way.getEndNode() != null && way.getEndNode().asBlockPos().closerThan(prize, 4.0D);
-        need = easy ? 0 : Math.min(64, 8 + (int) (1.5D * Math.sqrt(prize.distSqr(companion.blockPosition()))));
+        need = isEasy(prize) ? 0 : Math.min(64, 8 + (int) (1.5D * Math.sqrt(prize.distSqr(companion.blockPosition()))));
         stage = Stage.FETCH;
         time = 0;
         trek = new Trek(companion);
@@ -773,6 +776,17 @@ public final class ProspectJob implements Job {
                 }
             }
         });
+    }
+
+    private boolean isOnTheList(BlockState state) {
+        OreKind kind = OreKind.of(state);
+        return kind != null && (kind.isTreasure() ? hands.canHarvest(state) : isTodo(kind));
+    }
+
+    /** He can simply walk up to it. */
+    private boolean isEasy(BlockPos pos) {
+        Path way = hands.pathTo(pos);
+        return way != null && way.getEndNode() != null && way.getEndNode().asBlockPos().closerThan(pos, 4.0D);
     }
 
     /** What he goes for from across a cave. */

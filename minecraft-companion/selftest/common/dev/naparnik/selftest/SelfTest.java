@@ -962,6 +962,7 @@ public final class SelfTest {
         Actions.perform(companion, owner, Action.PROSPECT);
         double[] far = {0, 0, 0}; // furthest, when he came back, furthest on the second trip
         CASES.add(new Case("bring ore from " + (fromBelow ? "a cave" : "a mine of his own"), 9000, () -> {
+            dbg("ORE " + (fromBelow ? "cave" : "mine") + " ore " + count(companion, Items.RAW_IRON) + "+" + count(companion, Items.COAL) + "+" + count(companion, Items.RAW_COPPER) + "+" + count(companion, Items.RAW_GOLD) + "+" + count(companion, Items.DIAMOND), companion);
             double distance = companion.distanceTo(owner);
             java.util.function.ToIntFunction<Item> has = item -> owner.getInventory().countItem(item);
             int brought = has.applyAsInt(Items.RAW_IRON) + has.applyAsInt(Items.COAL) + has.applyAsInt(Items.RAW_COPPER) + has.applyAsInt(Items.DIAMOND) + has.applyAsInt(Items.RAW_GOLD);

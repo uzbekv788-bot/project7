@@ -77,6 +77,12 @@ final class ListTest {
     }
 
     static void powder() {
+        if (System.getenv("ONLY_TIDY") != null) {
+            for (int i = 0; i < 8; i++) {
+                picksUpWhatLiesAbout();
+            }
+            return;
+        }
         SelfTest.level.setDayTime(6000);
         waitsForNight();
         digsAndHunts();
@@ -264,10 +270,15 @@ final class ListTest {
         List<Mob> game = new ArrayList<>();
         SelfTest.CASES.add(new SelfTest.Case("digs coal and brings the creepers' powder too", 4800, () -> {
             if (SelfTest.time == 30) {
-                for (int i = 0; i < 8; i++) { // one in three leaves nothing behind
-                    game.add(AdventureTest.mob(EntityType.CREEPER, feet.offset(-10 + i / 4 * 4, 0, -9 + i % 4 * 6)));
+                for (int i = 0; i < 4; i++) {
+                    game.add(AdventureTest.mob(EntityType.CREEPER, feet.offset(-10, 0, -9 + i * 6)));
                 }
                 Actions.collect(companion, owner);
+            }
+            if ((SelfTest.time == 900 || SelfTest.time == 1700) && SelfTest.count(companion, Items.GUNPOWDER) + owner.getInventory().countItem(Items.GUNPOWDER) == 0) {
+                for (int i = 0; i < 3; i++) { // one in three leaves nothing behind, and some blow up
+                    game.add(AdventureTest.mob(EntityType.CREEPER, feet.offset(-10, 0, -8 + i * 8)));
+                }
             }
             SelfTest.dbg("COLLIER left " + game.stream().filter(Mob::isAlive).count() + " " + companion.wishes().write(null), companion);
             return SelfTest.time > 40 && owner.getInventory().countItem(Items.GUNPOWDER) >= 1 && owner.getInventory().countItem(Items.COAL) >= 4 && companion.order() == Order.FOLLOW;
@@ -277,7 +288,7 @@ final class ListTest {
     private static void picksUpWhatLiesAbout() {
         BlockPos feet = AdventureTest.cave(7);
         SelfTest.fill(feet.offset(10, 0, -3), feet.offset(12, 1, -2), Blocks.COAL_ORE.defaultBlockState());
-        ServerPlayer owner = SelfTest.player(feet, "tidy");
+        ServerPlayer owner = SelfTest.player(feet, "tidy" + SelfTest.slot);
         owner.setOnGround(true);
         CompanionEntity companion = SelfTest.hire(owner);
         companion.storage().addItem(new ItemStack(Items.STICK, 24));
