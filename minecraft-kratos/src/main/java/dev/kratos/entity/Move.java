@@ -513,6 +513,18 @@ public enum Move {
         return this == RECALL ? 11 : this == STORM ? 9 : this == ROAR ? 60 : this == DANCE ? 84 : -1;
     }
 
+    /** What he shouts with that one of its strikes, and how likely it is that he does. */
+    Voice voice(int strike) {
+        Strike one = strikes[strike];
+        boolean last = strike == strikes.length - 1;
+        return runic() && last || one.power() > 1.5F ? Voice.RAGE : one.impact() >= 0 || one.power() > 1.2F ? Voice.HEAVY : Voice.LIGHT;
+    }
+
+    float loudness(int strike) {
+        Voice voice = voice(strike);
+        return voice == Voice.LIGHT ? strike == 0 ? 0.55F : 0.18F : voice == Voice.HEAVY ? 0.85F : 1.0F;
+    }
+
     /** Both hands are needed: the blades are on his back meanwhile. */
     public boolean bare() {
         return this == TEAR || this == RAM || this == HURL;

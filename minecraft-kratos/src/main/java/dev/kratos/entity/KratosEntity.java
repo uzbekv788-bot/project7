@@ -120,6 +120,10 @@ public class KratosEntity extends TamableAnimal {
     private boolean mortal;
     private int calm;
     private int killsInARow;
+    private final Throat throat = new Throat(this);
+    /** The last one he has beaten was a great one. */
+    private boolean slewGreat;
+    private int fightingSince = -1;
     private int generation;
 
     // What the client needs to draw it: the move that is on, and the one before it, whose blade may still be flying home.
@@ -355,6 +359,16 @@ public class KratosEntity extends TamableAnimal {
         moveTick = 0;
         struck.clear();
         calm = 0;
+        if (!level().isClientSide) {
+            switch (move) {
+                case SHOUT -> throat.shout(Voice.ROAR, 1.0F);
+                case HOOK, ZIP, THROW, ROLL -> throat.shout(Voice.EFFORT, 0.6F);
+                case RAM, CYCLONE, TARTARUS, HYPERION -> throat.shout(Voice.RAGE, 1.0F);
+                case HURL -> throat.shout(Voice.HEAVY, 1.0F);
+                default -> {
+                }
+            }
+        }
         if (move.grabs() < 0) {
             ejectPassengers();
         }
@@ -1126,6 +1140,9 @@ public class KratosEntity extends TamableAnimal {
                 if (move.axe() && moveTick == strike.from() - 1) {
                     lunge(move);
                 }
+                if (moveTick == Math.max(1, strike.from() - 2)) {
+                    throat.shout(move.voice(i), move.loudness(i));
+                }
                 if (moveTick == strike.from()) {
                     boolean heavy = strike.impact() >= 0 || strike.power() > 1.2F;
                     noise(SoundEvents.PLAYER_ATTACK_SWEEP, heavy ? 1.0F : 0.8F, heavy ? 0.45F : 0.68F);
@@ -1525,6 +1542,9 @@ public class KratosEntity extends TamableAnimal {
             // He does not come apart easily.
             level.sendParticles(KratosMod.BLOOD.get(), getX(), getY() + move.grip(moveTick)[1] + 0.1D, getZ(), 3, 0.25D, 0.05D, 0.25D, 0.03D);
         }
+        if (moveTick == (move == Move.TEAR ? 14 : 12) && (move == Move.TEAR || move == Move.STOMP) && held != null) {
+            throat.shout(Voice.TEAR, 1.0F);
+        }
         if (moveTick == move.grabs() && held == null) {
             if (!here || !victim.startRiding(this, true)) {
                 stopMove(); // got away
@@ -1581,7 +1601,8 @@ public class KratosEntity extends TamableAnimal {
         if (enemy.getType().is(net.minecraft.tags.EntityTypeTags.SKELETONS)) {
             level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.BONE_BLOCK.defaultBlockState()), spot.x, spot.y, spot.z, 40, 0.4D, 0.3D, 0.4D, 0.15D);
         }
-        noise(SoundEvents.SLIME_BLOCK_BREAK, 1.0F, 0.6F);
+        throat.sound(Voice.FLESH);
+        noise(SoundEvents.SLIME_BLOCK_BREAK, 0.7F, 0.6F);
         noise(SoundEvents.BONE_BLOCK_BREAK, 0.9F, 0.7F);
     }
 
@@ -1691,6 +1712,11 @@ public class KratosEntity extends TamableAnimal {
         return null; // nobody rides him
     }
 
+    /** His voice: what he says and how he shouts. */
+    public Throat throat() {
+        return throat;
+    }
+
     // ------------------------------------------------------------------ souls
 
     @Override
@@ -1705,6 +1731,7 @@ public class KratosEntity extends TamableAnimal {
         Vec3 spot = victim.getBoundingBox().getCenter();
         level.sendParticles(new SoulOptions(getId()), spot.x, spot.y, spot.z, Math.min(12, 2 + worth), 0.25D, 0.35D, 0.25D, 0.12D);
         killsInARow++;
+        slewGreat |= victim.getMaxHealth() >= 80.0F;
         addSouls(worth);
     }
 
@@ -1751,6 +1778,7 @@ public class KratosEntity extends TamableAnimal {
                 setHealth(getMaxHealth() * 0.5F);
                 noise(SoundEvents.TOTEM_USE, 0.5F, 0.6F);
                 level.sendParticles(ParticleTypes.FLAME, getX(), getY() + 1.0D, getZ(), 40, 0.4D, 0.7D, 0.4D, 0.08D);
+                throat.answer(Voice.RISEN);
                 begin(Move.SHOUT, getYRot());
             }
             if (isAlive() && !isKneeling()) {
@@ -1776,10 +1804,26 @@ public class KratosEntity extends TamableAnimal {
     /** The fight is over: once a big one is won he raises the blades, and after a while he puts them on his back. */
     private void tickCalm() {
         if (getTarget() != null && getTarget().isAlive() || move() != Move.NONE) {
+            if (getTarget() != null && fightingSince < 0) {
+                fightingSince = tickCount;
+                throat.remark(getTarget().getMaxHealth() >= 80.0F ? Voice.GREAT_ENEMY : Voice.ENEMY, getTarget().getMaxHealth() >= 80.0F ? 1.0F : 0.6F);
+            }
             calm = 0;
             return;
         }
         calm++;
+        if (calm == 26) {
+            if (slewGreat) {
+                throat.answer(Voice.GREAT_VICTORY);
+            } else if (fightingSince >= 0 && tickCount - fightingSince > 100) {
+                throat.remark(Voice.VICTORY, 0.6F);
+            }
+            slewGreat = false;
+            fightingSince = -1;
+        }
+        if (calm > 1200 && calm % 400 == 0 && !isStaying() && getOwner() != null && distanceTo(getOwner()) < 12.0F) {
+            throat.remark(Voice.THOUGHT, 0.25F);
+        }
         if (calm == 8 && killsInARow >= 4) {
             begin(Move.SHOUT, getYRot());
             killsInARow = 0;
@@ -1822,6 +1866,8 @@ public class KratosEntity extends TamableAnimal {
         setTarget(null);
         getNavigation().stop();
         noise(SoundEvents.ANVIL_LAND, 0.4F, 0.6F);
+        throat.hush();
+        throat.shout(Voice.PAIN, 1.0F);
         if (getOwner() instanceof ServerPlayer owner) {
             owner.sendSystemMessage(Component.translatable("kratos.kneels"));
         }
@@ -1846,7 +1892,11 @@ public class KratosEntity extends TamableAnimal {
         if (source.getEntity() != null && isFriend(source.getEntity()) && !(source.getEntity() instanceof KratosEntity)) {
             return false;
         }
-        return super.hurt(source, amount);
+        boolean hurt = super.hurt(source, amount);
+        if (hurt && !level().isClientSide && !isKneeling() && amount >= 2.0F) {
+            throat.pain(amount);
+        }
+        return hurt;
     }
 
     /** A blow from the front, while his blades are free: they catch it, and the answer comes at once. */
@@ -1915,6 +1965,7 @@ public class KratosEntity extends TamableAnimal {
             if (food.isEdible() && getHealth() < getMaxHealth()) {
                 heal(food.getFoodProperties(this).getNutrition() * 2.0F);
                 noise(SoundEvents.GENERIC_EAT, 0.8F, 0.8F);
+                throat.remark(Voice.THANKS, 0.7F);
                 if (!owner.getAbilities().instabuild) {
                     food.shrink(1);
                 }
@@ -1929,6 +1980,7 @@ public class KratosEntity extends TamableAnimal {
     public void order(boolean stay) {
         if (stay != isStaying() && getOwner() instanceof ServerPlayer owner) {
             owner.displayClientMessage(Component.translatable(stay ? "kratos.stays" : "kratos.follows"), true);
+            throat.answer(stay ? Voice.STAY : Voice.FOLLOW);
         }
         entityData.set(STAY, stay);
         post = stay ? position() : null;
@@ -1941,6 +1993,7 @@ public class KratosEntity extends TamableAnimal {
             level.sendParticles(ParticleTypes.FLAME, getX(), getY() + 1.0D, getZ(), 70, 0.4D, 0.9D, 0.4D, 0.07D);
             level.sendParticles(ParticleTypes.LAVA, getX(), getY() + 0.5D, getZ(), 12, 0.4D, 0.4D, 0.4D, 0.0D);
             noise(SoundEvents.FIRECHARGE_USE, 0.9F, 0.6F);
+            throat.answer(first ? Voice.ARRIVAL : Voice.CALLED);
             if (first) {
                 begin(Move.SHOUT, getYRot());
             }

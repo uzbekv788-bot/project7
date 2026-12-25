@@ -34,6 +34,16 @@ public final class KratosMod {
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     private static final DeferredRegister<ParticleType<?>> PARTICLES = DeferredRegister.create(ForgeRegistries.PARTICLE_TYPES, ID);
 
+    private static final DeferredRegister<net.minecraft.sounds.SoundEvent> SOUNDS = DeferredRegister.create(ForgeRegistries.SOUND_EVENTS, ID);
+    /** Everything he says and shouts. */
+    public static final java.util.Map<dev.kratos.entity.Voice, RegistryObject<net.minecraft.sounds.SoundEvent>> VOICES = new java.util.EnumMap<>(dev.kratos.entity.Voice.class);
+
+    static {
+        for (dev.kratos.entity.Voice voice : dev.kratos.entity.Voice.values()) {
+            VOICES.put(voice, SOUNDS.register(voice.key(), () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new net.minecraft.resources.ResourceLocation(ID, voice.key()))));
+        }
+    }
+
     public static final RegistryObject<EntityType<KratosEntity>> KRATOS = ENTITIES.register("kratos",
             () -> EntityType.Builder.of(KratosEntity::new, MobCategory.MISC).sized(0.75F, 1.95F).fireImmune().clientTrackingRange(10).updateInterval(2).build("kratos"));
     public static final RegistryObject<Item> BLADES = ITEMS.register("blades_of_chaos", BladesItem::new);
@@ -53,6 +63,7 @@ public final class KratosMod {
         ENTITIES.register(bus);
         ITEMS.register(bus);
         PARTICLES.register(bus);
+        SOUNDS.register(bus);
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(KRATOS.get(), KratosEntity.attributes().build()));
         bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == CreativeModeTabs.COMBAT) {
