@@ -36,6 +36,15 @@ public final class ChatEar {
     private static final Map<String, OreKind> ORES = new LinkedHashMap<>();
 
     static {
+        for (String word : new String[]{"самород", "nugget"}) { // before the gold itself
+            ORES.put(word, OreKind.NUGGETS);
+        }
+        for (String word : new String[]{"стержн", "стержен", "blaze", "rod"}) {
+            ORES.put(word, OreKind.RODS);
+        }
+        for (String word : new String[]{"жемчу", "pearl"}) {
+            ORES.put(word, OreKind.PEARLS);
+        }
         ORES.put("алмаз", OreKind.DIAMOND);
         ORES.put("diamond", OreKind.DIAMOND);
         ORES.put("желез", OreKind.IRON);

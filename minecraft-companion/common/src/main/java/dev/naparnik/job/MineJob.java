@@ -338,7 +338,7 @@ public final class MineJob implements Job {
             wet++;
             return Clearing.WORKING;
         }
-        if (!state.getFluidState().isEmpty() || !hands.mayDig(pos) && !isRubble(state)) {
+        if (!state.getFluidState().isEmpty() || !hands.mayDig(pos) && !isRubble(state) || BlockSense.isRuinWall(state)) { // there is no ore in old walls
             turn();
             return Clearing.BLOCKED;
         }

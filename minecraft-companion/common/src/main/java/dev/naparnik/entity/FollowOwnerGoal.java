@@ -2,6 +2,9 @@ package dev.naparnik.entity;
 
 import dev.naparnik.data.Companions;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.util.Mth;
+import javax.annotation.Nullable;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.pathfinder.Node;
@@ -17,6 +20,8 @@ import java.util.EnumSet;
 final class FollowOwnerGoal extends Goal {
     private static final double START = 5.0D;
     private static final double STOP = 3.0D;
+    /** While the owner strolls along he stays beside them instead of stopping at every step. */
+    private static final double BESIDE = 1.8D;
     private static final double RUN = 7.0D;
     /** Ticks without getting closer before he starts digging and building, and before he gives up. */
     private static final int BLOCKED = 50;
@@ -58,7 +63,7 @@ final class FollowOwnerGoal extends Goal {
         if (owner == null) {
             return false; // offline or in another dimension
         }
-        double start = companion.isExploring() ? ExploreGoal.LEASH : isLeftInWater() ? 1.5D : START;
+        double start = companion.isExploring() ? ExploreGoal.LEASH : isLeftInWater() ? 1.5D : companion.mimic().isOwnerWalking() ? 3.3D : START;
         return !owner.isSpectator() && companion.isFollowing() && !companion.isDowned()
                 && !companion.isPassenger() && (companion.distanceToSqr(owner) > start * start || !companion.isExploring() && isOnAnotherFloor() || isExpected());
     }
@@ -66,7 +71,11 @@ final class FollowOwnerGoal extends Goal {
     @Override
     public boolean canContinueToUse() {
         return owner == companion.owner() && owner.isAlive() && !owner.isSpectator() && companion.isFollowing() && !companion.isDowned()
-                && !companion.isPassenger() && (ladder.isOnIt() || isOnAnotherFloor() || isExpected() || companion.distanceToSqr(owner) > STOP * STOP || isLeftInWater() && companion.distanceToSqr(owner) > 2.0D);
+                && !companion.isPassenger() && (ladder.isOnIt() || isOnAnotherFloor() || isExpected() || companion.distanceToSqr(owner) > halt * halt || isStrolling() && companion.distanceToSqr(owner) > BESIDE * BESIDE || isLeftInWater() && companion.distanceToSqr(owner) > 2.0D);
+    }
+
+    private boolean isStrolling() {
+        return companion.mimic().isOwnerWalking() && !companion.isExploring();
     }
 
     /** Upstairs or downstairs: close as the crow flies, but not with him. */
@@ -102,6 +111,7 @@ final class FollowOwnerGoal extends Goal {
         cutting = false;
         closest = Double.MAX_VALUE;
         record = Double.MAX_VALUE;
+        halt = STOP - 0.7D + companion.getRandom().nextDouble() * 1.4D;
     }
 
     @Override
@@ -122,11 +132,11 @@ final class FollowOwnerGoal extends Goal {
             ladder.tick();
             return;
         }
-        companion.getLookControl().setLookAt(owner, 30.0F, companion.getMaxHeadXRot());
         double distance = companion.distanceTo(owner);
         boolean running = distance > RUN || companion.isSprinting() && distance > STOP + 1.0D;
+        lookAhead(running);
         companion.setSprinting(running);
-        double speed = !running ? 1.0D : distance > 14.0D ? 1.08D : 0.95D;
+        double speed = !running ? Mth.clamp(0.4D + distance * 0.2D, 0.6D, 1.25D) : distance > 14.0D ? 1.08D : 0.95D;
         measureProgress(distance);
         if (hasGivenUp(distance)) {
             closest = Double.MAX_VALUE;
@@ -159,6 +169,10 @@ final class FollowOwnerGoal extends Goal {
             makeWay(distance);
             return;
         }
+        if (glide(speed, running)) {
+            pathTimer = 0;
+            return;
+        }
         if (--pathTimer <= 0 && (companion.onGround() || companion.isInWater())) {
             pathTimer = distance > 20.0D ? 15 : 8;
             findWay(speed);
@@ -169,6 +183,83 @@ final class FollowOwnerGoal extends Goal {
             hopAge = 0;
             companion.getJumpControl().jump();
         }
+    }
+
+    /** Watches where he is going, and the owner every now and then. Side by side with them he has more time to look at them. */
+    private void lookAhead(boolean running) {
+        int beat = (companion.tickCount + companion.getId() * 7) % 100;
+        Path path = companion.getNavigation().getPath();
+        if (path != null && !path.isDone() && companion.steering() == null && (running ? beat > 22 : beat > 55)) {
+            Vec3 ahead = Vec3.atBottomCenterOf(path.getNodePos(Math.min(path.getNodeCount() - 1, path.getNextNodeIndex() + 3)));
+            companion.getLookControl().setLookAt(ahead.x, ahead.y + (running ? 1.3D : 1.0D), ahead.z, 14.0F, 40.0F);
+        } else {
+            companion.getLookControl().setLookAt(owner, 16.0F, 40.0F);
+        }
+    }
+
+    /** Over open ground he simply walks up to them, in a line and not from block to block. */
+    private boolean glide(double speed, boolean running) {
+        if (!companion.onGround() || companion.isInWater() || !owner.onGround() || Math.abs(owner.getY() - companion.getY()) > 0.6D || companion.distanceToSqr(owner) > 400.0D || !companion.hasLineOfSight(owner)) {
+            return false;
+        }
+        Vec3 spot = besideSpot();
+        if (!isClearWalk(companion.position(), spot)) {
+            spot = owner.position();
+            if (!isClearWalk(companion.position(), spot)) {
+                return false;
+            }
+        }
+        companion.getNavigation().stop();
+        if (spot.distanceToSqr(companion.position()) < 0.3D) {
+            return true;
+        }
+        companion.getMoveControl().setWantedPosition(spot.x, spot.y, spot.z, speed);
+        if (running && --hopTimer <= 0 && companion.distanceTo(owner) > RUN) {
+            hopTimer = 12 + companion.getRandom().nextInt(10);
+            companion.getJumpControl().jump();
+        }
+        return true;
+    }
+
+    /** Firm level ground all the way, and nothing at his shoulders. */
+    private boolean isClearWalk(Vec3 from, Vec3 to) {
+        Vec3 way = new Vec3(to.x - from.x, 0.0D, to.z - from.z);
+        double length = way.length();
+        Vec3 step = length < 0.01D ? Vec3.ZERO : way.scale(1.0D / length);
+        Level level = companion.level();
+        for (double done = 0.0D; done <= length; done += 0.5D) {
+            for (int shoulder = -1; shoulder <= 1; shoulder++) {
+                BlockPos feet = BlockPos.containing(from.x + step.x * done - step.z * 0.35D * shoulder, from.y + 0.1D, from.z + step.z * done + step.x * 0.35D * shoulder);
+                if (!BlockSense.isOpen(level, feet) || !BlockSense.isOpen(level, feet.above()) || !BlockSense.isFloor(level, feet.below())) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** A step or two to one side of the owner, the way friends walk. */
+    private Vec3 besideSpot() {
+        Vec3 way = companion.mimic().isOwnerWalking() ? companion.mimic().pace().normalize() : Vec3.directionFromRotation(0.0F, owner.getYRot());
+        if (companion.tickCount > sideUntil) {
+            sideUntil = companion.tickCount + 160 + companion.getRandom().nextInt(240);
+            Vec3 now = companion.position().subtract(owner.position());
+            side = (way.x * now.z - way.z * now.x > 0.0D ? 1.0D : -1.0D) * (1.4D + companion.getRandom().nextDouble());
+        }
+        return owner.position().add(-way.z * side - way.x * 0.8D, 0.0D, way.x * side - way.z * 0.8D);
+    }
+
+    /** The way there, or null if there is no room for him. */
+    @Nullable
+    private Path besideThem() {
+        Vec3 spot = besideSpot();
+        BlockPos feet = BlockPos.containing(spot.x, owner.getY() + 0.1D, spot.z);
+        Level level = companion.level();
+        if (!BlockSense.isOpen(level, feet) || !BlockSense.isOpen(level, feet.above()) || !BlockSense.isFloor(level, feet.below())) {
+            return null;
+        }
+        Path path = companion.getNavigation().createPath(feet, 0);
+        return path != null && path.canReach() ? path : null;
     }
 
     private void measureProgress(double distance) {
@@ -201,7 +292,8 @@ final class FollowOwnerGoal extends Goal {
 
     /** Straight to the owner, or along the footsteps of the owner if that leads nowhere. */
     private void findWay(double speed) {
-        Path path = companion.getNavigation().createPath(owner, 1);
+        Path path = owner.onGround() && companion.distanceToSqr(owner) < 256.0D ? besideThem() : null;
+        path = path == null ? companion.getNavigation().createPath(owner, 1) : path;
         if (path == null || !path.canReach()) {
             BlockPos step = Companions.nextFootstep(owner, companion.blockPosition());
             Path detour = step == null ? null : companion.getNavigation().createPath(step, 1);
@@ -218,6 +310,9 @@ final class FollowOwnerGoal extends Goal {
     }
 
     private int nextAsk;
+    private double side;
+    private int sideUntil;
+    private double halt = STOP;
 
     private void makeWay(double distance) {
         if (blocked == BLOCKED + 1) {

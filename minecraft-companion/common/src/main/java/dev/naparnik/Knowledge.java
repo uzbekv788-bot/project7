@@ -19,6 +19,8 @@ public final class Knowledge {
 
     static {
         topic("ammo", "патрон", "порох", "пул", "ammo", "gunpowder", "bullet");
+        topic("golden_carrot", "золот морков", "морков", "самород", "golden carrot", "carrot", "nugget");
+        topic("golden_apple", "золот яблок", "яблок", "golden apple", "apple");
         topic("fire_resistance", "огнестойк", "огнеупор", "от лав", "fire resist", "against lava");
         topic("eye", "око", "глаз эндер", "глаз края", "eye ender", "ender eye");
         topic("pearl", "жемчуг", "перл", "эндермен", "эндермэн", "pearl", "enderman", "endermen");
@@ -48,6 +50,17 @@ public final class Knowledge {
         topic("food", "еда", "еду", "голод", "food", "hungry");
         topic("shield", "щит", "shield");
         topic("sleep", "ночь", "спать", "фантом", "night", "sleep", "phantom");
+        topic("totem", "тотем", "бессмерт", "totem", "undying");
+        topic("bucket", "ведр", "упасть", "падени", "bucket", "falling");
+        topic("fight", "драться", "сражаться", "бой", "крит", "fight", "combat", "critical");
+        topic("armor", "брон", "нагрудник", "armor", "armour", "chestplate");
+        topic("lava", "лав", "lava");
+        topic("skeleton", "скелет", "skeleton");
+        topic("spider", "паук", "паутин", "spider");
+        topic("warden", "вардан", "варден", "хранител", "warden", "deep dark");
+        topic("beacon", "маяк", "beacon");
+        topic("mending", "починк", "мендинг", "mending");
+        topic("list", "список", "списк", "list");
         topic("ore_key", "достать руд", "высоко", "отмет", "клавиш", "mark", "key");
         topic("death", "умр", "умер", "потеря вещ", "die", "death", "lose item");
     }

@@ -160,11 +160,10 @@ public final class Actions {
 
     private static void raid(CompanionEntity companion, Order order, String phrase) {
         boolean nether = companion.level().dimension() == Level.NETHER;
-        Place place = order == Order.RODS ? Place.FORTRESS : Place.WARPED_FOREST;
         if (order == Order.RODS && !nether) {
             refuse(companion, "only_nether");
-        } else if (nether && !RaidJob.isPromising(companion, order)) {
-            guide(companion, place, order); // nobody here, but he knows where they live
+        } else if (order == Order.PEARLS && nether && !RaidJob.isPromising(companion, order)) {
+            guide(companion, Place.WARPED_FOREST, order); // nobody here, but he knows where they live
         } else {
             order(companion, order, phrase);
         }
@@ -294,7 +293,7 @@ public final class Actions {
                 return;
             }
         }
-        if (world == Level.OVERWORLD && !list.lacks(kind -> kind != OreKind.POWDER && kind.isIn(world)) && !ProspectJob.isHuntingTime(companion)) {
+        if (world == Level.OVERWORLD && !list.lacks(kind -> kind.hunt() == null && kind.isIn(world)) && !ProspectJob.isHuntingTime(companion)) {
             companion.setOrder(Order.FOLLOW);
             companion.waitForNight();
             companion.say("powder_tonight", 0);

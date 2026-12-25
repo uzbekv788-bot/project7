@@ -2,10 +2,14 @@ package dev.naparnik.entity;
 
 import dev.naparnik.platform.Compat;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.animal.Animal;
@@ -52,6 +56,8 @@ final class CombatGoal extends Goal {
     @Nullable
     private Creeper creeper;
     private boolean cornered;
+    private int turnAt;
+    private float sidestep = 1.0F;
     /** Until then he fights hand to hand whatever he carries. */
     private int bladeUntil;
 
@@ -88,6 +94,9 @@ final class CombatGoal extends Goal {
         opponent = null;
         creeper = null;
         chooseWeapon();
+        if (companion.getOffhandItem().isEmpty()) {
+            Crafter.craftShield(companion);
+        }
     }
 
     @Override
@@ -147,7 +156,7 @@ final class CombatGoal extends Goal {
         if (dodgeCreeper()) {
             return;
         }
-        if (weapon == Weapon.MELEE && distance < 7.0D && companion.getHealth() < companion.getMaxHealth() * 0.3F && fled < 80) {
+        if (distance < (weapon == Weapon.MELEE ? 7.0D : 16.0D) && companion.getHealth() < companion.getMaxHealth() * 0.3F && fled < (companion.findSomethingToEat() ? 160 : 80)) {
             fled++;
             lowerShield();
             retreat(target); // catch a breath and eat, then come back
@@ -210,6 +219,9 @@ final class CombatGoal extends Goal {
         }
         boolean ready = distance <= reach + 0.6D && meleeCooldown == 0;
         boolean threatened = distance < reach + 1.5D && meleeCooldown > 3 || (target instanceof RangedAttackMob || target instanceof Blaze) && distance > reach + 0.6D;
+        if (!ready && meleeCooldown > 0 && distance < reach + 1.2D && circles(target, distance, reach)) {
+            pathTimer = Math.max(pathTimer, 2);
+        }
         if (threatened && !ready && companion.getOffhandItem().getItem() instanceof ShieldItem) {
             if (!companion.isUsingItem()) {
                 companion.startUsingItem(InteractionHand.OFF_HAND);
@@ -217,11 +229,14 @@ final class CombatGoal extends Goal {
         } else {
             lowerShield();
         }
+        if (distance <= reach + 1.4D && meleeCooldown == 4 && companion.onGround() && !companion.isInWater() && target.onGround()) {
+            companion.getJumpControl().jump(); // to come down on them with all his weight
+        }
         if (ready) {
             meleeCooldown = 13;
             companion.swing(InteractionHand.MAIN_HAND);
             stuck = 0;
-            if (companion.doHurtTarget(target)) {
+            if (strike(target)) {
                 if (companion.getMainHandItem().isDamageableItem()) {
                     Compat.damageHeldTool(companion);
                 }
@@ -230,6 +245,48 @@ final class CombatGoal extends Goal {
                 }
             }
         }
+    }
+
+    /** Hits half as hard again while he is coming down from a jump, like any player who knows how. */
+    private boolean strike(LivingEntity target) {
+        boolean falling = !companion.onGround() && companion.getDeltaMovement().y < 0.0D && !companion.isInWater() && !companion.onClimbable();
+        AttributeInstance damage = companion.getAttribute(Attributes.ATTACK_DAMAGE);
+        if (!falling || damage == null) {
+            return companion.doHurtTarget(target);
+        }
+        double base = damage.getBaseValue();
+        damage.setBaseValue(base + damage.getValue() * 0.5D);
+        boolean hit = companion.doHurtTarget(target);
+        damage.setBaseValue(base);
+        if (hit) {
+            companion.serverLevel().sendParticles(ParticleTypes.CRIT, target.getX(), target.getY(0.6D), target.getZ(), 10, 0.3D, 0.3D, 0.3D, 0.2D);
+        }
+        return hit;
+    }
+
+    /** Between two blows he does not stand there to be hit, but steps back and to one side. */
+    private boolean circles(LivingEntity target, double distance, double reach) {
+        if (!companion.onGround() || companion.isInWater() || companion.isUsingItem()) {
+            return false;
+        }
+        companion.getNavigation().stop();
+        dance(target, meleeCooldown > 6 && distance < reach + 0.4D ? -0.8F : meleeCooldown > 6 ? 0.0F : 0.6F, 0.7F);
+        return true;
+    }
+
+    /** Sideways steps, with his face to the enemy. Changes direction before anybody can get used to it. */
+    private void dance(LivingEntity target, float forward, float sideways) {
+        if (companion.tickCount > turnAt || companion.horizontalCollision && turnAt - companion.tickCount < 12) {
+            turnAt = companion.tickCount + 14 + companion.getRandom().nextInt(30);
+            sidestep = -sidestep;
+        }
+        companion.lookAt(target, 40.0F, 40.0F);
+        companion.getMoveControl().strafe(forward, sideways * sidestep);
+    }
+
+    /** Whoever shoots back would hit somebody who stands still. */
+    private static boolean isShooter(LivingEntity target) {
+        return target instanceof RangedAttackMob || target instanceof Blaze || target instanceof Ghast;
     }
 
     private void lowerShield() {
@@ -281,6 +338,9 @@ final class CombatGoal extends Goal {
             retreat(target);
         } else {
             companion.getNavigation().stop();
+            if (companion.onGround() && !companion.isInWater() && isShooter(target)) {
+                dance(target, distance < 7.0D ? -0.5F : 0.0F, 0.8F);
+            }
         }
         stuck = 0;
         if (weapon == Weapon.GUN) {

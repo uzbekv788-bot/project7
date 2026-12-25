@@ -1,5 +1,6 @@
 package dev.naparnik.job;
 
+import dev.naparnik.entity.Order;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.resources.ResourceKey;
@@ -19,7 +20,7 @@ import java.util.function.Predicate;
 public enum OreKind {
     DIAMOND(Items.DIAMOND, BlockTags.DIAMOND_ORES, -54, -64, 1),
     IRON(Items.RAW_IRON, BlockTags.IRON_ORES, 14, -8, 8),
-    GOLD(Items.RAW_GOLD, BlockTags.GOLD_ORES, -16, -50, 4),
+    GOLD(Items.RAW_GOLD, state -> state.is(BlockTags.GOLD_ORES) && !state.is(Blocks.NETHER_GOLD_ORE), World.OVERWORLD, -16, -50, 4), // the other one only gives nuggets
     COAL(Items.COAL, BlockTags.COAL_ORES, 44, 20, 8),
     COPPER(Items.RAW_COPPER, BlockTags.COPPER_ORES, 44, 24, 8),
     REDSTONE(Items.REDSTONE, BlockTags.REDSTONE_ORES, -54, -64, 8),
@@ -27,9 +28,13 @@ public enum OreKind {
     /** Everywhere in the Nether. */
     QUARTZ(Items.QUARTZ, state -> state.is(Blocks.NETHER_QUARTZ_ORE), World.NETHER, Integer.MIN_VALUE, Integer.MIN_VALUE, 8),
     /** Ancient debris: four pieces make an ingot. */
-    NETHERITE(Items.ANCIENT_DEBRIS, state -> state.is(Blocks.ANCIENT_DEBRIS), World.NETHER, 15, 10, 4),
+    NETHERITE(Items.ANCIENT_DEBRIS, state -> state.is(Blocks.ANCIENT_DEBRIS), World.NETHER, 15, 10, 1),
     /** Not in the ground, but in creepers and ghasts. */
-    POWDER(Items.GUNPOWDER, state -> false, World.BOTH, Integer.MIN_VALUE, Integer.MIN_VALUE, 8);
+    POWDER(Items.GUNPOWDER, state -> false, World.BOTH, Integer.MIN_VALUE, Integer.MIN_VALUE, 8),
+    /** For golden carrots. */
+    NUGGETS(Items.GOLD_NUGGET, state -> state.is(Blocks.NETHER_GOLD_ORE), World.NETHER, Integer.MIN_VALUE, Integer.MIN_VALUE, 8),
+    RODS(Items.BLAZE_ROD, state -> false, World.NETHER, Integer.MIN_VALUE, Integer.MIN_VALUE, 1),
+    PEARLS(Items.ENDER_PEARL, state -> false, World.NETHER, Integer.MIN_VALUE, Integer.MIN_VALUE, 1);
 
     private enum World { OVERWORLD, NETHER, BOTH }
 
@@ -85,6 +90,17 @@ public enum OreKind {
     /** Whether there is any of it in that world. */
     public boolean isIn(ResourceKey<Level> dimension) {
         return dimension == Level.OVERWORLD ? world != World.NETHER : dimension == Level.NETHER && world != World.OVERWORLD;
+    }
+
+    /** The order for those that somebody has to be killed for, or null. */
+    @Nullable
+    public Order hunt() {
+        return switch (this) {
+            case POWDER -> Order.POWDER;
+            case RODS -> Order.RODS;
+            case PEARLS -> Order.PEARLS;
+            default -> null;
+        };
     }
 
     /** Nobody walks past those. */

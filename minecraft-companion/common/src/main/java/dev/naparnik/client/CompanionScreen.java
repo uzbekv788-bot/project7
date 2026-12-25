@@ -41,7 +41,7 @@ public class CompanionScreen extends AbstractContainerScreen<CompanionMenu> {
     private boolean writingList;
     private boolean onAdventure;
     private static final OreKind[] OVERWORLD = {OreKind.DIAMOND, OreKind.IRON, OreKind.GOLD, OreKind.COAL, OreKind.COPPER, OreKind.REDSTONE, OreKind.LAPIS, OreKind.POWDER};
-    private static final OreKind[] NETHER = {OreKind.QUARTZ, OreKind.NETHERITE, OreKind.POWDER};
+    private static final OreKind[] NETHER = {OreKind.QUARTZ, OreKind.NETHERITE, OreKind.NUGGETS, OreKind.RODS, OreKind.PEARLS, OreKind.POWDER};
     private static final int ROW = 12;
     /** Which page of the list is open. */
     private boolean netherPage;

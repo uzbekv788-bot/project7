@@ -27,6 +27,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
@@ -43,9 +44,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.OpenDoorGoal;
-import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Creeper;
@@ -86,8 +85,12 @@ public class CompanionEntity extends PlatformCompanion {
     private final LavaGuard lava = new LavaGuard(this);
     private final NetherCare netherCare = new NetherCare(this);
     private final OwnerRescue rescue = new OwnerRescue(this);
-    /** He is after creepers or ghasts for the list. */
-    private boolean huntingPowder;
+    private final Mimic mimic = new Mimic(this);
+    private final Advice advice = new Advice(this);
+    private int turned;
+    /** Whom he is after for the list, as if he had been told to. */
+    @Nullable
+    private Order hunting;
     /** Powder is still missing on the list: he sets out for it when it gets dark. */
     private boolean waitingForNight;
     /** What the owner has pointed at. */
@@ -199,6 +202,7 @@ public class CompanionEntity extends PlatformCompanion {
     public CompanionEntity(EntityType<? extends CompanionEntity> type, Level level) {
         super(type, level);
         moveControl = new Steering(this);
+        lookControl = new Eyes(this);
         setPersistenceRequired();
         setCanPickUpLoot(false);
         for (EquipmentSlot slot : EquipmentSlot.values()) {
@@ -237,8 +241,8 @@ public class CompanionEntity extends PlatformCompanion {
         goalSelector.addGoal(5, new WorkGoal(this));
         goalSelector.addGoal(6, new FollowOwnerGoal(this));
         goalSelector.addGoal(7, new ExploreGoal(this));
-        goalSelector.addGoal(8, new LookAtPlayerGoal(this, Player.class, 8.0F));
-        goalSelector.addGoal(9, new RandomLookAroundGoal(this));
+        goalSelector.addGoal(8, new FidgetGoal(this));
+        goalSelector.addGoal(9, new GazeGoal(this));
     }
 
     // ------------------------------------------------------------------ accessors
@@ -473,7 +477,7 @@ public class CompanionEntity extends PlatformCompanion {
         anchor = blockPosition();
         targetY = Integer.MIN_VALUE;
         errand = null;
-        huntingPowder = false;
+        hunting = null;
         waitingForNight = false;
         helpKind = null;
         jobRevision++;
@@ -590,12 +594,18 @@ public class CompanionEntity extends PlatformCompanion {
         return wishes;
     }
 
-    public void setHuntingPowder(boolean hunting) {
-        huntingPowder = hunting;
+    public void setHunting(@Nullable Order hunt) {
+        hunting = hunt;
     }
 
-    boolean isHuntingPowder() {
-        return huntingPowder || order() == Order.POWDER;
+    /** Whom he hunts: what he has been told, or what is next on the list. */
+    Order hunt() {
+        return hunting != null ? hunting : order();
+    }
+
+    /** Whether there is anything left in his bag to get him back on his feet. */
+    public boolean findSomethingToEat() {
+        return findFood(true) >= 0;
     }
 
     /** Stays with the owner until it is dark enough for creepers. Any other order calls it off. */
@@ -791,7 +801,8 @@ public class CompanionEntity extends PlatformCompanion {
         gun.tick();
         scout.tick();
         care.tick();
-        copySneaking();
+        advice.tick();
+        mimic.tick();
         tickRecovery();
         if (tickCount % 10 == 0) {
             armHimself();
@@ -1154,15 +1165,28 @@ public class CompanionEntity extends PlatformCompanion {
         }
     }
 
-    /** Ducks when the owner sneaks. */
-    private void copySneaking() {
-        Player owner = owner();
-        boolean sneak = owner != null && owner.isShiftKeyDown() && order() == Order.FOLLOW && getTarget() == null && distanceToSqr(owner) < 256.0D;
-        if (sneak && getPose() == Pose.STANDING) {
-            setPose(Pose.CROUCHING);
-        } else if (!sneak && getPose() == Pose.CROUCHING) {
-            setPose(Pose.STANDING);
+    Mimic mimic() {
+        return mimic;
+    }
+
+    /** The owner looks him in the face. */
+    boolean isLookedAt(Player owner) {
+        return mimic.isLookedAt(owner);
+    }
+
+    /** The body follows the feet as smoothly as a player's, and not with a jerk like a monster's. */
+    @Override
+    protected float tickHeadTurn(float way, float step) {
+        yBodyRot += Mth.wrapDegrees(way - yBodyRot) * 0.3F;
+        float head = Mth.wrapDegrees(yHeadRot - yBodyRot);
+        boolean still = getX() == xo && getZ() == zo;
+        turned = still && Math.abs(head) > 12.0F ? turned + 1 : 0;
+        if (turned > 14) { // nobody keeps looking over his shoulder for long
+            yBodyRot += head * 0.12F;
+        } else if (Math.abs(head) > 50.0F) {
+            yBodyRot += head - Math.signum(head) * 50.0F;
         }
+        return Math.abs(head) >= 90.0F ? -step : step;
     }
 
     @Override

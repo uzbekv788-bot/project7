@@ -42,6 +42,10 @@ public final class ClientShow {
             list(minecraft);
             return;
         }
+        if ("live".equals(System.getenv("SELFTEST_ONLY"))) {
+            live(minecraft);
+            return;
+        }
         if ("lava".equals(System.getenv("SELFTEST_ONLY"))) {
             lava(minecraft);
             return;
@@ -112,6 +116,61 @@ public final class ClientShow {
                 CompanionEntity companion = Companions.loaded(minecraft.getSingleplayerServer().getPlayerList().getPlayers().get(0)).get(0);
                 dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT morning: time={} napping={} pose={} bed={}", companion.level().getDayTime() % 24000,
                         companion.isNapping(), companion.getPose(), companion.hands().count(stack -> stack.is(Items.RED_BED)));
+                dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
+                minecraft.stop();
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** How he behaves beside a real player who stands about, ducks, walks, runs and hops. */
+    private static void live(Minecraft minecraft) {
+        net.minecraft.client.Options keys = minecraft.options;
+        if (time == 60) {
+            server(minecraft, player -> {
+                ServerLevel level = player.serverLevel();
+                level.setDayTime(5000);
+                level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false, level.getServer());
+                player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                player.teleportTo(level, player.getX(), player.getY(), player.getZ(), 0.0F, 8.0F);
+                for (int i = 0; i < 2; i++) {
+                    var cow = net.minecraft.world.entity.EntityType.COW.create(level);
+                    cow.moveTo(player.getX() + 5 - i * 11, player.getY(), player.getZ() + 6);
+                    level.addFreshEntity(cow);
+                }
+                Companions.hire(player, null);
+            });
+        }
+        String act = time < 160 ? "" : time < 460 ? "stands" : time < 520 ? "ducks" : time < 580 ? "stands up" : time < 640 ? "ducks quickly" : time < 760 ? "walks" : time < 800 ? "stops"
+                : time < 900 ? "runs" : time < 1000 ? "stops again" : time < 1060 ? "hops" : time < 1500 ? "stands for long" : "";
+        keys.keyShift.setDown(act.equals("ducks") || act.equals("ducks quickly") && time % 10 < 5);
+        keys.keyUp.setDown(act.equals("walks") || act.equals("runs"));
+        keys.keySprint.setDown(act.equals("runs"));
+        keys.keyJump.setDown(act.equals("hops") && time % 14 < 3);
+        if (time == 1000) {
+            keys.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+        }
+        if (!act.isEmpty() && time % 2 == 0) {
+            int now = time;
+            net.minecraft.client.multiplayer.ClientLevel world = minecraft.level;
+            for (net.minecraft.world.entity.Entity entity : world.entitiesForRendering()) {
+                if (entity instanceof CompanionEntity him) {
+                    double dx = minecraft.player.getX() - him.getX();
+                    double dz = minecraft.player.getZ() - him.getZ();
+                    double toMe = Math.toDegrees(Math.atan2(dz, dx)) - 90.0D;
+                    dev.naparnik.Naparnik.LOG.info("SELFTEST LIVE {} [{}] body {} head {} pitch {} off me {} pose {} away {} at {} {} {} swing {}", now, act, (int) him.yBodyRot, (int) him.yHeadRot, (int) him.getXRot(),
+                            (int) Math.abs(net.minecraft.util.Mth.wrapDegrees(toMe - him.yHeadRot)), him.getPose(), String.format(java.util.Locale.ROOT, "%.1f", him.distanceTo(minecraft.player)),
+                            String.format(java.util.Locale.ROOT, "%.2f", him.getX()), String.format(java.util.Locale.ROOT, "%.2f", him.getY()), String.format(java.util.Locale.ROOT, "%.2f", him.getZ()), him.swinging);
+                }
+            }
+        }
+        switch (time) {
+            case 440 -> shot(minecraft, "live1_stands");
+            case 505 -> shot(minecraft, "live2_ducks");
+            case 640 -> keys.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT);
+            case 700, 730, 850, 880 -> shot(minecraft, "live3_walk" + time);
+            case 1510 -> {
                 dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
                 minecraft.stop();
             }
@@ -191,8 +250,10 @@ public final class ClientShow {
             case 260 -> pressPlus(minecraft, 3);
             case 290 -> shot(minecraft, "list2_page");
             case 291 -> press(minecraft, "naparnik.button.nether");
-            case 292 -> pressPlus(minecraft, 1);
-            case 293 -> pressPlus(minecraft, 0);
+            case 292, 294, 296, 298, 300, 302 -> pressPlus(minecraft, 1);
+            case 293, 295, 297, 299 -> pressPlus(minecraft, 0);
+            case 301, 303 -> pressPlus(minecraft, 2);
+            case 304, 305, 306, 307, 308, 309, 310 -> pressPlus(minecraft, 3);
             case 312 -> shot(minecraft, "list2_nether");
             case 313 -> press(minecraft, "naparnik.button.overworld");
             case 315 -> press(minecraft, "naparnik.action.collect");

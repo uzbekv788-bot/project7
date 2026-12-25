@@ -17,16 +17,20 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -66,6 +70,12 @@ public final class ProspectJob implements Job {
     /** From how far away he spots diamonds, and how far he digs for them. */
     private static final int SIGHT = 20;
     private static final int DETOURS = 5;
+    /** So many walks without finding anything, and he takes his pickaxe. */
+    private static final int LONG_STROLL = 10;
+    private static final int IDLE = 200;
+    /** How far he sees in a cave, and how many times he looks somewhere each time. */
+    private static final double VIEW = 40.0D;
+    private static final int GLANCES = 150;
 
     private final CompanionEntity companion;
     private final Hands hands;
@@ -121,12 +131,26 @@ public final class ProspectJob implements Job {
     /** After creepers or ghasts, for the powder on the list. */
     @Nullable
     private RaidJob hunt;
+    /** No pickaxe left, and nothing to make one of. */
+    private boolean pickless;
+    private int brokenBefore;
+    private int idleDigging;
+    @Nullable
+    private BlockPos stroll;
+    private int strolls;
+    private int nextStroll;
+    /** Where he has had a look already. */
+    private final List<BlockPos> seen = new ArrayList<>();
     /** Only a few steps aside to pick up some powder. */
     private boolean brief;
     /** He has looked for powder long enough and found nobody to take it from. */
-    private boolean huntedOut;
+    private final Set<OreKind> huntedOut = EnumSet.noneOf(OreKind.class);
+    @Nullable
+    private OreKind hunted;
     /** He has roamed the country, so there is no thread that would take him back. */
     private boolean roamed;
+    @Nullable
+    private Journey home;
 
     public ProspectJob(CompanionEntity companion) {
         this.companion = companion;
@@ -164,7 +188,22 @@ public final class ProspectJob implements Job {
     // ------------------------------------------------------------------ powder
 
     private boolean lacksPowder() {
-        return list() != null && list().missing(OreKind.POWDER, hands) > 0;
+        return lacks(OreKind.POWDER);
+    }
+
+    private boolean lacks(OreKind kind) {
+        return list() != null && kind.isIn(level.dimension()) && list().missing(kind, hands) > 0;
+    }
+
+    /** Whom he goes after next, for the list, or null if there is nobody to be had right now. */
+    @Nullable
+    private OreKind nextHunt() {
+        for (OreKind kind : new OreKind[]{OreKind.RODS, OreKind.PEARLS, OreKind.POWDER}) {
+            if (lacks(kind) && !huntedOut.contains(kind) && (kind != OreKind.POWDER || isHuntingTime(companion)) && (kind != OreKind.PEARLS || RaidJob.isPromising(companion, Order.PEARLS))) {
+                return kind;
+            }
+        }
+        return null;
     }
 
     /** Creepers come out at night, and sit in dark caves all day long. Ghasts are always about. */
@@ -173,15 +212,16 @@ public final class ProspectJob implements Job {
         return level.dimension() != Level.OVERWORLD || level.isNight() || Scout.isUnderground(level, companion.blockPosition());
     }
 
-    private void startHunt(boolean aside) {
+    private void startHunt(OreKind kind, boolean aside) {
         hands.stopDigging();
         companion.stopMakingWay();
         brief = aside;
-        hunt = RaidJob.forTheList(companion, list().missing(OreKind.POWDER, hands), aside);
-        companion.setHuntingPowder(!aside);
+        hunted = kind;
+        hunt = RaidJob.forTheList(companion, kind, list().missing(kind, hands), aside);
+        companion.setHunting(aside ? null : kind.hunt());
         stage = Stage.HUNT;
         if (!aside) {
-            companion.say(level.dimension() == Level.NETHER ? "powder_ghasts" : "powder_go", 1200);
+            companion.say(kind == OreKind.RODS ? "rods" : kind == OreKind.PEARLS ? "pearls" : level.dimension() == Level.NETHER ? "powder_ghasts" : "powder_go", 1200);
             thread.clear();
         }
     }
@@ -190,23 +230,25 @@ public final class ProspectJob implements Job {
         if (companion.tickCount % 20 == 0) {
             takeStock();
         }
-        if (!brief && rests()) {
+        if (!brief && hunted != OreKind.RODS && rests()) {
             return;
         }
-        if (lacksPowder() && hunt.tick()) {
+        if (lacks(hunted) && hunt.tick()) {
             return;
         }
         hunt = null;
-        companion.setHuntingPowder(false);
+        companion.setHunting(null);
         companion.stopMakingWay();
         if (brief) {
             stage = Stage.DIG; // and back to the face
             return;
         }
-        huntedOut = lacksPowder();
+        if (lacks(hunted)) {
+            huntedOut.add(hunted);
+        }
         roamed = true;
         site = null;
-        if (isAnythingToDig() && !companion.isStorageFull()) {
+        if ((isAnythingToDig() || nextHunt() != null) && !companion.isStorageFull()) {
             stage = Stage.SEEK;
         } else {
             goBack(false);
@@ -224,12 +266,13 @@ public final class ProspectJob implements Job {
     /** Something from the list that he can get here, and is able to. */
     private boolean isTodo(OreKind kind) {
         OreList list = list();
-        return list != null && kind.isIn(level.dimension()) && list.missing(kind, hands) > 0 && (kind != OreKind.NETHERITE || canDigDebris());
+        return list != null && kind.isIn(level.dimension()) && list.missing(kind, hands) > 0 && (kind != OreKind.NETHERITE || canDigDebris())
+                && !(pickless && kind.hunt() == null);
     }
 
     private boolean isAnythingToDig() {
         for (OreKind kind : OreKind.values()) {
-            if (kind != OreKind.POWDER && isTodo(kind)) {
+            if (kind.hunt() == null && isTodo(kind)) {
                 return true;
             }
         }
@@ -242,14 +285,15 @@ public final class ProspectJob implements Job {
 
     /** As far as this world goes, he is through with the list. */
     private boolean isThrough() {
-        return !isAnythingToDig() && (!lacksPowder() || huntedOut || !isHuntingTime(companion));
+        return !isAnythingToDig() && nextHunt() == null;
     }
 
     // ------------------------------------------------------------------ where to dig
 
     private void seek() {
-        if (lacksPowder() && !huntedOut && isHuntingTime(companion) && (!isAnythingToDig() || level.dimension() == Level.OVERWORLD && !Scout.isUnderground(level, companion.blockPosition()))) {
-            startHunt(false); // the night does not last
+        OreKind game = nextHunt();
+        if (game != null && (!isAnythingToDig() || level.dimension() == Level.OVERWORLD && !Scout.isUnderground(level, companion.blockPosition()))) {
+            startHunt(game, false); // the night does not last
             return;
         }
         if (list() != null && !isAnythingToDig() && !list().isComplete(hands)) {
@@ -274,6 +318,14 @@ public final class ProspectJob implements Job {
         }
         if (isRunningOutOfPickaxes()) { // and no trees anywhere to make one
             companion.say("no_pickaxe", 0);
+            if (list() != null && !pickless) { // a sword is enough for the rest of the list, and what he has got is not to be lost
+                pickless = true;
+                roamed = true;
+                if (nextHunt() == null) {
+                    goBack(false);
+                }
+                return;
+            }
             companion.wit().say(Voice.MAYBE_NOT);
             companion.setOrder(Order.FOLLOW);
             return;
@@ -295,6 +347,9 @@ public final class ProspectJob implements Job {
         }
         startMine();
         setOut();
+        if (level.dimension() == Level.NETHER && BlockSense.isRuinWall(level.getBlockState(companion.blockPosition().below()))) {
+            intoTheRock();
+        }
     }
 
     private void startMine() {
@@ -366,7 +421,7 @@ public final class ProspectJob implements Job {
         int below = Integer.MIN_VALUE;
         int above = Integer.MAX_VALUE;
         for (OreKind kind : OreKind.values()) {
-            if (kind == OreKind.POWDER || !isTodo(kind)) {
+            if (kind.hunt() != null || !isTodo(kind)) {
                 continue;
             }
             OreKind first = kind.needsIronPickaxe() && !iron ? OreKind.IRON : kind; // iron for a pickaxe comes first
@@ -448,8 +503,11 @@ public final class ProspectJob implements Job {
         if (prize == null && companion.tickCount % 40 == 0 && canDigDiamonds()) {
             lookForDiamonds();
         }
+        if (strolls()) {
+            return;
+        }
         if (companion.tickCount % 20 == 10 && seesPowder()) {
-            startHunt(true);
+            startHunt(OreKind.POWDER, true);
             return;
         }
         if (prize != null && !mine.isDiggingOre() && !resuming) {
@@ -462,6 +520,12 @@ public final class ProspectJob implements Job {
         }
         remember();
         throwRubbleAway();
+        if (hands.broken() != brokenBefore || companion.getTarget() != null) {
+            brokenBefore = hands.broken();
+            idleDigging = 0;
+        } else if (++idleDigging > IDLE && intoTheRock()) {
+            return;
+        }
         if (companion.tickCount % 20 == 0) {
             takeStock();
             if (isRunningOutOfPickaxes() && !mine.hasMore()) {
@@ -492,6 +556,130 @@ public final class ProspectJob implements Job {
             companion.setWorkDirection(Direction.Plane.HORIZONTAL.getRandomDirection(companion.getRandom()));
             startMine();
         }
+    }
+
+    /** He walks up and down an old corridor or a cave without breaking anything: off to where there is rock to dig in. */
+    private boolean intoTheRock() {
+        idleDigging = 0;
+        BlockPos feet = companion.blockPosition();
+        BlockPos best = outside(feet);
+        strolls = best == null ? strolls : 0;
+        for (int i = 0; i < 200 && best == null; i++) { // no way out: straight through the wall, but rather not through the roof
+            BlockPos pos = feet.offset(companion.getRandom().nextInt(65) - 32, companion.getRandom().nextInt(7) - 3, companion.getRandom().nextInt(65) - 32);
+            best = BlockSense.isReady(level, pos) && isRock(pos) ? pos : null;
+        }
+        for (int i = 0; i < 200 && best == null; i++) {
+            BlockPos pos = feet.offset(companion.getRandom().nextInt(65) - 32, companion.getRandom().nextInt(17) - 8, companion.getRandom().nextInt(65) - 32);
+            best = BlockSense.isReady(level, pos) && isRock(pos) ? pos : null;
+        }
+        if (best == null) {
+            return false;
+        }
+        aside = true;
+        landing = best;
+        trek = new Trek(companion);
+        stage = Stage.CLIMB;
+        return true;
+    }
+
+    /** The nearest natural ground he can simply walk to. */
+    @Nullable
+    private BlockPos outside(BlockPos feet) {
+        for (int i = 0; i < 40; i++) {
+            double angle = companion.getRandom().nextDouble() * Math.PI * 2.0D;
+            double far = 8.0D + i * 0.9D;
+            BlockPos pos = Fortress.standable(companion.serverLevel(), feet.offset((int) (Math.cos(angle) * far), companion.getRandom().nextInt(13) - 6, (int) (Math.sin(angle) * far)));
+            if (!BlockSense.isReady(level, pos) || !BlockSense.isNatural(level.getBlockState(pos.below())) || !BlockSense.isFloor(level, pos.below()) || !BlockSense.isOpen(level, pos)) {
+                continue;
+            }
+            Path path = hands.pathTo(pos);
+            if (path != null && path.canReach()) {
+                return pos;
+            }
+        }
+        return null;
+    }
+
+    private boolean isRock(BlockPos center) {
+        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-3, -1, -3), center.offset(3, 2, 3))) {
+            BlockState state = level.getBlockState(pos);
+            if (state.isAir() || !BlockSense.isNatural(state) || !state.getFluidState().isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** In the Nether the ore sits on the walls in plain view: he walks through the caves with his eyes open before he digs any tunnels. */
+    private boolean strolls() {
+        boolean wanted = level.dimension() == Level.NETHER && !isTodo(OreKind.NETHERITE) && (isTodo(OreKind.QUARTZ) || isTodo(OreKind.NUGGETS));
+        if (!wanted || prize != null || mine.isDiggingOre() || strolls >= LONG_STROLL || companion.tickCount < nextStroll || companion.isStorageFull()) {
+            stroll = null;
+            return false;
+        }
+        remember();
+        if (companion.tickCount % 10 == 0) {
+            takeStock();
+            lookAround();
+            if (prize == null && companion.tickCount % 40 == 0) {
+                lookForDiamonds();
+            }
+            if (mine.hasMore() || prize != null) {
+                strolls = Math.max(0, strolls - 3);
+                stroll = null;
+                digHere();
+                return false;
+            }
+        }
+        if (stroll == null || hands.walkTo(stroll, 2.5D) != Hands.Walk.MOVING) {
+            stroll = openPlace();
+            companion.setAnchor(companion.blockPosition());
+            if (stroll == null) { // has been everywhere around here: digs for a while and tries again from there
+                seen.clear();
+                nextStroll = companion.tickCount + 600;
+                digHere();
+                return false;
+            }
+            strolls++;
+        }
+        return true;
+    }
+
+    /** Lets his eyes wander over the walls of the cave: what he sees is what a player would see from there. */
+    private void lookAround() {
+        RandomSource random = companion.getRandom();
+        Vec3 eyes = companion.getEyePosition();
+        for (int i = 0; i < GLANCES; i++) {
+            Vec3 way = Vec3.directionFromRotation(random.nextFloat() * 85.0F - 50.0F, random.nextFloat() * 360.0F);
+            BlockHitResult hit = level.clip(new ClipContext(eyes, eyes.add(way.scale(VIEW)), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, companion));
+            BlockPos pos = hit.getBlockPos();
+            if (hit.getType() == HitResult.Type.BLOCK && isInTheOpen(level.getBlockState(pos)) && !tried.contains(pos)
+                    && (prize == null || pos.distSqr(companion.blockPosition()) < prize.distSqr(companion.blockPosition()))) {
+                prize = pos;
+            }
+        }
+    }
+
+    /** Some way off through the cave, where he can simply walk. */
+    @Nullable
+    private BlockPos openPlace() {
+        BlockPos feet = companion.blockPosition();
+        Player owner = companion.owner();
+        for (int i = 0; i < 24; i++) {
+            double angle = companion.getRandom().nextDouble() * Math.PI * 2.0D;
+            double far = 14.0D + companion.getRandom().nextInt(16);
+            BlockPos pos = Fortress.standable(companion.serverLevel(), feet.offset((int) (Math.cos(angle) * far), companion.getRandom().nextInt(9) - 4, (int) (Math.sin(angle) * far)));
+            if (!BlockSense.isReady(level, pos) || !BlockSense.isFloor(level, pos.below()) || seen.stream().anyMatch(place -> place.closerThan(pos, 9.0D))
+                    || owner != null && pos.distSqr(owner.blockPosition()) > 90.0D * 90.0D) {
+                continue;
+            }
+            Path path = hands.pathTo(pos);
+            if (path != null && path.canReach()) {
+                seen.add(pos);
+                return pos;
+            }
+        }
+        return null;
     }
 
     /** There is no way on from here: up and a good distance to one side. False if that has not helped several times in a row. */
@@ -537,7 +725,9 @@ public final class ProspectJob implements Job {
     private void setOutForPrize() {
         companion.stopMakingWay();
         hands.stopDigging();
-        need = Math.min(64, 8 + (int) (1.5D * Math.sqrt(prize.distSqr(companion.blockPosition()))));
+        Path way = hands.pathTo(prize);
+        boolean easy = way != null && way.getEndNode() != null && way.getEndNode().asBlockPos().closerThan(prize, 4.0D);
+        need = easy ? 0 : Math.min(64, 8 + (int) (1.5D * Math.sqrt(prize.distSqr(companion.blockPosition()))));
         stage = Stage.FETCH;
         time = 0;
         trek = new Trek(companion);
@@ -557,11 +747,11 @@ public final class ProspectJob implements Job {
         SectionPos.betweenClosedStream(SectionPos.of(feet.offset(-SIGHT, -SIGHT, -SIGHT)).x(), SectionPos.of(feet.offset(-SIGHT, -SIGHT, -SIGHT)).y(), SectionPos.of(feet.offset(-SIGHT, -SIGHT, -SIGHT)).z(),
                 SectionPos.of(feet.offset(SIGHT, SIGHT, SIGHT)).x(), SectionPos.of(feet.offset(SIGHT, SIGHT, SIGHT)).y(), SectionPos.of(feet.offset(SIGHT, SIGHT, SIGHT)).z()).forEach(part -> {
             if (level.getChunkSource().getChunkNow(part.x(), part.z()) == null || part.y() < level.getMinSection() || part.y() >= level.getMaxSection()
-                    || !level.getChunk(part.x(), part.z()).getSection(level.getSectionIndexFromSectionY(part.y())).maybeHas(ProspectJob::isDiamond)) {
+                    || !level.getChunk(part.x(), part.z()).getSection(level.getSectionIndexFromSectionY(part.y())).maybeHas(this::isInTheOpen)) {
                 return;
             }
             for (BlockPos pos : BlockPos.betweenClosed(part.origin(), part.origin().offset(15, 15, 15))) {
-                if (isDiamond(level.getBlockState(pos)) && pos.closerThan(feet, prize == null ? SIGHT : Math.sqrt(prize.distSqr(feet))) && !tried.contains(pos)
+                if (isInTheOpen(level.getBlockState(pos)) && pos.closerThan(feet, prize == null ? SIGHT : Math.sqrt(prize.distSqr(feet))) && !tried.contains(pos)
                         && BlockSense.isExposed(level, pos) && hands.obstacleTo(pos) == null) {
                     prize = pos.immutable();
                 }
@@ -569,9 +759,10 @@ public final class ProspectJob implements Job {
         });
     }
 
-    private static boolean isDiamond(BlockState state) {
+    /** What he goes for from across a cave. */
+    private boolean isInTheOpen(BlockState state) {
         OreKind kind = OreKind.of(state);
-        return kind != null && kind.isTreasure();
+        return kind != null && (kind.isTreasure() || level.dimension() == Level.NETHER && isTodo(kind));
     }
 
     /** Cuts his way to it, however it may be hidden. */
@@ -833,7 +1024,9 @@ public final class ProspectJob implements Job {
         }
         if (roamed) {
             trek = trek == null ? new Trek(companion) : trek;
-            if (!trek.toOwner(owner)) {
+            boolean far = level.dimension() == Level.NETHER && companion.distanceTo(owner) > (home == null ? 64.0F : 32.0F);
+            home = far && home == null ? new Journey(companion) : home;
+            if (!(far ? home.to(owner.blockPosition(), 24.0D) == Hands.Walk.MOVING : trek.toOwner(owner))) {
                 companion.goToOwner();
             }
             return;
@@ -993,9 +1186,15 @@ public final class ProspectJob implements Job {
         if (level.dimension() == Level.NETHER && list.lacks(kind -> kind == OreKind.NETHERITE) && !canDigDebris()) {
             companion.say("need_diamond_pickaxe", 0);
         }
+        if (level.dimension() == Level.NETHER && list.lacks(kind -> kind == OreKind.PEARLS)) {
+            companion.say("pearls_together", 0);
+        }
+        if (level.dimension() == Level.NETHER && list.lacks(kind -> kind == OreKind.RODS)) {
+            companion.say(level.getDifficulty() == Difficulty.PEACEFUL ? "peaceful_world" : "no_blazes", 0);
+        }
         companion.setOrder(Order.FOLLOW);
         if (powder && level.dimension() == Level.OVERWORLD) {
-            companion.say(huntedOut ? "powder_tomorrow" : "powder_tonight", 0);
+            companion.say(huntedOut.contains(OreKind.POWDER) ? "powder_tomorrow" : "powder_tonight", 0);
             companion.waitForNight();
         } else if (powder) {
             companion.say("powder_no_ghasts", 0);
@@ -1003,7 +1202,7 @@ public final class ProspectJob implements Job {
     }
 
     private static boolean isGoods(ItemStack stack) {
-        return ItemSense.isMined(stack) || stack.is(Items.GUNPOWDER);
+        return ItemSense.isMined(stack) || stack.is(Items.GUNPOWDER) || stack.is(Items.BLAZE_ROD) || stack.is(Items.ENDER_PEARL);
     }
 
     private Map<Item, Integer> parcel() {
@@ -1050,6 +1249,9 @@ public final class ProspectJob implements Job {
             companion.say("prospect_brought", 0, list);
             if (given.containsKey(Items.ANCIENT_DEBRIS)) {
                 companion.say("debris_how", 6000);
+            }
+            if (given.getOrDefault(Items.GOLD_NUGGET, 0) >= 8) {
+                companion.say("nuggets_how", 6000);
             }
         } else {
             if (noRoom || !isThrough()) {

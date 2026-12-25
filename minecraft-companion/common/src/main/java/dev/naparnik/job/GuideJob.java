@@ -22,7 +22,6 @@ public final class GuideJob implements Job {
     private static final double CLOSE = 8.0D;
     /** He may go back so far for more stones. */
     private static final double FAR_BEHIND = 90.0D;
-    private static final int STAGE = 30;
 
     private final CompanionEntity companion;
     private final Hands hands;
@@ -190,33 +189,12 @@ public final class GuideJob implements Job {
     private BlockPos nextStage(BlockPos feet) {
         Vec3 way = Vec3.atCenterOf(goal.subtract(feet)).multiply(1.0D, 0.0D, 1.0D);
         double length = way.length();
-        if (length < STAGE + 6) {
+        if (length < Journey.STAGE + 6) {
             BlockPos part = refined ? null : place.nearestPart(level, goal, feet);
             refined = true;
             goal = part == null ? goal : part;
             return goal;
         }
-        double turn = detour == 0 ? 0.0D : (detour % 2 == 0 ? 0.7D : -0.7D) * ((detour + 1) / 2);
-        Vec3 step = way.normalize().yRot((float) turn).scale(STAGE);
-        BlockPos ahead = feet.offset((int) step.x, 0, (int) step.z);
-        if (!BlockSense.isReady(level, ahead)) {
-            return ahead;
-        }
-        if (!level.dimensionType().hasCeiling()) {
-            return level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, ahead);
-        }
-        for (int off = 0; off <= 14; off++) {
-            for (int sign = 1; sign >= -1; sign -= 2) {
-                BlockPos pos = ahead.above(off * sign);
-                if (pos.getY() > level.getSeaLevel() + 2 && pos.getY() < 112 && isStandable(level, pos)) {
-                    return pos;
-                }
-            }
-        }
-        return ahead.atY(Math.max(ahead.getY(), level.getSeaLevel() + 4));
-    }
-
-    private static boolean isStandable(Level level, BlockPos pos) {
-        return BlockSense.isFloor(level, pos.below()) && BlockSense.isOpen(level, pos) && BlockSense.isOpen(level, pos.above());
+        return Journey.ahead(level, feet, goal, detour);
     }
 }

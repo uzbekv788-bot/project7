@@ -64,17 +64,18 @@ public enum Place {
     @Nullable
     static BlockPos partOf(StructureStart start, BlockPos from) {
         BlockPos best = null;
+        BlockPos throne = null;
         for (StructurePiece piece : start.getPieces()) {
             BoundingBox box = piece.getBoundingBox();
             BlockPos center = new BlockPos((box.minX() + box.maxX()) / 2, box.minY() + Math.min(4, box.getYSpan() / 2), (box.minZ() + box.maxZ()) / 2);
             if (piece.getType() == StructurePieceType.NETHER_FORTRESS_MONSTER_THRONE) {
-                return center; // that is where the blazes come from
+                throne = throne == null || center.distSqr(from) < throne.distSqr(from) ? center : throne; // that is where the blazes come from
             }
             if (best == null || center.distSqr(from) < best.distSqr(from)) {
                 best = center;
             }
         }
-        return best;
+        return throne != null ? throne : best;
     }
 
     /** Whether somebody standing here has arrived. */

@@ -25,11 +25,55 @@ final class ListTest {
     }
 
     static void nether() {
+        if (System.getenv("ONLY_NUGGETS") != null) {
+            nuggets();
+            return;
+        }
         fromTheNether();
         withoutPickaxe();
         nothingHere();
         ghasts();
         snatches();
+        rodsOnHisOwn();
+        nuggets();
+    }
+
+    /** The owner stands much too far away for the spawner to notice them. */
+    private static void rodsOnHisOwn() {
+        BlockPos feet = AdventureTest.room();
+        BlockPos cage = feet.offset(20, 1, 20);
+        SelfTest.level.setBlock(cage, Blocks.SPAWNER.defaultBlockState(), 3);
+        ((net.minecraft.world.level.block.entity.SpawnerBlockEntity) SelfTest.level.getBlockEntity(cage)).getSpawner().setEntityId(EntityType.BLAZE, SelfTest.level, SelfTest.level.getRandom(), cage);
+        ServerPlayer owner = AdventureTest.golden(feet.offset(-20, 0, -20), "away");
+        owner.setOnGround(true);
+        CompanionEntity companion = SelfTest.hire(owner);
+        AdventureTest.armUp(companion);
+        companion.wishes().want(OreKind.RODS, 2);
+        SelfTest.CASES.add(new SelfTest.Case("gets blaze rods while the owner is far from the spawner", 5600, () -> {
+            if (SelfTest.time == 30) {
+                Actions.collect(companion, owner);
+            }
+            SelfTest.dbg("RODS " + companion.wishes().write(null), companion);
+            return owner.getInventory().countItem(Items.BLAZE_ROD) >= 2 && companion.order() == Order.FOLLOW;
+        }, () -> SelfTest.describe(companion) + " owner has " + owner.getInventory().countItem(Items.BLAZE_ROD)));
+    }
+
+    private static void nuggets() {
+        BlockPos feet = AdventureTest.room();
+        SelfTest.fill(feet.offset(16, 1, -2), feet.offset(16, 2, 0), Blocks.NETHER_GOLD_ORE.defaultBlockState());
+        SelfTest.fill(feet.offset(17, 0, -6), feet.offset(22, 6, 6), Blocks.NETHERRACK.defaultBlockState());
+        ServerPlayer owner = AdventureTest.golden(feet.offset(-6, 0, 0), "gardener");
+        owner.setOnGround(true);
+        CompanionEntity companion = SelfTest.hire(owner);
+        companion.storage().addItem(new ItemStack(Items.STICK, 24));
+        SelfTest.CASES.add(new SelfTest.Case("sees gold across the cave and brings the nuggets", 2400, () -> {
+            if (SelfTest.time == 30) {
+                dev.naparnik.ChatEar.hear(owner, "bring 8 gold nuggets");
+                SelfTest.check("nuggets in the chat", companion.wishes().wanted(OreKind.NUGGETS) == 8 && companion.wishes().wanted(OreKind.GOLD) == 0 && companion.order() == Order.PROSPECT);
+            }
+            SelfTest.dbg("NUGGETS " + companion.wishes().write(null) + " gold " + dev.naparnik.entity.BlockSense.path(SelfTest.level.getBlockState(feet.offset(16, 1, -1))) + " can " + companion.hands().canHarvest(Blocks.NETHER_GOLD_ORE.defaultBlockState()), companion);
+            return owner.getInventory().countItem(Items.GOLD_NUGGET) >= 8 && companion.order() == Order.FOLLOW;
+        }, () -> SelfTest.describe(companion) + " owner has " + owner.getInventory().countItem(Items.GOLD_NUGGET)));
     }
 
     static void powder() {

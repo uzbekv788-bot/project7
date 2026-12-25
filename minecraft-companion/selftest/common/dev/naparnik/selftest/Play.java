@@ -288,6 +288,25 @@ final class Play {
             then("the end", null, Mood.STILL, 100, never);
             return;
         }
+        if (String.valueOf(System.getenv("PLAY_SCRIPT")).startsWith("nether-rods")) {
+            then("arrives", null, Mood.STILL, 100, never);
+            if ("nether-rods-inside".equals(System.getenv("PLAY_SCRIPT"))) { // they have found the fortress by themselves, and call him
+                when("in the fortress", Mood.STILL, 100, () -> {
+                    BlockPos inside = dev.naparnik.job.FortressProbe.corridorAwayFromTheBlazes((net.minecraft.server.level.ServerLevel) level, owner.blockPosition());
+                    owner.setPos(inside.getX() + 0.5D, inside.getY(), inside.getZ() + 0.5D);
+                    pat.teleportTo(inside.getX() + 0.5D, inside.getY(), inside.getZ() + 0.5D);
+                });
+            }
+            then("rods", Action.RODS, "nether-rods-inside".equals(System.getenv("PLAY_SCRIPT")) ? Mood.OWN_BUSINESS : Mood.STILL, 16000, () -> pat.order() == Order.FOLLOW);
+            when("write the list", Mood.STILL, 20, () -> {
+                wants.clear();
+                wants.put(OreKind.NUGGETS, 16);
+                wants.put(OreKind.RODS, 5);
+            });
+            then("nuggets and rods from the list", Action.COLLECT, Mood.STILL, 16000, () -> pat.order() == Order.FOLLOW);
+            then("the end", null, Mood.STILL, 100, never);
+            return;
+        }
         if ("nether-list".equals(System.getenv("PLAY_SCRIPT"))) {
             then("arrives", null, Mood.STILL, 100, never);
             when("gets a diamond pickaxe", Mood.STILL, 20, () -> {

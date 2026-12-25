@@ -80,7 +80,7 @@ final class TargetPicker {
     }
 
     private boolean isHunting() {
-        return companion.order() == Order.HUNT || companion.order() == Order.RODS || companion.order() == Order.PEARLS || companion.isHuntingPowder();
+        return companion.hunt() == Order.HUNT || companion.hunt() == Order.RODS || companion.hunt() == Order.PEARLS || companion.hunt() == Order.POWDER;
     }
 
     /** The owner attacks somebody: join in. Golems are fair game too if the owner started it. */
@@ -190,7 +190,7 @@ final class TargetPicker {
 
     @Nullable
     private LivingEntity nearestGame() {
-        if (companion.isHuntingPowder() && companion.level().dimension() == Level.NETHER) {
+        if (companion.hunt() == Order.POWDER && companion.level().dimension() == Level.NETHER) {
             return companion.level().getEntitiesOfClass(Ghast.class, companion.getBoundingBox().inflate(GIVE_UP - 2.0D),
                             ghast -> isHuntable(ghast) && companion.getSensing().hasLineOfSight(ghast) && companion.gun().findUsableGun(ghast) != -2)
                     .stream().min(Comparator.comparingDouble(companion::distanceToSqr)).orElse(null);
@@ -201,10 +201,11 @@ final class TargetPicker {
     }
 
     boolean isHuntable(Mob mob) {
-        return mob.isAlive() && isAllowed(mob) && !isIgnored(mob) && switch (companion.order()) {
+        return mob.isAlive() && isAllowed(mob) && !isIgnored(mob) && switch (companion.hunt()) {
             case RODS -> mob instanceof Blaze;
             case PEARLS -> mob instanceof EnderMan && (companion.distanceTo(mob) < 6.0F || ((Mob) mob).getTarget() == companion); // the others come when he looks at them
-            case POWDER, PROSPECT -> companion.isHuntingPowder() && (mob instanceof Creeper || mob instanceof Ghast);
+            case POWDER -> mob instanceof Creeper || mob instanceof Ghast;
+            case PROSPECT -> false;
             default -> isGame(mob);
         };
     }

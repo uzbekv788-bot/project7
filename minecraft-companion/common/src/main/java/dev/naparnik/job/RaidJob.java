@@ -8,8 +8,11 @@ import dev.naparnik.entity.Hands;
 import dev.naparnik.entity.Order;
 import dev.naparnik.entity.Voice;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.Difficulty;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.player.Player;
@@ -25,9 +28,12 @@ import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -35,8 +41,6 @@ import java.util.Set;
 public final class RaidJob extends TripJob {
     private static final double SIGHT = 56.0D;
     private static final double CLOSE = 20.0D;
-    /** A spawner only works with a player this close to it. */
-    private static final double SPAWNER_REACH = 15.0D;
     /** He sees an enderman's eyes from as far as they see his. */
     private static final double STARE = 48.0D;
     /** He gives up after so many ticks without meeting anybody. */
@@ -44,6 +48,22 @@ public final class RaidJob extends TripJob {
     private static final int LONG_WAIT = 2400;
 
     private final Order order;
+    private final SpawnerWatch watch = new SpawnerWatch();
+    @Nullable
+    private Fortress fortress;
+    /** Hundreds of blocks to the next fortress. */
+    @Nullable
+    private Journey journey;
+    @Nullable
+    private PlaceSearch search;
+    @Nullable
+    private BlockPos far;
+    /** Through the corridors of the fortress to where the blazes are. */
+    private final ArrayDeque<BlockPos> route = new ArrayDeque<>();
+    @Nullable
+    private BlockPos throne;
+    private final Set<BlockPos> empty = new HashSet<>();
+    private boolean resting;
     private final EnderBait bait;
     private final Item trophy;
     private final int enough;
@@ -80,8 +100,8 @@ public final class RaidJob extends TripJob {
     }
 
     /** So much powder for the list, or only what is lying about. */
-    static RaidJob forTheList(CompanionEntity companion, int missing, boolean brief) {
-        return new RaidJob(companion, Order.POWDER, companion.hands().count(stack -> stack.is(Items.GUNPOWDER)) + missing, brief);
+    static RaidJob forTheList(CompanionEntity companion, OreKind kind, int missing, boolean brief) {
+        return new RaidJob(companion, kind.hunt(), companion.hands().count(stack -> stack.is(kind.item)) + missing, brief);
     }
 
     private RaidJob(CompanionEntity companion, Order order, int enough, boolean brief) {
@@ -98,7 +118,7 @@ public final class RaidJob extends TripJob {
 
     @Override
     protected String doing() {
-        return order + " " + gained(stack -> stack.is(trophy)) + "/" + enough + " goal " + goal + " spawner " + spawner + " waited " + waited;
+        return order + (resting ? " resting" : "") + (spawner != null ? "" : journey != null ? " " + journey : throne != null ? " throne " + throne.toShortString() + " parts " + route.size() + " " + trek : "") + " " + gained(stack -> stack.is(trophy)) + "/" + enough + " goal " + goal + " spawner " + spawner + " waited " + waited;
     }
 
     @Override
@@ -120,6 +140,9 @@ public final class RaidJob extends TripJob {
 
     @Override
     protected boolean work() {
+        if (spawner != null) {
+            watch.tick(companion, spawner);
+        }
         if (companion.getTarget() != null) {
             lastLuck = companion.tickCount;
             goal = null;
@@ -129,6 +152,9 @@ public final class RaidJob extends TripJob {
         }
         if (pause > 0) {
             pause--;
+            return true;
+        }
+        if (order == Order.RODS && rests()) {
             return true;
         }
         if (collect()) {
@@ -142,11 +168,22 @@ public final class RaidJob extends TripJob {
             lastGain = gain;
             lastLuck = companion.tickCount; // a good place
         }
-        if (gained(stack -> stack.is(trophy)) >= enough || companion.isStorageFull() || !aside && companion.getHealth() < companion.getMaxHealth() * 0.3F && goBack()) {
+        if (gained(stack -> stack.is(trophy)) >= enough || companion.isStorageFull() || !aside && order != Order.RODS && companion.getHealth() < companion.getMaxHealth() * 0.3F && goBack()) {
             return !aside && (goBack() || giveUp("full"));
         }
         if (order == Order.PEARLS && lure()) {
             return true;
+        }
+        if (order == Order.RODS && spawner == null) {
+            if (level.getDifficulty() == Difficulty.PEACEFUL) {
+                return !aside && giveUp("peaceful_world");
+            }
+            Mob blaze = nearest();
+            boolean here = blaze != null && blaze.distanceTo(companion) < 32.0F && companion.hasLineOfSight(blaze);
+            Hands.Walk walk = here ? Hands.Walk.ARRIVED : goToTheBlazes();
+            if (walk != Hands.Walk.ARRIVED) {
+                return walk == Hands.Walk.MOVING || !aside && giveUp("no_blazes");
+            }
         }
         if (goal == null || companion.tickCount > goalUntil) {
             Mob game = isWatchingTheSky() ? null : nearest();
@@ -170,6 +207,122 @@ public final class RaidJob extends TripJob {
             pause = 10;
         }
         return true;
+    }
+
+    /** Too badly hurt to go on: out of sight of the spawner first, then something to eat. Nobody runs home with one rod. */
+    private boolean rests() {
+        float health = companion.getHealth() / companion.getMaxHealth();
+        resting = health < (resting ? 0.8F : 0.4F) && companion.findSomethingToEat() || health < (resting ? 0.55F : 0.25F);
+        if (!resting) {
+            return false;
+        }
+        if (spawner != null && spawner.closerThan(companion.blockPosition(), 18.0D)) {
+            if (cover == null || cover.closerThan(spawner, 17.0D)) {
+                cover = findCover();
+            }
+            if (cover != null && hands.walkTo(cover, 1.5D) != Hands.Walk.STUCK) {
+                return true;
+            }
+        }
+        companion.getNavigation().stop();
+        return true;
+    }
+
+    @Nullable
+    private BlockPos cover;
+
+    /** Round the corner, where the spawner does not notice him any more. */
+    @Nullable
+    private BlockPos findCover() {
+        for (int i = 0; i < 12; i++) {
+            Vec3 away = DefaultRandomPos.getPosAway(companion, 24, 6, Vec3.atCenterOf(spawner));
+            if (away != null && !spawner.closerToCenterThan(away, 17.5D)) {
+                return BlockPos.containing(away);
+            }
+        }
+        return null;
+    }
+
+    /** To the spawner, wherever the nearest one may be. STUCK if there is none he could get to. */
+    private Hands.Walk goToTheBlazes() {
+        ServerLevel world = companion.serverLevel();
+        BlockPos feet = companion.blockPosition();
+        if (fortress == null && companion.tickCount % 20 == 0 || fortress == null && journey == null) {
+            fortress = Fortress.around(world, feet);
+            if (fortress != null) {
+                journey = null;
+                throne = null;
+                companion.say("rods_fortress", 1200);
+            }
+        }
+        BlockPos cage = findSpawner(level, feet);
+        if (cage != null && (cage.closerThan(feet, 12.0D) || fortress == null || throne == null && !empty.isEmpty())) {
+            spawner = cage;
+            route.clear();
+            companion.stopMakingWay();
+            return Hands.Walk.ARRIVED;
+        }
+        if (fortress == null) {
+            return travel(world);
+        }
+        if (throne == null) {
+            throne = fortress.thrones(feet).stream().filter(place -> !empty.contains(place)).findFirst().orElse(null);
+            if (throne == null) {
+                return Hands.Walk.STUCK; // somebody has broken them all
+            }
+            route.clear();
+            route.addAll(fortress.route(feet, throne));
+        }
+        if (route.isEmpty() || throne.closerThan(feet, 7.0D)) {
+            empty.add(throne);
+            throne = null;
+            return Hands.Walk.MOVING;
+        }
+        if (companion.tickCount % 20 == 0 && companion.onGround()) {
+            takeShortCut(world);
+        }
+        if (trek.to(Fortress.standable(world, route.peek()), route.size() == 1 ? 4.0D : 3.5D) != Hands.Walk.MOVING) {
+            route.poll(); // or he could not get there, but perhaps to the next one
+        }
+        return Hands.Walk.MOVING;
+    }
+
+    /** Goes straight for the furthest part he can simply walk to. */
+    private void takeShortCut(ServerLevel world) {
+        List<BlockPos> parts = new ArrayList<>(route);
+        for (int i = Math.min(4, parts.size() - 1); i > 0; i--) {
+            BlockPos part = Fortress.standable(world, parts.get(i));
+            Path path = part.closerThan(companion.blockPosition(), 46.0D) ? hands.pathTo(part) : null;
+            if (path != null && path.canReach()) {
+                for (int k = 0; k < i; k++) {
+                    route.poll();
+                }
+                return;
+            }
+        }
+    }
+
+    private Hands.Walk travel(ServerLevel world) {
+        if (far == null) {
+            if (search == null) {
+                search = new PlaceSearch(world, Place.FORTRESS, companion.blockPosition());
+                companion.say("guide_search", 600);
+            }
+            companion.getNavigation().stop();
+            if (!search.advance()) {
+                return Hands.Walk.MOVING;
+            }
+            far = search.found();
+            search = null;
+            if (far == null) {
+                return Hands.Walk.STUCK;
+            }
+            companion.say("rods_far", 0, (int) Math.sqrt(far.distSqr(companion.blockPosition())));
+        }
+        if (journey == null) {
+            journey = new Journey(companion);
+        }
+        return journey.to(far, 6.0D) == Hands.Walk.STUCK ? Hands.Walk.STUCK : Hands.Walk.MOVING;
     }
 
     /** Ghasts come by themselves. It is not worth climbing about above the lava for them. */
@@ -249,7 +402,7 @@ public final class RaidJob extends TripJob {
         Level level = companion.level();
         EntityType<?> game = order == Order.RODS ? EntityType.BLAZE : EntityType.ENDERMAN;
         return !level.getEntitiesOfClass(Mob.class, companion.getBoundingBox().inflate(32.0D, 16.0D, 32.0D), mob -> mob.getType() == game && mob.isAlive()).isEmpty()
-                || (order == Order.RODS ? findSpawner(level, companion.blockPosition()) != null : level.getBiome(companion.blockPosition()).is(Biomes.WARPED_FOREST));
+                || order == Order.PEARLS && level.getBiome(companion.blockPosition()).is(Biomes.WARPED_FOREST);
     }
 
     @Nullable
@@ -264,13 +417,10 @@ public final class RaidJob extends TripJob {
     private boolean searchElsewhere() {
         goal = null;
         if (order == Order.RODS) {
-            spawner = spawner != null && level.getBlockEntity(spawner) instanceof SpawnerBlockEntity ? spawner : findSpawner(level, companion.blockPosition());
-            if (spawner == null) {
-                return false;
-            }
-            Player owner = companion.owner();
-            if (owner != null && owner.distanceToSqr(Vec3.atCenterOf(spawner)) > SPAWNER_REACH * SPAWNER_REACH) {
-                companion.say("spawner_near", 400);
+            if (spawner == null || !(level.getBlockEntity(spawner) instanceof SpawnerBlockEntity)) {
+                spawner = null; // broken: perhaps there is another one
+                pause = 1;
+                return true;
             }
             Path path = hands.pathTo(spawner);
             walled = hands.obstacleTo(spawner) != null || path == null || !path.canReach(); // old fortresses are often buried in the rock
@@ -340,7 +490,7 @@ public final class RaidJob extends TripJob {
                     continue;
                 }
                 for (BlockEntity entity : chunk.getBlockEntities().values()) {
-                    if (entity instanceof SpawnerBlockEntity && (best == null || entity.getBlockPos().distSqr(feet) < best.distSqr(feet))) {
+                    if (entity instanceof SpawnerBlockEntity cage && SpawnerWatch.typeOf(cage) == EntityType.BLAZE && (best == null || entity.getBlockPos().distSqr(feet) < best.distSqr(feet))) {
                         best = entity.getBlockPos();
                     }
                 }

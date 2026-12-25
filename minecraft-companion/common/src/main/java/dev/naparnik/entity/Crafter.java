@@ -130,6 +130,27 @@ public final class Crafter {
                 || craftFromPlanks(companion, Items.WOODEN_SWORD, 1, 2, 1);
     }
 
+    /** Out of six planks and an iron ingot. Nobody who knows what is waiting out there goes without one. */
+    public static boolean craftShield(CompanionEntity companion) {
+        Hands hands = companion.hands();
+        if (hands.count(stack -> stack.is(Items.SHIELD)) > 0) {
+            return false;
+        }
+        smeltIron(companion, 1);
+        if (hands.count(stack -> stack.is(Items.IRON_INGOT)) < 1) {
+            return false;
+        }
+        ensurePlanks(companion, 6);
+        if (hands.count(ItemSense::isPlanks) < 6) {
+            return false;
+        }
+        take(companion, ItemSense::isPlanks, 6);
+        take(companion, stack -> stack.is(Items.IRON_INGOT), 1);
+        companion.stash(new ItemStack(Items.SHIELD));
+        companion.say("made_shield", 200);
+        return true;
+    }
+
     /** Not of the last sticks: he is lost without a pickaxe, but not without a light. */
     public static boolean craftTorches(CompanionEntity companion) {
         return sticks(companion) > 4 && craft(companion, Items.TORCH, 4, stack -> stack.is(ItemTags.COALS), 1, 1);

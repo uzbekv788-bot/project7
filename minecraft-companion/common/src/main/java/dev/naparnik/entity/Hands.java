@@ -41,6 +41,7 @@ public final class Hands {
     public enum Walk { ARRIVED, MOVING, STUCK }
 
     public static final double REACH = 4.5D;
+    private int broken;
     private static final int SPARE_USES = 120;
     private static final float SPARED = 1.5F;
 
@@ -187,7 +188,7 @@ public final class Hands {
 
     /** Travelling in the Nether, where an old fortress or bastion may bar his way. */
     private boolean isOnTheWay() {
-        return isLeading() || companion.order() == Order.RODS || companion.order() == Order.PEARLS || companion.order() == Order.FETCH;
+        return isLeading() || companion.hunt() == Order.RODS || companion.hunt() == Order.PEARLS || companion.order() == Order.FETCH || companion.order() == Order.PROSPECT;
     }
 
     /** The owner is right behind him and waits for every block. */
@@ -195,7 +196,13 @@ public final class Hands {
         return companion.order() == Order.LEAD || companion.order() == Order.GUIDE;
     }
 
+    /** How many blocks he has broken so far. */
+    public int broken() {
+        return broken;
+    }
+
     private void breakBlock(ServerLevel level, BlockPos pos, BlockState state, ItemStack tool, boolean harvest) {
+        broken++;
         BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
         if (harvest) {
             for (ItemStack drop : Block.getDrops(state, level, pos, blockEntity, companion, tool)) {

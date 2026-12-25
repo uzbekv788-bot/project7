@@ -10,6 +10,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -92,6 +93,18 @@ abstract class TripJob implements Job {
     protected void finished() {
     }
 
+    @Nullable
+    private Journey home;
+
+    /** One tick on the way back to the owner. False once he can simply run up to them. */
+    private boolean goHome(Player owner) {
+        if (level.dimension() != Level.NETHER || companion.distanceTo(owner) < 64.0F && home == null) {
+            return trek.toOwner(owner);
+        }
+        home = home == null ? new Journey(companion) : home;
+        return companion.distanceTo(owner) > 32.0F && home.to(owner.blockPosition(), 24.0D) == Hands.Walk.MOVING;
+    }
+
     private Map<Item, Integer> parcel() {
         Map<Item, Integer> things = new HashMap<>();
         for (int i = 0; i < companion.storage().getContainerSize(); i++) {
@@ -114,7 +127,7 @@ abstract class TripJob implements Job {
             return true;
         }
         if (companion.isAwayFrom(owner)) {
-            if (!trek.toOwner(owner)) {
+            if (!goHome(owner)) {
                 companion.goToOwner();
             }
             return true;
