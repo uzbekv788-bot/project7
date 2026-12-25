@@ -21,8 +21,8 @@ def ramp(*colours):
     return np.array(colours, float)
 
 
-SKIN = ramp((58, 50, 60), (92, 83, 93), (126, 117, 125), (157, 148, 152), (184, 176, 177), (206, 199, 197), (224, 219, 215), (238, 234, 229))
-RED = ramp((46, 8, 12), (72, 13, 17), (98, 19, 21), (122, 26, 26), (144, 36, 33), (166, 50, 42))
+SKIN = ramp((44, 33, 41), (76, 62, 71), (108, 93, 100), (138, 123, 127), (164, 149, 151), (188, 174, 173), (210, 199, 195), (230, 222, 216))
+RED = ramp((40, 9, 11), (68, 18, 19), (96, 29, 28), (124, 42, 39), (150, 60, 54), (174, 84, 76))
 GOLD = ramp((44, 25, 9), (82, 50, 17), (124, 80, 27), (166, 114, 40), (204, 151, 60), (235, 194, 98), (255, 234, 168))
 BRONZE = ramp((32, 16, 10), (58, 30, 18), (92, 49, 27), (128, 71, 39), (164, 98, 55), (198, 132, 80), (228, 172, 118))
 CLOTH = ramp((26, 6, 8), (46, 11, 12), (68, 17, 17), (92, 24, 22), (118, 34, 29))
@@ -267,7 +267,7 @@ def neck(p, n, s, t, size):
     return alpha(mix(colour, (n[:, 2] > 0.3) & (np.abs(p[:, 0] - 0.95) < 0.62), tone(RED, shade - 0.1)))
 
 
-loft('body', [(-6.0, 1.55, 1.55, 0, 0.75), (-4.6, 1.72, 1.65, 0, 0.6), (-3.2, 2.3, 1.95, 0, 0.45)], neck, n=14)
+loft('body', [(-6.0, 1.55, 1.55, 0, 0.75), (-4.6, 1.72, 1.65, 0, 0.6), (-3.2, 2.3, 1.95, 0, 0.45)], neck, n=14, density=8)
 
 # ------------------------------------------------------------------------------------------------ the head
 def along(line, radii, amount, m=1.0, step=0.22):
@@ -282,30 +282,33 @@ def along(line, radii, amount, m=1.0, step=0.22):
     return out
 
 
-FLESH = ramp((24, 15, 24), (54, 40, 52), (88, 73, 86), (122, 107, 117), (153, 139, 146), (181, 169, 173), (206, 196, 197), (228, 220, 218), (244, 238, 235))
+# The proportions are measured on pictures of the game: the head is 0.61 as wide as it is high, the brows rise by 33 degrees, the mouth
+# sits right below the nose.
+FLESH = ramp((20, 13, 20), (46, 34, 43), (76, 62, 71), (105, 90, 97), (133, 118, 122), (160, 145, 147), (186, 172, 171), (210, 199, 195), (232, 224, 218))
+BRICK = ramp((30, 8, 10), (62, 17, 18), (94, 29, 28), (124, 43, 39), (150, 60, 54), (174, 82, 74), (196, 110, 100), (216, 142, 131))
 FACE = [
-    # the nose: a strong straight bridge, a heavy tip and wide wings
-    ((0, -7.95, -2.6), (0.29, 0.55, 1.6), 0.21, 1.5), ((0, -7.35, -2.6), (0.32, 0.62, 1.6), 0.48, 1.6), ((0, -6.90, -2.6), (0.42, 0.36, 1.6), 0.50, 1.3),
-    ((-0.49, -6.76, -2.6), (0.24, 0.23, 1.4), 0.27, 1.2), ((0.49, -6.76, -2.6), (0.24, 0.23, 1.4), 0.27, 1.2), ((0, -6.74, -2.6), (0.22, 0.18, 1.6), 0.13),
+    # the nose: a strong straight bridge, a heavy tip and short wings
+    ((0, -7.95, -2.6), (0.25, 0.55, 1.6), 0.22, 1.5), ((0, -7.38, -2.6), (0.27, 0.66, 1.6), 0.54, 1.7), ((0, -6.86, -2.6), (0.34, 0.36, 1.6), 0.56, 1.4),
+    ((-0.38, -6.72, -2.6), (0.20, 0.21, 1.4), 0.27, 1.3), ((0.38, -6.72, -2.6), (0.20, 0.21, 1.4), 0.27, 1.3), ((0, -6.70, -2.6), (0.20, 0.17, 1.6), 0.14),
     # sunken eyes
-    ((-0.92, -7.66, -2.6), (0.56, 0.32, 1.2), -0.40, 1.3), ((0.92, -7.66, -2.6), (0.56, 0.32, 1.2), -0.40, 1.3),
-    # cheek bones, and the hollows below them
-    ((-1.45, -7.08, -1.9), (0.50, 0.30, 1.1), 0.24), ((1.45, -7.08, -1.9), (0.50, 0.30, 1.1), 0.24),
-    ((-1.55, -6.30, -1.6), (0.42, 0.55, 1.0), -0.12), ((1.55, -6.30, -1.6), (0.42, 0.55, 1.0), -0.12),
-    # the mouth: pushed forward, the lower lip full, the corners pulled down
-    ((0, -6.05, -2.6), (0.95, 0.40, 1.2), 0.10), ((0, -5.84, -2.6), (0.42, 0.10, 1.2), 0.05),
-    ((0, -5.62, -2.6), (0.62, 0.11, 1.2), -0.12), ((-1.02, -5.78, -2.4), (0.18, 0.22, 1.0), -0.13), ((1.02, -5.78, -2.4), (0.18, 0.22, 1.0), -0.13),
+    ((-0.88, -7.66, -2.6), (0.52, 0.32, 1.2), -0.40, 1.3), ((0.88, -7.66, -2.6), (0.52, 0.32, 1.2), -0.40, 1.3),
+    # cheek bones, and the lean cheeks below them
+    ((-1.36, -7.10, -1.9), (0.46, 0.28, 1.1), 0.26), ((1.36, -7.10, -1.9), (0.46, 0.28, 1.1), 0.26),
+    ((-1.45, -6.35, -1.6), (0.40, 0.55, 1.0), -0.09), ((1.45, -6.35, -1.6), (0.40, 0.55, 1.0), -0.09),
+    # the mouth: close to the nose, pushed forward, the corners pulled down
+    ((0, -6.12, -2.6), (0.85, 0.36, 1.2), 0.15), ((0, -5.98, -2.6), (0.44, 0.12, 1.2), 0.10), ((0, -5.74, -2.6), (0.60, 0.11, 1.2), -0.15),
+    ((-0.92, -5.92, -2.4), (0.16, 0.22, 1.0), -0.13), ((0.92, -5.92, -2.4), (0.16, 0.22, 1.0), -0.13),
     # the chin, with a dent, and the corners of the jaw
-    ((-0.32, -5.10, -2.3), (0.36, 0.34, 1.1), 0.22), ((0.32, -5.10, -2.3), (0.36, 0.34, 1.1), 0.22),
-    ((-1.75, -5.75, -0.5), (0.5, 0.45, 1.0), 0.16), ((1.75, -5.75, -0.5), (0.5, 0.45, 1.0), 0.16),
+    ((-0.34, -5.26, -2.3), (0.36, 0.40, 1.1), 0.25), ((0.34, -5.26, -2.3), (0.36, 0.40, 1.1), 0.25),
+    ((-1.62, -5.80, -0.5), (0.5, 0.42, 1.0), 0.18), ((1.62, -5.80, -0.5), (0.5, 0.42, 1.0), 0.18),
     # temples, and the frown
-    ((-2.1, -8.7, -1.0), (0.5, 0.7, 0.9), -0.12), ((2.1, -8.7, -1.0), (0.5, 0.7, 0.9), -0.12),
-    ((0, -8.02, -2.6), (0.55, 0.13, 1.2), -0.13), ((-0.17, -8.38, -2.6), (0.07, 0.30, 1.2), -0.09), ((0.17, -8.38, -2.6), (0.07, 0.30, 1.2), -0.09),
-    ((-0.62, -9.0, -2.4), (0.45, 0.35, 1.1), 0.07), ((0.62, -9.0, -2.4), (0.45, 0.35, 1.1), 0.07),
+    ((-1.95, -8.75, -1.0), (0.5, 0.7, 0.9), -0.14), ((1.95, -8.75, -1.0), (0.5, 0.7, 0.9), -0.14),
+    ((0, -8.02, -2.6), (0.45, 0.11, 1.2), -0.15), ((-0.13, -8.30, -2.6), (0.06, 0.26, 1.2), -0.10), ((0.13, -8.30, -2.6), (0.06, 0.26, 1.2), -0.10),
+    ((-0.42, -8.26, -2.6), (0.22, 0.20, 1.2), 0.12), ((0.42, -8.26, -2.6), (0.22, 0.20, 1.2), 0.12),  # knots of anger over the inner ends of the brows
 ]
-FACE += along([(0.24, -8.02), (0.75, -8.22), (1.30, -8.45), (1.78, -8.50)], (0.24, 0.19, 1.2), 0.15)  # the brows, low over the nose
-FACE += along([(0.70, -6.80), (0.98, -6.30), (1.16, -5.72)], (0.10, 0.16, 1.0), -0.075)  # the folds from the nose to the corners of the mouth
-FACE += along([(0.86, -6.95), (1.18, -6.40), (1.34, -5.90)], (0.16, 0.22, 1.0), 0.05)
+FACE += along([(0.20, -7.98), (0.62, -8.14), (1.05, -8.36), (1.55, -8.48)], (0.23, 0.19, 1.2), 0.14)  # the brows, low over the nose
+FACE += along([(0.60, -6.92), (0.84, -6.45), (0.98, -5.86)], (0.09, 0.15, 1.0), -0.09)  # the folds from the nose to the corners of the mouth
+FACE += along([(0.78, -7.02), (1.04, -6.52), (1.18, -6.02)], (0.15, 0.22, 1.0), 0.06)
 
 
 def soft(points, line, width):
@@ -319,15 +322,15 @@ def mottled(p, scale=1.0):
 
 
 def stripe(p):
-    """Red: broad and slanting over the forehead, over the left eye, and down the cheek to a point."""
+    """Red: slanting over the forehead, over the left eye, and down the cheek to a point."""
     x, y, z = p[:, 0], p[:, 1], p[:, 2]
-    up = np.clip((-8.0 - y) / 3.0, 0, 1)
-    middle, half = 0.62 + 0.62 * up, 0.51 - 0.03 * up
-    down = np.clip((y + 8.0) / 2.05, 0, 1)
-    middle = np.where(y > -8.0, 0.80 + 0.86 * down, middle)
-    half = np.where(y > -8.0, 0.66 * (1 - down) ** 0.8, half)
-    front = (z < 0.4) & (np.abs(x - middle + 0.04 * np.sin(y * 7)) < half) & (y < -5.95)
-    back = (z >= 0.4) & (np.abs(x - 1.20 + 0.30 * np.clip((y + 10.4) / 5, 0, 1)) < 0.56)
+    up = np.clip((-8.0 - y) / 2.6, 0, 1)
+    middle, half = 0.44 + 0.56 * up ** 0.8, 0.42 - 0.05 * up
+    down = np.clip((y + 8.0) / 1.85, 0, 1)
+    middle = np.where(y > -8.0, 0.66 + 0.30 * np.sin(down * 1.9), middle)
+    half = np.where(y > -8.0, 0.54 * np.clip(1 - down, 0, 1) ** 0.75, half)
+    front = (z < 0.4) & (np.abs(x - middle + 0.03 * np.sin(y * 7)) < half) & (y < -6.15)
+    back = (z >= 0.4) & (np.abs(x - 1.00 + 0.10 * np.clip((y + 10.4) / 5, 0, 1)) < 0.42)
     return front | back
 
 
@@ -336,64 +339,65 @@ def skin_head(p, n, s, t, size):
     m, one = np.abs(x), np.ones(len(p))
     q, flat = np.stack([m, y], 1), np.stack([x, y], 1)
     front = z < -0.9
-    shade = 0.60 + np.clip(carve(p, n, FACE, 1.0), -0.42, 0.20) + 0.045 * mottled(p) + rng.normal(0, 0.012, len(p))
-    shade -= 0.16 * np.clip((y + 5.6) / 0.9, 0, 1)  # under the jaw
-    shade += front * (0.10 * np.exp(-(x / 0.20) ** 2 - ((y + 7.25) / 0.55) ** 2) + 0.07 * np.exp(-((m - 1.5) / 0.3) ** 2 - ((y + 7.12) / 0.2) ** 2))
-    shade += front * 0.08 * np.exp(-((m - 0.9) / 0.6) ** 2 - ((y + 8.62) / 0.14) ** 2)  # light on the brow
-    lines = (0.25 * soft(q, [(0.70, -6.80), (0.96, -6.30), (1.16, -5.66)], 0.075) + 0.16 * soft(q, [(0.40, -7.42), (0.72, -7.18), (1.12, -7.12)], 0.07)
-             + 0.24 * soft(q, [(0.14, -8.12), (0.17, -8.55)], 0.05) + 0.10 * soft(q, [(0.0, -9.05), (0.7, -9.12), (1.3, -8.98)], 0.05)
-             + 0.08 * soft(q, [(0.0, -9.45), (0.6, -9.50), (1.1, -9.38)], 0.05) + 0.12 * soft(q, [(1.40, -6.85), (1.60, -6.3), (1.48, -5.8)], 0.20)
-             + 0.30 * np.exp(-((m - 0.32) / 0.11) ** 2 - ((y + 6.60) / 0.06) ** 2) + 0.06 * np.exp(-(m / 0.85) ** 4 - ((y + 6.32) / 0.16) ** 2) + 0.06 * np.exp(-(x / 0.09) ** 2 - ((y + 6.32) / 0.14) ** 2)
-             + 0.10 * np.exp(-(x / 0.55) ** 2 - ((y + 5.58) / 0.08) ** 2) + 0.20 * soft(q, [(0.62, -7.0), (0.74, -6.78), (0.66, -6.60)], 0.05))
+    shade = 0.585 + np.clip(carve(p, n, FACE, 0.95), -0.33, 0.20) + 0.055 * mottled(p) + 0.03 * mottled(p, 3.1) + rng.normal(0, 0.018, len(p))
+    shade -= 0.15 * np.clip((y + 5.6) / 0.9, 0, 1)  # under the jaw
+    shade += 0.05 * np.clip((-9.0 - y) / 1.5, 0, 1)
+    shade += front * (0.12 * np.exp(-(x / 0.13) ** 2 - ((y + 7.25) / 0.55) ** 2) + 0.07 * np.exp(-((m - 1.4) / 0.28) ** 2 - ((y + 7.14) / 0.18) ** 2))
+    shade += front * 0.09 * soft(q, [(0.40, -8.26), (0.90, -8.52)], 0.13)  # the light that lies on the knotted brows
+    lines = (0.30 * soft(q, [(0.56, -6.94), (0.82, -6.45), (0.97, -5.80)], 0.070) + 0.17 * soft(q, [(0.36, -7.46), (0.66, -7.24), (1.05, -7.18)], 0.06)
+             + 0.28 * soft(q, [(0.10, -8.06), (0.13, -8.48)], 0.045) + 0.12 * soft(q, [(0.0, -9.00), (0.6, -9.10), (1.2, -8.98)], 0.045)
+             + 0.09 * soft(q, [(0.0, -9.42), (0.6, -9.50), (1.05, -9.38)], 0.045) + 0.08 * soft(q, [(1.30, -6.88), (1.46, -6.35), (1.34, -5.8)], 0.20)
+             + 0.26 * np.exp(-((m - 0.24) / 0.09) ** 2 - ((y + 6.53) / 0.055) ** 2) + 0.05 * np.exp(-(m / 0.62) ** 4 - ((y + 6.40) / 0.10) ** 2)
+             + 0.16 * np.exp(-(x / 0.55) ** 2 - ((y + 5.72) / 0.09) ** 2) + 0.24 * soft(q, [(0.50, -7.0), (0.60, -6.76), (0.52, -6.58)], 0.045))
     shade -= front * lines
     # A shadow of stubble round the mouth and along the jaw.
-    shade -= front * 0.09 * np.exp(-((m - 1.05) / 0.45) ** 2 - ((y + 5.55) / 0.45) ** 2) + 0.07 * (m > 1.2) * np.exp(-((y + 5.5) / 0.35) ** 2)
+    shade -= front * 0.09 * np.exp(-((m - 0.95) / 0.42) ** 2 - ((y + 5.55) / 0.42) ** 2) + 0.07 * (m > 1.1) * np.exp(-((y + 5.5) / 0.35) ** 2)
     # The eyes lie in the dark, blackest right under the brows.
-    dark = front * (0.62 * soft(q, [(0.52, -7.72), (0.95, -7.80), (1.45, -7.92)], 0.26) + 0.18 * soft(q, [(0.55, -7.45), (1.0, -7.42), (1.35, -7.55)], 0.13))
-    shade -= dark
+    shade -= front * (0.58 * soft(q, [(0.42, -7.74), (0.80, -7.86), (1.25, -8.00)], 0.21) + 0.14 * soft(q, [(0.50, -7.46), (0.95, -7.42), (1.30, -7.56)], 0.12))
     colour = tone(FLESH, shade, 3)
-    red = stripe(p)
-    ragged = rng.random(len(p)) > 0.008 + 0.03 * (mottled(p, 1.7) > 0.6)
-    mix(colour, red & ragged, tone(RED, 0.98 * shade - 0.06, 3))
-    # Brows: black, thin at the temples, thick and low at the nose.
-    brow = near(q, [(0.30, -8.00), (0.72, -8.16), (1.22, -8.38), (1.72, -8.42)])
-    mix(colour, front & (brow < 0.122 - 0.060 * np.clip((m - 0.5) / 1.2, 0, 1) + 0.010 * np.sin(m * 40 + y * 25)), tone(BLACK, 0.12 + 0.5 * rng.random(len(p))))
-    lid = near(q, [(0.50, -7.64), (0.78, -7.77), (1.12, -7.86), (1.40, -7.83)])
-    mix(colour, front & (lid < 0.062), tone(BLACK, 0.1 * one))
-    eye = front & (near(q, [(0.70, -7.665), (0.95, -7.72), (1.22, -7.775)]) < 0.074)
-    mix(colour, eye, np.tile(np.array([172.0, 160, 150]), (len(p), 1)) * (0.80 + 0.2 * (y > -7.76))[:, None])
-    iris = np.hypot(m - 0.92, y + 7.73)
-    mix(colour, eye & (iris < 0.12), np.tile(np.array([104.0, 58, 22]), (len(p), 1)))
-    mix(colour, eye & (iris < 0.055), np.tile(np.array([10.0, 6, 6]), (len(p), 1)))
-    mix(colour, eye & (np.hypot(x - np.where(x > 0, 0.99, -0.85), y + 7.76) < 0.036), np.tile(np.array([255.0, 250, 240]), (len(p), 1)))
-    mix(colour, front & (near(q, [(0.60, -7.57), (0.95, -7.61), (1.32, -7.71)]) < 0.045), tone(FLESH, 0.10 * one, 3))  # the lower lid
-    # The mouth, an arch of contempt: a hard line with hardly any lips.
-    line = -5.98 + 0.27 * np.clip(m / 1.0, 0, 1.2) ** 2.0
-    upper = front & (m < 0.80) & (y < line) & (y > line - 0.105 + 0.07 * (m / 0.80) ** 2 + 0.025 * (m < 0.10))
-    lower = front & (m < 0.55) & (y >= line) & (y < line + 0.135 - 0.10 * (m / 0.55) ** 2)
-    mix(colour, upper, tone(FLESH, 0.30 + 0.08 * rng.random(len(p)), 3) * np.array([1.02, 0.94, 0.95]))
-    mix(colour, lower, tone(FLESH, 0.46 + 0.08 * rng.random(len(p)), 3) * np.array([1.02, 0.94, 0.95]))
-    mix(colour, front & (np.abs(y - line) < 0.055) & (m < 1.02), tone(FLESH, 0.03 * one, 3))
+    red = stripe(p) & (rng.random(len(p)) > 0.01 + 0.10 * np.clip(mottled(p, 1.9) - 0.35, 0, 1))
+    mix(colour, red, tone(BRICK, 1.02 * shade - 0.04 + rng.normal(0, 0.03, len(p)), 3))
+    # Brows: black, low at the nose, rising steeply, bent down at the temples.
+    brow = near(q, [(0.20, -7.90), (0.60, -8.03), (1.00, -8.23), (1.32, -8.38)])
+    tail = near(q, [(1.32, -8.38), (1.62, -8.30)])
+    hair = 0.014 * np.sin(m * 44 + y * 25)
+    mix(colour, front & ((brow < 0.098 - 0.030 * np.clip((m - 0.7) / 0.7, 0, 1) + hair) | (tail < 0.042 + hair)), tone(BLACK, 0.08 + 0.45 * rng.random(len(p))))
+    lid = near(q, [(0.46, -7.63), (0.74, -7.77), (1.06, -7.88), (1.34, -7.88)])
+    mix(colour, front & (lid < 0.060), tone(BLACK, 0.08 * one))
+    eye = front & (near(q, [(0.66, -7.655), (0.90, -7.715), (1.17, -7.785)]) < 0.076)
+    mix(colour, eye, np.tile(np.array([176.0, 164, 154]), (len(p), 1)))
+    iris = np.hypot(m - 0.89, y + 7.735)
+    mix(colour, eye & (iris < 0.115), np.tile(np.array([92.0, 54, 26]), (len(p), 1)))
+    mix(colour, eye & (iris < 0.060), np.tile(np.array([8.0, 5, 5]), (len(p), 1)))
+    mix(colour, eye & (np.hypot(x - np.where(x > 0, 0.95, -0.82), y + 7.77) < 0.032), np.tile(np.array([250.0, 244, 234]), (len(p), 1)))
+    mix(colour, front & (near(q, [(0.55, -7.555), (0.90, -7.61), (1.28, -7.71)]) < 0.034), tone(FLESH, 0.08 * one, 3))  # the lower lid
+    # The mouth, an arch of contempt: a hard line, a thin upper lip, a lower one that catches some light.
+    line = -6.20 + 0.27 * np.clip(m / 0.88, 0, 1.2) ** 2.0
+    upper = front & (m < 0.72) & (y < line) & (y > line - 0.095 + 0.06 * (m / 0.72) ** 2 + 0.025 * (m < 0.09))
+    lower = front & (m < 0.55) & (y >= line) & (y < line + 0.175 - 0.13 * (m / 0.55) ** 2)
+    mix(colour, upper, tone(FLESH, 0.30 + 0.08 * rng.random(len(p)), 3) * np.array([1.05, 0.90, 0.90]))
+    mix(colour, lower, tone(FLESH, 0.50 + 0.08 * rng.random(len(p)), 3) * np.array([1.03, 0.92, 0.92]))
+    mix(colour, front & (np.abs(y - line) < 0.050) & (m < 0.92), tone(FLESH, 0.02 * one, 3))
     # The wounds over and under his right eye, sewn up.
-    for path in ([(-1.02, -9.22), (-0.90, -8.85), (-1.10, -8.45)], [(-1.42, -7.42), (-1.36, -7.02), (-1.50, -6.55)]):
-        mix(colour, front & (near(flat, path) < 0.045), tone(FLESH, 0.02 * one, 3))
-        for a, b in zip(path, path[1:]):
-            for k in (0.25, 0.75):
-                cx, cy = a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k
-                mix(colour, front & (near(flat, [(cx - 0.16, cy + 0.03), (cx + 0.16, cy - 0.03)]) < 0.035), tone(FLESH, 0.06 * one, 3))
-    # The beard: a strip under the lip, and the whole tip of the chin; to both sides of the strip the skin stays bare.
-    rough = 0.05 * np.sin(x * 23 + y * 9) + 0.04 * np.sin(y * 31)
-    strip = front & (y > -5.70) & (y < -5.0) & (m < 0.17 + 0.16 * np.clip((y + 5.62) / 0.4, 0, 1) + rough)
-    tip = front & (y > -5.18 - 0.30 * np.clip((m - 0.35) / 0.4, 0, 1) + rough) & (m < 0.86 + rough)
-    mix(colour, strip | tip, tone(BLACK, 0.05 + 0.65 * rng.random(len(p)) * (np.sin(x * 30 + y * 6) > -0.2)))
+    for path, marks in (([(-0.72, -9.20), (-0.80, -8.95), (-1.02, -8.72), (-1.12, -8.42)], (0.45, 1.5, 2.3)), ([(-1.22, -7.42), (-1.20, -7.12), (-1.34, -6.92), (-1.28, -6.45)], (0.5, 1.4, 2.3))):
+        mix(colour, front & (near(flat, path) < 0.034), tone(FLESH, 0.03 * one, 3))
+        for mark in marks:
+            a, b, k = path[int(mark)], path[int(mark) + 1], mark % 1
+            cx, cy = a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k
+            mix(colour, front & (near(flat, [(cx - 0.13, cy - 0.03), (cx + 0.14, cy + 0.03)]) < 0.030), tone(FLESH, 0.10 * one, 3))
+    # The beard: a strip under the lip that grows wider, and the whole tip of the chin; beside the strip the skin stays bare.
+    rough = 0.035 * np.sin(x * 23 + y * 9) + 0.03 * np.sin(y * 31)
+    strip = front & (y > -5.92) & (y < -5.0) & (m < 0.20 + 0.10 * np.clip((y + 5.85) / 0.5, 0, 1) + rough)
+    tip = front & (y > -5.20 - 0.16 * np.clip((m - 0.38) / 0.4, 0, 1) + rough) & (m < 0.74 + rough)
+    mix(colour, strip | tip, tone(BLACK, 0.04 + 0.5 * rng.random(len(p)) * (np.sin(x * 30 + y * 6) > 0.1)))
     return alpha(colour)
 
 
 FRONT = [math.pi + math.copysign(math.pi * abs(u) ** 1.55, u) for u in np.linspace(-1, 1, 57)]  # most of the points where the face is
-loft('skull', [(-11.10, 0.05, 0.08, 0, 0.50, 2.1), (-11.06, 0.42, 0.60, 0, 0.50, 2.1), (-10.92, 0.86, 1.18, 0, 0.48, 2.1), (-10.66, 1.26, 1.70, 0, 0.44, 2.1), (-10.28, 1.60, 2.13, 0, 0.38, 2.15), (-9.8, 1.87, 2.47, 0, 0.30, 2.2), (-9.25, 2.04, 2.72, 0, 0.22, 2.3),
-               (-8.6, 2.13, 2.86, 0, 0.14), (-7.9, 2.10, 2.80, 0, 0.08), (-7.2, 2.07, 2.72, 0, 0.0), (-6.5, 1.98, 2.60, 0, -0.12, 2.5), (-5.9, 1.84, 2.44, 0, -0.30, 2.6),
-               (-5.35, 1.55, 2.10, 0, -0.60, 2.6), (-4.95, 1.13, 1.58, 0, -1.00, 2.5), (-4.72, 0.70, 0.95, 0, -1.45), (-4.66, 0.2, 0.3, 0, -1.6)],
-     skin_head, n=56, density=14, bumps=FACE, fine=3, angles=FRONT)
+loft('skull', [(-11.12, 0.05, 0.08, 0, 0.50, 2.1), (-11.08, 0.40, 0.60, 0, 0.50, 2.1), (-10.94, 0.80, 1.18, 0, 0.48, 2.1), (-10.68, 1.17, 1.70, 0, 0.44, 2.1), (-10.28, 1.48, 2.13, 0, 0.38, 2.15),
+               (-9.8, 1.72, 2.47, 0, 0.30, 2.2), (-9.25, 1.87, 2.72, 0, 0.22, 2.25), (-8.6, 1.94, 2.84, 0, 0.14, 2.3), (-7.9, 1.93, 2.80, 0, 0.08, 2.35), (-7.2, 1.90, 2.72, 0, 0.0, 2.4),
+               (-6.5, 1.82, 2.60, 0, -0.12, 2.45), (-5.9, 1.68, 2.44, 0, -0.30, 2.5), (-5.35, 1.42, 2.12, 0, -0.60, 2.5), (-4.95, 1.02, 1.60, 0, -1.00, 2.4), (-4.72, 0.62, 0.95, 0, -1.45), (-4.66, 0.2, 0.3, 0, -1.6)],
+     skin_head, n=56, density=18, bumps=FACE, fine=3, angles=FRONT)
 
 
 def ears(side):
@@ -404,13 +408,13 @@ def ears(side):
         for k in range(17):
             a = math.tau * k / 16 * side
             up, back = math.cos(a), math.sin(a)
-            wide = 0.40 + 0.09 * up
-            row.append((side * (1.98 + lift * 0.9 + 0.24 * far * max(0.0, back)), -7.38 - 0.64 * far * up - 0.10 * back, 0.42 + wide * far * back + 0.10 * up * far))
+            wide = 0.38 + 0.08 * up
+            row.append((side * (1.80 + lift * 0.9 + 0.24 * far * max(0.0, back)), -7.38 - 0.64 * far * up - 0.10 * back, 0.42 + wide * far * back + 0.10 * up * far))
         spots.append(row)
 
     def paint(p, n, s, t, size):
         rim = np.hypot((p[:, 1] + 7.40) / 0.74, (p[:, 2] - 0.45) / 0.5)
-        shade = 0.58 - 0.36 * np.exp(-((rim - 0.30) / 0.24) ** 2) + 0.08 * (rim > 0.75) - 0.12 * np.clip((p[:, 1] + 7.1) / 0.5, 0, 1)
+        shade = 0.54 - 0.32 * np.exp(-((rim - 0.30) / 0.24) ** 2) + 0.08 * (rim > 0.75) - 0.12 * np.clip((p[:, 1] + 7.1) / 0.5, 0, 1)
         return alpha(tone(FLESH, shade, 3))
     surface('skull', spots, paint, 12, inwards=False)
 
@@ -425,7 +429,7 @@ def goatee(p, n, s, t, size):
     return alpha(tone(BLACK, 0.22 + 0.30 * hair), ends | (p[:, 1] < -4.5))
 
 
-loft('skull', [(-5.10, 0.52, 0.26, 0, -2.52), (-4.85, 0.68, 0.48, 0, -2.28), (-4.55, 0.58, 0.48, 0, -2.12), (-4.22, 0.38, 0.34, 0, -2.04), (-3.92, 0.10, 0.10, 0, -2.0)], goatee, n=14, density=12)
+loft('skull', [(-5.12, 0.46, 0.22, 0, -2.55), (-4.88, 0.62, 0.45, 0, -2.30), (-4.58, 0.56, 0.46, 0, -2.14), (-4.28, 0.38, 0.34, 0, -2.05), (-3.98, 0.10, 0.10, 0, -2.0)], goatee, n=14, density=12)
 
 
 # ------------------------------------------------------------------------------------------------ belt and cloth
@@ -776,7 +780,7 @@ if __name__ == '__main__':
     save_mesh(os.path.join(OUT, 'kratos_model.bin'))
     print(len(bones), 'bones,', len(quads), 'quads')
     if os.environ.get('FACE'):
-        looks = [preview(picture, yaw, tilt, 104, STANCE, (620, 800), (0, -7.3)) for yaw, tilt in ((0.0, 0.0), (0.45, 0.10), (-0.5, 0.05), (1.45, 0.0))]
+        looks = [preview(picture, yaw, tilt, 108, STANCE, (620, 800), (0, -7.3 - 2.2 * tilt)) for yaw, tilt in ((0.0, 0.0), (0.28, -0.18), (-0.5, 0.05), (1.45, 0.0))]
         wide = Image.new('RGB', (sum(v.width for v in looks), looks[0].height))
         for i, v in enumerate(looks):
             wide.paste(v, (i * 620, 0))
