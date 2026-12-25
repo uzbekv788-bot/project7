@@ -238,6 +238,10 @@ public final class Film {
             hunt(minecraft, t);
             return;
         }
+        if (only.equals("speak")) {
+            speak(minecraft, t);
+            return;
+        }
         if (only.equals("axecombos")) {
             axeCombos(minecraft, t);
             return;
@@ -301,6 +305,25 @@ public final class Film {
         chase(minecraft, 34.0D, 5.0D, 2.0D);
         look = look.add(0.0D, 0.35D, 0.0D);
         if (t == 10 + length * CAUGHT.size()) {
+        }
+    }
+
+    /** All he has to say, one after the other, while the camera walks round him. */
+    private static void speak(Minecraft minecraft, int t) throws Exception {
+        double p = t / 420.0D;
+        orbit(-30.0D + 55.0D * Math.sin(p * Math.PI * 2.0D), 1.75D + 0.55D * Math.cos(p * 3.1D), 1.85D, 1.72D);
+        int at = 20;
+        for (dev.kratos.entity.Voice voice : dev.kratos.entity.Voice.values()) {
+            if (!voice.isWords()) {
+                continue;
+            }
+            if (t == at) {
+                kratos(minecraft, (level, kratos) -> kratos.throat().recite(voice));
+            }
+            at += voice.ticks + 14;
+        }
+        if (t == at + 10) {
+            cut(minecraft);
         }
     }
 

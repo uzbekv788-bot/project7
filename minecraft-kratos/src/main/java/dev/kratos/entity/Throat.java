@@ -102,6 +102,16 @@ public final class Throat {
         return true;
     }
 
+    /** Exactly this, now. */
+    public void recite(Voice voice) {
+        hush();
+        if (voice.isWords()) {
+            say(List.of(voice), 0);
+        } else {
+            play(voice);
+        }
+    }
+
     void hush() {
         if (saying != null && isSpeaking() && kratos.level() instanceof ServerLevel level) {
             ClientboundStopSoundPacket stop = new ClientboundStopSoundPacket(KratosMod.VOICES.get(saying).getId(), SoundSource.NEUTRAL);
