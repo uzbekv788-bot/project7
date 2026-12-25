@@ -1,6 +1,6 @@
 """Draws the Blades of Chaos and their chain, and turns the drawing into a 3D model made of little cuboids.
 
-Every pixel of the drawing is 1/32 of a block. Beside its colour it has a thickness, so the handle comes out round, the
+Every pixel of the drawing is 1/40 of a block. Beside its colour it has a thickness, so the handle comes out round, the
 guard thick and the edge thin. Run it from the folder of the mod: python3 tools/make_art.py
 """
 import json
@@ -11,35 +11,29 @@ import random
 from PIL import Image
 
 OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'main', 'resources', 'assets', 'kratos')
-W, H = 24, 46  # the drawing: the edge is on the left, the tip at the top
+W, H = 40, 59  # the drawing: the long cutting edge is on the left, the claw of the tip at the upper right
 random.seed(5)
 
-STEEL = [(38, 34, 36), (58, 52, 53), (82, 74, 73), (112, 101, 97), (150, 137, 128), (196, 184, 170)]
-GOLD = [(66, 38, 18), (108, 66, 26), (156, 101, 38), (203, 146, 62), (240, 196, 108)]
-LEATHER = [(43, 20, 14), (70, 32, 20), (98, 46, 28), (124, 62, 38)]
+STEEL = [(26, 22, 24), (38, 33, 34), (52, 45, 45), (68, 59, 57), (88, 77, 73)]
+SILVER = [(112, 112, 118), (150, 151, 157), (188, 190, 195), (222, 224, 228), (246, 247, 250)]
+GOLD = [(58, 33, 14), (104, 63, 22), (156, 102, 34), (206, 149, 56), (243, 201, 104), (255, 232, 160)]
+LEATHER = [(40, 14, 12), (66, 22, 18), (92, 32, 24), (120, 46, 32)]
+CX = 17  # the middle of the handle
+UNIT = 0.4  # one pixel of the drawing, in sixteenths of a block
+
+# From the photographs: a cleaver with a claw for a tip, a long round edge that ends in a point, and barbs below it.
+EDGE = [(31.0, 46.6), (27.5, 46.2), (23.5, 45.3), (19.5, 43.8), (15.5, 41.6), (12.0, 38.8), (9.0, 35.4), (6.9, 31.8), (5.4, 28.4), (4.6, 26.4)]
+BARBS = [(7.2, 27.6), (9.6, 27.9), (11.4, 26.6), (11.0, 24.9), (9.4, 23.2), (11.8, 23.6), (12.8, 22.4), (12.4, 20.8), (12.8, 18.5)]
+SPINE = [(20.4, 18.5), (20.2, 22.0), (19.8, 25.5), (20.6, 29.0), (21.9, 32.6), (23.7, 36.2), (26.0, 39.8), (28.6, 43.2), (31.0, 46.6)]
 
 
-def outline(y):
-    """Left (edge) and right (back) border of the blade at a height above the pommel, in pixels."""
-    t = (y - 15.0) / 30.0
-    if t < 0 or t > 1:
-        return None
-    # A narrow neck, a broad belly, and a tip that leans over to the edge like a claw.
-    left = 9.2 - 1.2 * math.sin(t * 2.4) - 5.2 * max(0.0, math.sin((t - 0.28) * math.pi / 0.80)) ** 1.25
-    right = 15.2 + 2.6 * math.sin(min(1.0, t / 0.72) * math.pi * 0.62) - (9.6 * ((t - 0.66) / 0.34) ** 1.35 if t > 0.66 else 0.0)
-    if t > 0.90:
-        left = max(left, 5.0 + (t - 0.90) * 6.0)
-    # Two barbs on the back, and a hook over the guard.
-    for start, size, height in ((0.10, 3.8, 0.13), (0.36, 2.8, 0.11), (0.58, 2.0, 0.09)):
-        if start <= t < start + height:
-            right += size * (t - start) / height
-    # The notch where the belly begins.
-    if 0.20 < t < 0.29:
-        left += 1.4 * (1 - abs(t - 0.245) / 0.045)
-    return left, right
+def grown(points):
+    return [(CX + (x - 16) * 1.38, 18.5 + (y - 18.5) * 1.40) for x, y in points]
 
 
-# (colour, thickness in half pixels, glow) for every pixel; y grows upwards
+EDGE, BARBS, SPINE = grown(EDGE), grown(BARBS), grown(SPINE)
+
+# (colour, thickness in half pixels) for every pixel, and how hot the glowing ones are; y grows upwards
 grid = {}
 glow = {}
 
@@ -49,90 +43,118 @@ def put(x, y, colour, thick):
         grid[(x, y)] = (colour, thick)
 
 
+def inside(x, y, points):
+    hit = False
+    for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]):
+        if (y0 > y) != (y1 > y) and x < (x1 - x0) * (y - y0) / (y1 - y0) + x0:
+            hit = not hit
+    return hit
+
+
+def distance(x, y, line):
+    best = 99.0
+    for (x0, y0), (x1, y1) in zip(line, line[1:]):
+        dx, dy = x1 - x0, y1 - y0
+        t = max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)))
+        best = min(best, math.hypot(x - x0 - t * dx, y - y0 - t * dy))
+    return best
+
+
 def blade():
-    for y in range(15, H):
-        border = outline(y + 0.5)
-        if not border:
-            continue
-        left, right = border
+    shape = EDGE + BARBS + SPINE[:-1]
+    for y in range(H):
         for x in range(W):
-            if not left <= x + 0.5 <= right:
+            if not inside(x + 0.5, y + 0.5, shape):
                 continue
-            into, back = x + 0.5 - left, right - x - 0.5
-            grain = (random.random() - 0.5) * 0.9
-            if into < 1.1:
-                shade, thick = 5, 1  # ground sharp
-            elif into < 2.2:
-                shade, thick = 4 + (grain > 0.25), 1
-            elif back < 1.0:
-                shade, thick = 0, 2
+            edge, barb, spine = (distance(x + 0.5, y + 0.5, line) for line in (EDGE, BARBS, SPINE))
+            grain = random.random()
+            if edge < 4.2:
+                colour, thick = SILVER[4 if edge < 1.0 else 3 if edge < 2.2 else 2 if edge < 3.3 else 0], 1 if edge < 2.0 else 2
+                if 1.0 <= edge < 3.3 and grain > 0.88:
+                    colour = SILVER[1]
+            elif barb < 1.9:
+                colour, thick = SILVER[3 if barb < 1.0 else 1], 1
+            elif spine < 1.5:
+                colour, thick = SILVER[2 if grain > 0.4 else 1], 2
             else:
-                shade, thick = 2 + round(grain + 0.35 * math.sin(y * 0.9 + x * 0.5)), 2
-                if back < 2.3:
-                    shade, thick = 1, 3
-            put(x, y, STEEL[max(0, min(5, shade))], thick)
+                shade = 1 + (grain > 0.45) + (math.sin(x * 0.7 - y * 0.45) > 0.55) + (grain > 0.93)
+                colour, thick = STEEL[shade], 3
+            put(x, y, colour, thick)
+
+
+def line(points, heat):
+    """A thin groove full of fire."""
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        steps = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for i in range(steps + 1):
+            spot = (round(x0 + (x1 - x0) * i / steps), round(y0 + (y1 - y0) * i / steps))
+            if spot in grid and grid[spot][1] == 3:
+                glow[spot] = max(glow.get(spot, 0.0), heat)
 
 
 def runes():
-    """The fire inside: a vein along the blade with branches, as if the steel had cracked."""
-    path = []
-    for y in range(18, 42):
-        border = outline(y + 0.5)
-        if border:
-            left, right = border
-            path.append((left + (right - left) * (0.56 + 0.10 * math.sin(y * 0.8)), y))
-    for i, (x, y) in enumerate(path):
-        glow[(int(x), y)] = 1.0
-        if i % 5 == 2:
-            for step in range(1, 4):
-                spot = (int(x) - step, y + step // 2 + step % 2)
-                if spot in grid and grid[spot][1] >= 2:
-                    glow[spot] = 0.85 - 0.12 * step
-        if i % 5 == 4:
-            for step in range(1, 3):
-                spot = (int(x) + step, y + step)
-                if spot in grid and grid[spot][1] >= 2:
-                    glow[spot] = 0.7
-    for spot in list(glow):
-        if spot not in grid:
-            del glow[spot]
+    """Like a map of the stars: thin branches that spread from two knots, with a mark at every end."""
+    line([(18, 24), (18, 31)], 0.95)
+    line([(18, 31), (13, 36)], 0.75)
+    line([(18, 31), (17, 41)], 0.85)
+    line([(18, 31), (23, 38)], 0.9)
+    line([(23, 38), (22, 46)], 0.75)
+    line([(23, 38), (30, 49)], 0.95)
+    for x, y in ((18, 31), (23, 38)):  # knots
+        line([(x - 1, y), (x + 1, y)], 1.0)
+        line([(x, y - 1), (x, y + 1)], 1.0)
+    for x, y in ((13, 36), (17, 41), (22, 46), (30, 49)):
+        line([(x - 1, y + 1), (x + 1, y - 1)], 0.7)
+    line([(16, 27), (20, 27)], 0.7)
+
+
+# A golden beast that has sunk its teeth into the blade. Its horn curls round to the back.
+BEAST = {
+    27: '............t.....t.....................',
+    26: '............t..t..tt....................',
+    25: '...........tt..t..3t....................',
+    24: '...........t4.t4..34....................',
+    23: '...........443t43344....................',
+    22: '..........4433443343....................',
+    21: '..........433333222334..................',
+    20: '..........432ee22333333..444............',
+    19: '.........4332eee2333223443344...........',
+    18: '.........4322ee22332233333.344..........',
+    17: '........44332222332223322...33..........',
+    16: '.......44.33322233222322....23..........',
+    15: '......443..233323322321.....23..........',
+    14: '......43...12233222321.....122..........',
+    13: '.....44.....12223321.21...122...........',
+    12: '.....3.......122221...2112222...........',
+    11: '..............1221......1122............',
+}
 
 
 def guard():
-    """A bronze beast's head that bites on the blade, with a horn to either side."""
-    rows = {
-        18: '.........4...4..........',
-        17: '......4.343.343.4.......',
-        16: '.....34.23333322.43.....',
-        15: '....344322e33e22344.....',
-        14: '....2443223332234431....',
-        13: '.....12332122123321.....',
-        12: '.......122.11.221.......',
-        11: '........11111111........',
-    }
-    for y, row in rows.items():
+    for y, row in BEAST.items():
         for x, c in enumerate(row):
-            if c == '.':
+            if c in '. ':
                 continue
             if c == 'e':
-                put(x, y, (255, 150, 40), 6)
-                glow[(x, y)] = 1.0
+                put(x, y, (190, 24, 16), 8)
+                glow[(x, y)] = 0.45
+            elif c == 't':
+                put(x, y, GOLD[5], 6)
             else:
-                thick = 6 if 8 <= x <= 15 else 4 if 6 <= x <= 17 else 3
-                put(x, y, GOLD[int(c)], thick)
+                horn = x >= 23 and y < 21
+                put(x, y, GOLD[int(c)], 4 if horn else 5 if x < 10 else 7)
 
 
 def handle():
-    for y in range(2, 11):
-        for x in range(10, 14):
-            wrap = (x + y) % 3
-            shade = 3 if wrap == 0 and x < 13 else 1 + (x < 12) - (x == 13)
-            put(x, y, LEATHER[max(0, shade)], 4 if 11 <= x <= 12 else 3)
-    for x in range(9, 15):  # pommel with the ring for the chain
-        put(x, 1, GOLD[1 + (x % 3)], 5)
-        put(x, 2, GOLD[2 + (x % 2)], 5)
-    for x in range(10, 14):
-        put(x, 0, GOLD[1], 4)
+    for y in range(3, 12):
+        for x in range(CX - 2, CX + 2):
+            band = y in (10, 6)
+            shade = 2 + (x == CX - 1) - (x == CX + 1) - ((x + y) % 3 == 0)
+            put(x, y, GOLD[1 + shade] if band else LEATHER[max(0, min(3, shade))], (5 if band else 4) if x in (CX - 1, CX) else 3)
+    for y, row in {3: '.3443.', 2: '344322', 1: '34..21', 0: '.2321.'}.items():  # the pommel is a ring for the chain
+        for i, c in enumerate(row):
+            if c != '.':
+                put(CX - 3 + i, y, GOLD[int(c)], 5)
 
 
 def greedy(cells):
@@ -156,8 +178,8 @@ def greedy(cells):
 def element(x, y, w, h, thick, texture, size, extra=None):
     """One cuboid. The drawing stands on y = 0 and is centred on the handle."""
     u = lambda px: px * 16.0 / size
-    x0, x1, y0, y1 = 8 + (x - W / 2) / 2, 8 + (x + w - W / 2) / 2, y / 2.0, (y + h) / 2.0
-    z = thick / 4.0
+    x0, x1, y0, y1 = (round(v, 4) for v in (8 + (x - CX) * UNIT, 8 + (x + w - CX) * UNIT, y * UNIT, (y + h) * UNIT))
+    z = thick * UNIT / 2
     front = [u(x), u(size - y - h), u(x + w), u(size - y)]
     back = [front[2], front[1], front[0], front[3]]
     one = u(1)
@@ -166,7 +188,7 @@ def element(x, y, w, h, thick, texture, size, extra=None):
         'west': [front[0], front[1], front[0] + one, front[3]], 'east': [front[2] - one, front[1], front[2], front[3]],
         'up': [front[0], front[1], front[2], front[1] + one], 'down': [front[0], front[3] - one, front[2], front[3]],
     }
-    cube = {'from': [x0, y0 - 8, 8 - z], 'to': [x1, y1 - 8, 8 + z],
+    cube = {'from': [x0, y0, round(8 - z, 4)], 'to': [x1, y1, round(8 + z, 4)],
             'faces': {side: {'uv': [round(v, 4) for v in uv], 'texture': texture} for side, uv in faces.items()}}
     if extra:
         cube.update(extra)
@@ -199,7 +221,7 @@ for frame in range(FRAMES):
     for (x, y), power in glow.items():
         wave = 0.80 + 0.20 * math.sin(frame * math.pi / 4 - y * 0.55)
         heat = power * wave
-        colour = (255, int(70 + 165 * heat ** 1.6), int(15 + 95 * heat ** 4))
+        colour = (255, int(28 + 150 * heat ** 2.2), int(8 + 70 * heat ** 5))
         fire.putpixel((x, frame * SIZE + SIZE - 1 - y), colour + (255,))
 fire.save(os.path.join(OUT, 'textures', 'item', 'blade_glow.png'))
 save_json(os.path.join(OUT, 'textures', 'item', 'blade_glow.png.mcmeta'), {'animation': {'frametime': 2, 'interpolate': True}})
@@ -233,40 +255,91 @@ def bar(a, b, u, v):
 
 # Around the origin of the block, along y; the game renders it much smaller. Bevelled corners make it look forged.
 link_parts = [
-    bar([4, 3, 7], [6, 13, 9], 0, 0), bar([10, 3, 7], [12, 13, 9], 4, 2),
-    bar([5, 13, 7], [11, 15, 9], 0, 8), bar([5, 1, 7], [11, 3, 9], 6, 6),
+    bar([3.5, 4, 6.5], [6.5, 12, 9.5], 0, 0), bar([9.5, 4, 6.5], [12.5, 12, 9.5], 4, 2),
+    bar([4.5, 12, 6.5], [11.5, 15, 9.5], 0, 8), bar([4.5, 1, 6.5], [11.5, 4, 9.5], 6, 6),
 ]
 save_json(os.path.join(OUT, 'models', 'item', 'chain_link.json'), {'textures': {'chain': 'kratos:item/chain', 'particle': 'kratos:item/chain'}, 'elements': link_parts})
 
+# ---------------------------------------------------------------- fire: from the blade (left) to where it dies away (right)
+os.makedirs(os.path.join(OUT, 'textures', 'effect'), exist_ok=True)
+ribbon = Image.new('RGBA', (128, 32), (0, 0, 0, 255))
+streaks = [(random.random(), random.uniform(0.55, 1.0), random.uniform(0.3, 1.0)) for _ in range(32)]
+for y in range(32):
+    across = y / 31.0  # 0 at the handle, 1 at the tip
+    offset, strength, length = streaks[y]
+    for x in range(128):
+        age = x / 127.0
+        body = max(0.0, 1.0 - age / (0.35 + 0.65 * length)) ** 1.1
+        tip = 0.25 + 0.75 * across ** 0.8 - (0.6 * (across - 0.94) / 0.06 if across > 0.94 else 0.0)
+        lick = 0.75 + 0.25 * math.sin(x * 0.16 + offset * 40 + math.sin(x * 0.05 + y) * 2)
+        heat = max(0.0, min(1.0, body * tip * strength * lick * 1.25))
+        ribbon.putpixel((x, y), (int(255 * min(1.0, heat * 1.7)), int(255 * heat ** 1.7 * 0.78), int(255 * heat ** 3.4 * 0.42), 255))
+ribbon.save(os.path.join(OUT, 'textures', 'effect', 'fire_ribbon.png'))
+
+ring = Image.new('RGBA', (64, 64), (0, 0, 0, 255))
+flames = [random.uniform(0.55, 1.0) for _ in range(40)]
+for y in range(64):
+    for x in range(64):
+        dx, dy = (x - 31.5) / 32, (y - 31.5) / 32
+        far, turn = math.hypot(dx, dy), (math.atan2(dy, dx) / math.tau * 40) % 40
+        reach = flames[int(turn)]
+        heat = max(0.0, 1.0 - abs(far - 0.78 * reach) / 0.24) * (0.7 + 0.3 * random.random()) + max(0.0, 0.42 - far) * 0.8
+        heat = min(1.0, heat)
+        ring.putpixel((x, y), (int(255 * min(1.0, heat * 1.6)), int(255 * heat ** 1.6 * 0.72), int(255 * heat ** 3.5 * 0.4), 255))
+ring.save(os.path.join(OUT, 'textures', 'effect', 'fire_ring.png'))
+
+# ---------------------------------------------------------------- the red orbs that fly to him
+os.makedirs(os.path.join(OUT, 'textures', 'particle'), exist_ok=True)
+for frame in range(2):
+    orb = Image.new('RGBA', (8, 8), (0, 0, 0, 0))
+    for y in range(8):
+        for x in range(8):
+            far = math.hypot(x - 3.5, y - 3.5) + 0.35 * frame
+            if far < 1.3:
+                orb.putpixel((x, y), (255, 214, 196, 255))
+            elif far < 2.5:
+                orb.putpixel((x, y), (255, 72, 52, 255))
+            elif far < 3.7:
+                orb.putpixel((x, y), (176, 16, 22, 210))
+    orb.save(os.path.join(OUT, 'textures', 'particle', 'soul_%d.png' % frame))
+save_json(os.path.join(OUT, 'particles', 'soul.json'), {'textures': ['kratos:soul_0', 'kratos:soul_1']})
+
 # ---------------------------------------------------------------- the picture for the inventory: both of them crossed
-icon = Image.new('RGBA', (32, 32), (0, 0, 0, 0))
 flat = Image.new('RGBA', (W, H), (0, 0, 0, 0))
 for (x, y), (colour, thick) in grid.items():
     flat.putpixel((x, H - 1 - y), colour + (255,))
 for (x, y), power in glow.items():
-    flat.putpixel((x, H - 1 - y), (255, int(90 + 130 * power), 40, 255))
+    flat.putpixel((x, H - 1 - y), (255, int(40 + 90 * power), 24, 255))
+SIDE = 64
+icon = Image.new('RGBA', (SIDE, SIDE), (0, 0, 0, 0))
 
 
-def stamp(mirror, angle, at):
-    one = flat.transpose(Image.FLIP_LEFT_RIGHT) if mirror else flat
-    big = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
-    big.paste(one, (20, 9))
-    big = big.resize((256, 256), Image.NEAREST).rotate(angle, Image.NEAREST).resize((38, 38), Image.BOX)
-    for y in range(38):
-        for x in range(38):
-            r, g, b, a = big.getpixel((x, y))
-            px, py = x + at[0], y + at[1]
-            if a > 110 and 0 <= px < 32 and 0 <= py < 32:
-                icon.putpixel((px, py), (r, g, b, 255))
+def stamp(mirror):
+    """Pixel by pixel, turned by 45 degrees, so nothing gets blurred."""
+    for py in range(SIDE):
+        for px in range(SIDE):
+            x, y = (SIDE - 1 - px if mirror else px) + 0.5 - SIDE / 2, SIDE / 2 - py - 0.5
+            c = math.sqrt(0.5)
+            u, v = c * (x - y) + CX + 3.0, c * (x + y) + H / 2 - 1.0
+            spot = (int(math.floor(u)), H - 1 - int(math.floor(v)))
+            if 0 <= spot[0] < W and 0 <= spot[1] < H and flat.getpixel(spot)[3]:
+                icon.putpixel((px, py), flat.getpixel(spot))
 
 
-stamp(True, 42, (-4, -4))
-stamp(False, -42, (-2, -4))
-edge = icon.copy()
-for y in range(32):
-    for x in range(32):
-        if icon.getpixel((x, y))[3] == 0 and any(0 <= x + dx < 32 and 0 <= y + dy < 32 and icon.getpixel((x + dx, y + dy))[3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
-            edge.putpixel((x, y), (24, 14, 14, 255))
+def outlined(picture):
+    edge = picture.copy()
+    for y in range(SIDE):
+        for x in range(SIDE):
+            if picture.getpixel((x, y))[3] == 0 and any(0 <= x + dx < SIDE and 0 <= y + dy < SIDE and picture.getpixel((x + dx, y + dy))[3]
+                                                         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                edge.putpixel((x, y), (20, 10, 10, 255))
+    return edge
+
+
+stamp(True)
+icon = outlined(icon)
+stamp(False)
+edge = icon
 edge.save(os.path.join(OUT, 'textures', 'item', 'blades_icon.png'))
 
 if os.environ.get('PREVIEW'):

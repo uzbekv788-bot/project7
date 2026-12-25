@@ -1,0 +1,26 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "All rights reserved"
+
+[[mods]]
+modId = "kratos"
+version = "${version}"
+displayName = "Кратос (Kratos)"
+description = '''
+Кратос с Клинками Хаоса на цепях сражается рядом с тобой.
+Kratos and his Blades of Chaos fight by your side. A fan mod for private use.
+'''
+
+[[dependencies.kratos]]
+modId = "forge"
+mandatory = true
+versionRange = "[47,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.kratos]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1,1.20.2)"
+ordering = "NONE"
+side = "BOTH"

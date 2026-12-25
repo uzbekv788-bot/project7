@@ -1,0 +1,48 @@
+// Kratos: a mod of its own. It needs no other mod, and gets along with "Naparnik".
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev.legacyforge' version '2.0.141'
+}
+
+group = 'dev.kratos'
+version = mod_version
+base { archivesName = 'kratos-forge-1.20.1' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(17) }
+
+sourceSets.main {
+    // voice/ is not in the repository: his lines go there (sounds.json + sounds/*.ogg).
+    if (file('voice').exists() && !project.hasProperty('novoice')) {
+        resources.srcDir file('voice')
+    }
+    // ./gradlew runServer -Pselftest checks the mod on a test server, runClient -Pselftest films it
+    if (project.hasProperty('selftest')) {
+        java.srcDir file('selftest')
+    }
+}
+
+legacyForge {
+    version = forge_version
+    runs {
+        client {
+            client()
+            gameDirectory = file('run-client')
+            if (project.hasProperty('selftest')) {
+                programArguments.addAll('--quickPlaySingleplayer', 'world', '--width', '1280', '--height', '720')
+            }
+        }
+        server { server(); gameDirectory = file('run'); programArgument '--nogui' }
+    }
+    mods {
+        kratos { sourceSet sourceSets.main }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('processResources') {
+    def props = [version: project.version]
+    inputs.properties(props)
+    filesMatching('META-INF/mods.toml') { expand(props) }
+}
