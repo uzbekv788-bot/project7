@@ -12,6 +12,7 @@ import dev.naparnik.entity.Scout;
 import dev.naparnik.data.Companions;
 import dev.naparnik.job.OreKind;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -70,6 +71,9 @@ final class Play {
     private int saidBefore;
     private int saidLines;
     private int inLava;
+    private long lastTick;
+    private long longest;
+    private int thought;
     private final List<String> recent = new ArrayList<>();
     private Action pressed;
     private Order lastOrder;
@@ -199,6 +203,9 @@ final class Play {
                     level.setBlock(pos.immutable(), Blocks.DIAMOND_ORE.defaultBlockState(), 3);
                 }
             }
+            for (Direction side : Direction.Plane.HORIZONTAL) { // even if he is out in a meadow
+                level.setBlock(pat.blockPosition().relative(side, 4), Blocks.DIAMOND_ORE.defaultBlockState(), 3);
+            }
         });
         then("goes to see him", null, Mood.WITH_HIM, 900, () -> heard.contains(dev.naparnik.entity.Voice.FINALLY));
         when("the last word", Mood.STILL, 40, () -> {
@@ -221,6 +228,71 @@ final class Play {
                 way.addAll(List.of(pat.homeHere(), new BlockPos(-209, 75, -417), new BlockPos(-209, 71, -423), pat.blockPosition()));
             });
             then("lead home", Action.LEAD_HOME, Mood.WITH_HIM, 1200, () -> pat.order() != Order.LEAD);
+            return;
+        }
+        if ("rest".equals(System.getenv("PLAY_SCRIPT"))) { // every button the long game does not press
+            BooleanSupplier follows = () -> pat.order() == Order.FOLLOW;
+            then("this is home", Action.SET_HOME, Mood.STILL, 60, never);
+            for (Action toggle : List.of(Action.PICKUP, Action.PICKUP, Action.TORCHES, Action.TORCHES, Action.SHOUT, Action.SHOUT, Action.STANCE, Action.STANCE, Action.STATUS, Action.NEXT_STEP)) {
+                then("toggle " + toggle, toggle, Mood.STILL, 30, never);
+            }
+            for (int i = 0; i < CompanionEntity.SKINS; i++) {
+                then("skin " + i, Action.SKIN, Mood.STILL, 30, never);
+            }
+            for (int i = 0; i < 4; i++) {
+                then("phrase " + i, Action.PHRASE, Mood.STILL, 90, never);
+            }
+            when("blocks for him", Mood.STILL, 20, () -> {
+                pat.storage().addItem(new ItemStack(Items.COBBLESTONE, 64));
+                pat.storage().addItem(new ItemStack(Items.COBBLESTONE, 64));
+                pat.storage().addItem(new ItemStack(Items.COBBLESTONE, 64));
+                pat.storage().addItem(new ItemStack(Items.OAK_LOG, 64));
+                pat.storage().addItem(new ItemStack(Items.OBSIDIAN, 10));
+                pat.storage().addItem(new ItemStack(Items.FLINT_AND_STEEL));
+            });
+            then("tower", Action.BUILD_TOWER, Mood.STILL, 4000, follows);
+            then("wall", Action.BUILD_WALL, Mood.STILL, 3000, follows);
+            then("bridge", Action.BUILD_BRIDGE, Mood.STILL, 3000, follows);
+            then("walk away from there", Action.FOLLOW, Mood.OWN_BUSINESS, 500, never);
+            then("portal", Action.BUILD_PORTAL, Mood.STILL, 2000, follows);
+            then("walk away again", Action.FOLLOW, Mood.OWN_BUSINESS, 500, never);
+            when("an ore up there", Mood.STILL, 900, () -> {
+                BlockPos spot = spotNear(8, 14);
+                spot = (spot == null ? owner.blockPosition().south(8) : spot).above(9);
+                for (BlockPos pos : BlockPos.betweenClosed(spot.offset(-1, 0, -1), spot.offset(1, 1, 1))) {
+                    level.setBlock(pos, Blocks.STONE.defaultBlockState(), 2);
+                }
+                level.setBlock(spot, Blocks.GOLD_ORE.defaultBlockState(), 2);
+                dev.naparnik.entity.Actions.mark(pat, owner, spot);
+            });
+            then("give all", Action.GIVE_ALL, Mood.STILL, 60, never);
+            when("a pickaxe for him", Mood.STILL, 20, () -> pat.storage().addItem(new ItemStack(Items.IRON_PICKAXE)));
+            then("coal", Action.COAL, Mood.STILL, 6000, () -> owner.getInventory().countItem(Items.COAL) >= 16);
+            then("gold", Action.GOLD, Mood.STILL, 9000, () -> owner.getInventory().countItem(Items.RAW_GOLD) >= 3);
+            when("night falls", Mood.STILL, 40, () -> level.setDayTime(14000));
+            then("gunpowder", Action.POWDER, Mood.STILL, 6000, follows);
+            then("to the stronghold", Action.STRONGHOLD, Mood.WITH_HIM, 24000, () -> pat.order() != Order.GUIDE);
+            then("the end", Action.FOLLOW, Mood.STILL, 100, never);
+            return;
+        }
+        if ("stronghold".equals(System.getenv("PLAY_SCRIPT"))) {
+            then("arrives", null, Mood.STILL, 100, never);
+            then("to the stronghold", Action.STRONGHOLD, Mood.WITH_HIM, 40000, () -> pat.order() != Order.GUIDE);
+            then("the end", Action.FOLLOW, Mood.STILL, 100, never);
+            return;
+        }
+        if ("powder".equals(System.getenv("PLAY_SCRIPT"))) {
+            then("arrives", null, Mood.STILL, 100, never);
+            when("night falls", Mood.STILL, 40, () -> level.setDayTime(13500));
+            then("gunpowder", Action.POWDER, Mood.STILL, 7000, () -> pat.order() == Order.FOLLOW);
+            then("the end", null, Mood.STILL, 100, never);
+            return;
+        }
+        if ("nether-pearls".equals(System.getenv("PLAY_SCRIPT"))) {
+            then("arrives", null, Mood.STILL, 100, never);
+            then("to the forest", Action.PEARLS, Mood.WITH_HIM, 12000, () -> pat.order() != Order.GUIDE);
+            then("pearls", null, Mood.WITH_HIM, 9000, () -> pat.order() == Order.FOLLOW);
+            then("the end", null, Mood.STILL, 100, never);
             return;
         }
         if ("nether-lost".equals(System.getenv("PLAY_SCRIPT"))) { // seed 42: the owner waits on a hill, and he is down in a valley
@@ -465,6 +537,17 @@ final class Play {
         if (recent.size() > 50) {
             recent.remove(0);
         }
+        long now = System.nanoTime();
+        boolean thinks = pat.busyWith().contains("thinking");
+        if (thinks) {
+            longest = lastTick == 0L ? 0L : Math.max(longest, now - lastTick);
+            thought++;
+        } else if (thought > 0) {
+            note("THOUGHT for " + thought + " ticks, the longest of them took " + longest / 1_000_000L + " ms");
+            thought = 0;
+            longest = 0L;
+        }
+        lastTick = thinks ? now : 0L;
         if (step != null && step.name.equals(System.getenv("PLAY_TRACE")) && age % 20 == 0) {
             StringBuilder near = new StringBuilder();
             for (Mob mob : level.getEntitiesOfClass(Mob.class, pat.getBoundingBox().inflate(48.0D, 24.0D, 48.0D), mob -> mob != pat)) {

@@ -33,6 +33,7 @@ final class CombatGoal extends Goal {
     private static final double SPEED = 1.3D;
 
     private final CompanionEntity companion;
+    private final EnderBait bait;
     private Weapon weapon = Weapon.MELEE;
     private int meleeCooldown;
     private int unseen;
@@ -56,6 +57,7 @@ final class CombatGoal extends Goal {
 
     CombatGoal(CompanionEntity companion) {
         this.companion = companion;
+        this.bait = new EnderBait(companion);
         setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
     }
 
@@ -133,6 +135,11 @@ final class CombatGoal extends Goal {
             fruitless = 0;
         }
         health = target.getHealth();
+        if (target instanceof EnderMan enderman && enderman.getTarget() == companion && distance > 4.0D && Math.max(stuck, unseen) > 20 && companion.tickCount % 10 == 0 && bait.bring(enderman)) {
+            closest = Double.MAX_VALUE;
+            stuck = 0;
+            unseen = 0;
+        }
         if (unseen > 100 || stuck > 120 || ++fruitless > 300) {
             companion.targets().ignore(target); // cannot get to it, go on with life
             return;

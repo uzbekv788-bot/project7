@@ -10,9 +10,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.ai.village.poi.PoiManager;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.dimension.DimensionType;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -43,6 +46,7 @@ public final class Doors {
     private static final Map<UUID, Seen> LAST = new HashMap<>();
 
     private final List<Door> doors = new ArrayList<>();
+    private int nextSearch;
 
     static String name(Level level) {
         return level.dimension().location().toString();
@@ -97,6 +101,45 @@ public final class Doors {
             }
         }
         return best;
+    }
+
+    /** Portals the owner has used before he was there to see it. Looks for the one beside the owner first, and for its other end. */
+    @Nullable
+    Door discover(ServerLevel from, BlockPos pos, ServerLevel to, @Nullable BlockPos owner) {
+        int now = from.getServer().getTickCount();
+        if (now < nextSearch || !isPair(from, to)) {
+            return null;
+        }
+        nextSearch = now + 200;
+        double scale = DimensionType.getTeleportationScale(from.dimensionType(), to.dimensionType());
+        BlockPos exit = owner == null ? null : nearestPortal(to, owner, 128);
+        BlockPos portal = exit == null ? null : nearestPortal(from, scaled(exit, 1.0D / scale, from), from.dimension() == Level.NETHER ? 32 : 160);
+        if (portal == null) {
+            portal = nearestPortal(from, pos, 128);
+            exit = portal == null ? null : nearestPortal(to, scaled(portal, scale, to), to.dimension() == Level.NETHER ? 32 : 160);
+        }
+        if (portal == null || exit == null) {
+            return null;
+        }
+        Door door = new Door(name(from), portal, name(to), exit);
+        add(door);
+        add(new Door(name(to), exit, name(from), portal));
+        return door;
+    }
+
+    private static boolean isPair(Level from, Level to) {
+        return from.dimension() == Level.OVERWORLD && to.dimension() == Level.NETHER || from.dimension() == Level.NETHER && to.dimension() == Level.OVERWORLD;
+    }
+
+    private static BlockPos scaled(BlockPos pos, double scale, Level level) {
+        return level.getWorldBorder().clampToBounds(pos.getX() * scale, pos.getY(), pos.getZ() * scale);
+    }
+
+    @Nullable
+    private static BlockPos nearestPortal(ServerLevel level, BlockPos pos, int radius) {
+        BlockPos known = level.getPoiManager().findAll(type -> type.is(PoiTypes.NETHER_PORTAL), any -> true, pos, radius, PoiManager.Occupancy.ANY)
+                .min(java.util.Comparator.comparingDouble(portal -> portal.distSqr(pos))).orElse(null);
+        return known == null ? null : findPortal(level, known);
     }
 
     void forget(Door door) {

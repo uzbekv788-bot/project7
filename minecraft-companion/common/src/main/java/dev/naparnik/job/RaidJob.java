@@ -3,14 +3,15 @@ package dev.naparnik.job;
 import dev.naparnik.entity.BlockSense;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Crafter;
+import dev.naparnik.entity.EnderBait;
 import dev.naparnik.entity.Hands;
 import dev.naparnik.entity.Order;
 import dev.naparnik.entity.Voice;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.ai.util.DefaultRandomPos;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -25,7 +26,9 @@ import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /** Hunts blazes for their rods, endermen for their pearls, or creepers for the powder in the owner's cartridges. The fighting itself is up to the fighter in him. */
@@ -34,10 +37,14 @@ public final class RaidJob extends TripJob {
     private static final double CLOSE = 20.0D;
     /** A spawner only works with a player this close to it. */
     private static final double SPAWNER_REACH = 15.0D;
-    private static final int WALKS = 6;
+    /** He sees an enderman's eyes from as far as they see his. */
+    private static final double STARE = 48.0D;
+    /** He gives up after so many ticks without meeting anybody. */
+    private static final int PATIENCE = 2400;
     private static final int LONG_WAIT = 2400;
 
     private final Order order;
+    private final EnderBait bait;
     private final Item trophy;
     private final int enough;
     @Nullable
@@ -47,7 +54,18 @@ public final class RaidJob extends TripJob {
     private boolean walled;
     private int goalUntil;
     private int pause;
-    private int walks;
+    private int lastLuck;
+    private int lastGain;
+    @Nullable
+    private EnderMan stared;
+    private int stare;
+    private int digging;
+    /** Those who did not come though he looked at them, and until when he leaves them alone. */
+    private final Map<Integer, Integer> aloof = new HashMap<>();
+    /** Whom he is on his way to. */
+    @Nullable
+    private Mob prey;
+    private int nextStare;
     private int waited;
     private int collecting;
     /** Things in places he does not get to. */
@@ -58,6 +76,8 @@ public final class RaidJob extends TripJob {
         this.order = order;
         this.trophy = order == Order.RODS ? Items.BLAZE_ROD : order == Order.PEARLS ? Items.ENDER_PEARL : Items.GUNPOWDER;
         this.enough = order == Order.RODS ? 8 : 12;
+        this.lastLuck = companion.tickCount;
+        this.bait = new EnderBait(companion);
         bringAll();
     }
 
@@ -86,6 +106,7 @@ public final class RaidJob extends TripJob {
     @Override
     protected boolean work() {
         if (companion.getTarget() != null) {
+            lastLuck = companion.tickCount;
             goal = null;
             pause = 25; // the drops have to fall to the ground first
             waited = 0;
@@ -98,11 +119,20 @@ public final class RaidJob extends TripJob {
         if (collect()) {
             return true;
         }
+        int gain = gained(stack -> stack.is(trophy));
+        if (gain > lastGain) {
+            lastGain = gain;
+            lastLuck = companion.tickCount; // a good place
+        }
         if (gained(stack -> stack.is(trophy)) >= enough || companion.isStorageFull() || companion.getHealth() < companion.getMaxHealth() * 0.3F && goBack()) {
             return goBack() || giveUp("full");
         }
+        if (order == Order.PEARLS && lure()) {
+            return true;
+        }
         if (goal == null || companion.tickCount > goalUntil) {
             Mob game = nearest();
+            prey = game;
             if (game != null && (spawner == null || companion.distanceTo(game) < CLOSE + 4.0D && hands.pathTo(game.blockPosition()) != null)) {
                 goal = game.blockPosition();
                 goalUntil = companion.tickCount + 100;
@@ -110,9 +140,58 @@ public final class RaidJob extends TripJob {
                 return giveUp(order == Order.RODS ? "no_blazes" : order == Order.POWDER ? "no_creepers" : level.dimension() == Level.OVERWORLD ? "no_endermen_day" : "no_endermen");
             }
         }
-        if (goal != null && trek.to(goal, spawner == null ? CLOSE - 6.0D : walled && goal.equals(spawner) ? 2.4D : 5.0D) != Hands.Walk.MOVING) {
+        if (goal != null && trek.to(goal, spawner == null ? prey == null || companion.hasLineOfSight(prey) && !isAloof(prey) ? CLOSE - 6.0D : 2.5D : walled && goal.equals(spawner) ? 2.4D : 5.0D) != Hands.Walk.MOVING) {
             goal = null;
             pause = 10;
+        }
+        return true;
+    }
+
+    private boolean isAloof(Mob mob) {
+        return aloof.getOrDefault(mob.getId(), 0) > companion.tickCount;
+    }
+
+    /** Nobody runs after an enderman: he looks one in the eyes, and it comes to him. */
+    private boolean lure() {
+        if (stared == null) {
+            if (companion.tickCount < nextStare || !companion.onGround()) {
+                return false;
+            }
+            if (companion.getHealth() < companion.getMaxHealth() * 0.6F) {
+                companion.getNavigation().stop();
+                return true; // eats something first
+            }
+            nextStare = companion.tickCount + 20;
+            stared = level.getEntitiesOfClass(EnderMan.class, companion.getBoundingBox().inflate(STARE, 32.0D, STARE),
+                            enderman -> enderman.isAlive() && !companion.isFriend(enderman) && (enderman.getTarget() == null || enderman.getTarget() == companion) && !isAloof(enderman) && enderman.distanceTo(companion) < STARE && companion.hasLineOfSight(enderman)).stream()
+                    // Better to finish off a wounded one than to begin with another.
+                    .min(Comparator.comparingDouble(enderman -> companion.distanceTo(enderman) + (enderman.getHealth() < enderman.getMaxHealth() ? 0.0D : STARE))).orElse(null);
+            stare = 0;
+            digging = 0;
+            if (stared == null) {
+                return false;
+            }
+        }
+        companion.getNavigation().stop();
+        companion.stopMakingWay();
+        if (stare < 15 && digging < 80 && !bait.hasRoom() && bait.makeRoom()) {
+            digging++;
+            return true;
+        }
+        companion.getLookControl().setLookAt(stared, 60.0F, 60.0F);
+        stare++;
+        if (!stared.isAlive() || stare > 60 || stare < 20 && !companion.hasLineOfSight(stared)) {
+            if (stare > 60) {
+                aloof.put(stared.getId(), companion.tickCount + 400); // it does not want to
+            }
+            stared = null;
+            nextStare = companion.tickCount + 40;
+            return true;
+        }
+        if (stare >= 20 && stare % 5 == 0 && (stared.distanceTo(companion) < 5.0F || bait.bring(stared))) {
+            stared.setTarget(companion);
+            stared.setBeingStaredAt();
+            stared = null;
         }
         return true;
     }
@@ -145,8 +224,10 @@ public final class RaidJob extends TripJob {
 
     @Nullable
     private Mob nearest() {
-        return level.getEntitiesOfClass(Mob.class, companion.getBoundingBox().inflate(SIGHT, 32.0D, SIGHT), companion::isGame).stream()
-                .min(Comparator.comparingDouble(companion::distanceToSqr)).orElse(null);
+        return level.getEntitiesOfClass(Mob.class, companion.getBoundingBox().inflate(SIGHT, 32.0D, SIGHT),
+                        mob -> order == Order.PEARLS ? mob instanceof EnderMan && mob.isAlive() && !companion.isFriend(mob) : companion.isGame(mob)).stream()
+                // Whoever is down in some cave below his feet is a long way off.
+                .min(Comparator.comparingDouble(mob -> companion.distanceTo(mob) + (companion.hasLineOfSight(mob) ? 0.0D : 4.0D * Math.abs(mob.getY() - companion.getY())))).orElse(null);
     }
 
     /** False if he has looked long enough. */
@@ -172,15 +253,37 @@ public final class RaidJob extends TripJob {
             }
             return waited < LONG_WAIT;
         }
-        if (order == Order.PEARLS && level.dimension() == Level.OVERWORLD && level.isDay() || ++walks > WALKS) {
+        if (order == Order.PEARLS && level.dimension() == Level.OVERWORLD && level.isDay() || companion.tickCount - lastLuck > (lastGain > 0 ? PATIENCE / 2 : PATIENCE)) {
             return false;
         }
-        Vec3 walk = DefaultRandomPos.getPos(companion, 28, 10);
-        if (walk != null) {
-            goal = BlockPos.containing(walk);
-            goalUntil = companion.tickCount + 300;
-        }
+        goal = somewhereElse();
+        goalUntil = companion.tickCount + 500;
+        pause = goal == null ? 20 : 0;
         return true;
+    }
+
+    /** A place to stand a good distance away. In the Nether he stays among the trees where the endermen are. */
+    @Nullable
+    private BlockPos somewhereElse() {
+        BlockPos feet = companion.blockPosition();
+        boolean forest = order == Order.PEARLS && level.dimension() == Level.NETHER;
+        for (int i = 0; i < 24; i++) {
+            double angle = companion.getRandom().nextDouble() * Math.PI * 2.0D;
+            double far = 20.0D + companion.getRandom().nextInt(24);
+            BlockPos column = feet.offset((int) (Math.cos(angle) * far), 0, (int) (Math.sin(angle) * far));
+            if (!BlockSense.isReady(level, column) || forest && i < 18 && !level.getBiome(column).is(Biomes.WARPED_FOREST)) {
+                continue;
+            }
+            for (int off = 0; off <= 14; off++) {
+                for (int sign = 1; sign >= -1; sign -= 2) {
+                    BlockPos pos = column.above(off * sign);
+                    if (BlockSense.isFloor(level, pos.below()) && BlockSense.isOpen(level, pos) && BlockSense.isOpen(level, pos.above())) {
+                        return pos;
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     @Nullable
@@ -188,10 +291,10 @@ public final class RaidJob extends TripJob {
         BlockPos best = null;
         for (int x = (feet.getX() >> 4) - 4; x <= (feet.getX() >> 4) + 4; x++) {
             for (int z = (feet.getZ() >> 4) - 4; z <= (feet.getZ() >> 4) + 4; z++) {
-                if (!level.hasChunk(x, z)) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
+                if (chunk == null) {
                     continue;
                 }
-                LevelChunk chunk = level.getChunk(x, z);
                 for (BlockEntity entity : chunk.getBlockEntities().values()) {
                     if (entity instanceof SpawnerBlockEntity && (best == null || entity.getBlockPos().distSqr(feet) < best.distSqr(feet))) {
                         best = entity.getBlockPos();

@@ -1,7 +1,9 @@
 package dev.naparnik.job;
 
+import dev.naparnik.entity.BlockSense;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Hands;
+import dev.naparnik.entity.ItemSense;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -16,6 +18,8 @@ import javax.annotation.Nullable;
 public final class Trek {
     /** Ticks without getting any closer before he gives up. */
     private static final int HOPELESS = 500;
+    /** Ticks on one trip he spends on getting stones. */
+    private static final int LONGEST_BREAK = 1200;
 
     private final CompanionEntity companion;
     private final Hands hands;
@@ -27,6 +31,8 @@ public final class Trek {
     private double nearest;
     private int idle;
     private boolean cutting;
+    private boolean gathering;
+    private int gathered;
 
     public Trek(CompanionEntity companion) {
         this.companion = companion;
@@ -35,13 +41,22 @@ public final class Trek {
 
     @Override
     public String toString() {
-        return (cutting ? "cutting, " + companion.wayState() : "walking") + " idle " + idle;
+        return (gathering ? "gathering" : cutting ? "cutting, " + companion.wayState() : "walking") + " idle " + idle;
     }
 
     /** One tick on the way. STUCK means that he does not get there at all. */
     public Hands.Walk to(BlockPos target, double reach) {
         double distance = companion.position().distanceTo(Vec3.atBottomCenterOf(target));
+        if (cutting && target.equals(goal) && gathered < LONGEST_BREAK && (gathering || hands.count(ItemSense::isFiller) < 2)) {
+            gathered++; // nothing left for bridges and steps
+            gathering = companion.quarry().collect(24, 72);
+            if (gathering) {
+                return Hands.Walk.MOVING;
+            }
+        }
         if (!target.equals(goal)) {
+            gathered = 0;
+            gathering = false;
             goal = target;
             nearest = Double.MAX_VALUE;
             idle = 0;
@@ -98,8 +113,8 @@ public final class Trek {
         for (int i = 0; i <= steps; i++) {
             int x = from.getX() + (to.getX() - from.getX()) * i / steps;
             int z = from.getZ() + (to.getZ() - from.getZ()) * i / steps;
-            BlockPos top = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
-            wet = level.isLoaded(top) && level.getFluidState(top).isEmpty() ? 0 : wet + 1;
+            BlockPos top = new BlockPos(x, BlockSense.surface(level, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z);
+            wet = BlockSense.isReady(level, top) && level.getFluidState(top).isEmpty() ? 0 : wet + 1;
             if (wet > 3) {
                 return false;
             }

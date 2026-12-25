@@ -292,6 +292,10 @@ public final class MineJob implements Job {
         if (descend) {
             next = next.below();
         }
+        if (companion.leadsIntoHeat(cell, next)) {
+            turn();
+            return !turnedTooOften();
+        }
         // Stairs need one more free block above to step down.
         for (int height = descend ? 2 : 1; height >= 0; height--) {
             switch (clear(next.above(height))) {

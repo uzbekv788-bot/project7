@@ -91,7 +91,7 @@ public final class Beds {
 
     /** Takes his own bed back, wherever the night ended. */
     void pack() {
-        if (own == null || !companion.level().isLoaded(own)) {
+        if (own == null || !BlockSense.isReady(companion.level(), own)) {
             return;
         }
         BlockPos head = own;

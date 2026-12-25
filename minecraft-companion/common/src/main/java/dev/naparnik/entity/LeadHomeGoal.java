@@ -236,7 +236,7 @@ final class LeadHomeGoal extends Goal {
         if (level.dimensionType().hasCeiling() || !Scout.isUnderground(level, feet) || isOwnerAbove(6.0D)) {
             return;
         }
-        int height = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, feet.getX(), feet.getZ()) - feet.getY();
+        int height = BlockSense.surface(level, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, feet.getX(), feet.getZ()) - feet.getY();
         double worth = companion.hands().canHarvest(Blocks.STONE.defaultBlockState()) ? 1.5D : 5.0D; // with his fists it takes much longer
         if (height < LOW || home != null && Math.abs(home.getY() - feet.getY()) < LOW && home.closerThan(feet, 40.0D)
                 || wayOut(companion.trail().here(), feet) < height * worth + 12.0D) {
@@ -279,7 +279,7 @@ final class LeadHomeGoal extends Goal {
             BlockPos column = feet.relative(side, i);
             BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
             BlockState ground = level.getBlockState(top.below());
-            if (!level.isLoaded(column) || feet.getY() + i > top.getY() - 12 && !ground.getFluidState().isEmpty()) {
+            if (!BlockSense.isReady(level, column) || feet.getY() + i > top.getY() - 12 && !ground.getFluidState().isEmpty()) {
                 return null;
             }
             if (feet.getY() + i >= top.getY()) {
@@ -297,7 +297,7 @@ final class LeadHomeGoal extends Goal {
         int open = 0;
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos next = feet.relative(side, 2);
-            open += level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, next.getX(), next.getZ()) <= feet.getY() + 1 ? 1 : 0;
+            open += BlockSense.surface(level, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, next.getX(), next.getZ()) <= feet.getY() + 1 ? 1 : 0;
         }
         return open > 1;
     }
@@ -497,7 +497,7 @@ final class LeadHomeGoal extends Goal {
         Vec3 way = Vec3.atCenterOf(end.subtract(feet)).multiply(1.0D, 0.0D, 1.0D);
         Vec3 step = way.length() < 16.0D ? way : way.normalize().scale(16.0D);
         BlockPos ahead = feet.offset((int) Math.round(step.x), 0, (int) Math.round(step.z));
-        int surface = companion.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, ahead.getX(), ahead.getZ());
+        int surface = BlockSense.surface(companion.level(), Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, ahead.getX(), ahead.getZ());
         if (way.length() < 24.0D && Math.abs(end.getY() - feet.getY()) < 6) {
             return end;
         }

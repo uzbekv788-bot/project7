@@ -1,5 +1,6 @@
 package dev.naparnik.job;
 
+import dev.naparnik.entity.BlockSense;
 import dev.naparnik.data.Companions;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Crafter;
@@ -46,7 +47,7 @@ public final class DepositJob implements Job {
             return false;
         }
         // Too far to walk with a full bag: he makes the trip off-screen and the chests still fill up.
-        boolean near = home.distSqr(companion.blockPosition()) < 48.0D * 48.0D && companion.level().isLoaded(home);
+        boolean near = home.distSqr(companion.blockPosition()) < 48.0D * 48.0D && BlockSense.isReady(companion.level(), home);
         if (near) {
             Hands.Walk walk = companion.hands().walkTo(home, 3.0D);
             if (walk == Hands.Walk.MOVING) {
@@ -179,7 +180,7 @@ public final class DepositJob implements Job {
     /** Takes matching items out of the chests at home if he is in the same place, for example blocks for a building. */
     public static int withdraw(CompanionEntity companion, Predicate<ItemStack> filter, int amount) {
         BlockPos home = companion.homeHere();
-        if (home == null || !companion.level().isLoaded(home) || home.distSqr(companion.blockPosition()) > 64.0D * 64.0D) {
+        if (home == null || !BlockSense.isReady(companion.level(), home) || home.distSqr(companion.blockPosition()) > 64.0D * 64.0D) {
             return 0;
         }
         int taken = 0;

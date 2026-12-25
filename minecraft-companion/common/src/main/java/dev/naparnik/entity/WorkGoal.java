@@ -139,7 +139,7 @@ final class WorkGoal extends Goal {
             case RODS, PEARLS, POWDER -> new RaidJob(companion, order);
             case BARTER -> new BarterJob(companion);
             case FETCH -> new FetchJob(companion);
-            case GUIDE -> companion.place() == null || companion.destination() == null ? null : new GuideJob(companion, companion.place(), companion.destination());
+            case GUIDE -> companion.place() == null ? null : new GuideJob(companion, companion.place(), companion.destination());
             default -> null;
         };
     }

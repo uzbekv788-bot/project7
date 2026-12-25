@@ -58,6 +58,8 @@ public final class BuildJob implements Job {
     private int blockedTime;
     private int waitUntil;
     private boolean closeEnough;
+    /** He has tried to get there with bridges and steps, too. */
+    private boolean walked;
     @Nullable
     private ChopJob woodRun;
     /** On his way back from the trees. */
@@ -72,6 +74,11 @@ public final class BuildJob implements Job {
         this.level = companion.level();
         this.blueprint = companion.blueprint();
         this.steps = blueprint == null ? List.of() : blueprint.steps();
+    }
+
+    @Override
+    public String state() {
+        return index + "/" + steps.size() + (woodRun != null ? " fetching wood" : wayBack != null ? " coming " + wayBack : companion.tickCount < waitUntil ? " waiting for blocks" : "") + " postponed " + postponed.size();
     }
 
     @Override
@@ -245,6 +252,11 @@ public final class BuildJob implements Job {
         switch (hands.walkTo(step.pos(), BUILD_REACH, true)) {
             case ARRIVED -> closeEnough = true;
             case STUCK -> {
+                if (!walked && hands.distanceTo(step.pos(), true) > 10.0D) { // out of a lake, or over a ditch
+                    walked = true;
+                    wayBack = new Trek(companion);
+                    return false;
+                }
                 Companions.placeNear(companion, blueprint.type() == Blueprint.Type.BRIDGE ? step.pos() : blueprint.outside());
                 closeEnough = true;
             }

@@ -355,6 +355,10 @@ public final class Companions {
         }
         Doors doors = store(companion.level().getServer()).doors(owner);
         Doors.Door door = doors.find(companion.level(), companion.blockPosition(), target);
+        if (door == null) {
+            ServerPlayer player = companion.ownerAnywhere();
+            door = doors.discover(companion.serverLevel(), companion.blockPosition(), target, player != null && player.level() == target ? player.blockPosition() : null);
+        }
         if (door == null || !door.portal().closerThan(companion.blockPosition(), WAY_TO_PORTAL)) {
             return false;
         }
@@ -457,6 +461,13 @@ public final class Companions {
             spot = beside == null ? spot : beside;
         }
         return move(companion, entry, level, spot);
+    }
+
+    /** Moves him to a place in any world. */
+    @Nullable
+    public static CompanionEntity putInto(CompanionEntity companion, ServerLevel level, BlockPos spot) {
+        track(companion);
+        return move(companion, store(level.getServer()).get(companion.companionId()), level, spot);
     }
 
     /** Everything he is and has, in another world. */

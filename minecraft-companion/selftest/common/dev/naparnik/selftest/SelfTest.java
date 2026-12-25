@@ -270,6 +270,10 @@ public final class SelfTest {
             AdventureTest.afterRestart();
             return;
         }
+        if ("portal-old".equals(System.getenv("SELFTEST_ONLY"))) {
+            AdventureTest.findsAnOldPortal();
+            return;
+        }
         if ("portal".equals(System.getenv("SELFTEST_ONLY"))) {
             AdventureTest.portals();
             return;

@@ -173,21 +173,11 @@ public final class Actions {
             refuse(companion, place.dimension == Level.NETHER ? "only_nether" : "only_overworld");
             return;
         }
-        BlockPos goal = place.find(companion.serverLevel(), companion.blockPosition());
-        if (goal == null) {
-            refuse(companion, "guide_unknown");
-            return;
-        }
-        companion.startGuiding(place, goal, purpose);
+        companion.startGuiding(place, purpose);
         if (!companion.hands().canHarvest(Blocks.NETHERRACK.defaultBlockState())) {
             companion.say("guide_pickaxe", 0);
         }
-        companion.say(purpose == null ? "guide_go" : "guide_first_" + phraseOf(purpose), 0, Component.translatable(place.key()), (int) Math.sqrt(goal.distSqr(companion.blockPosition())));
         companion.wit().answer(Voice.POINT_TAKEN);
-    }
-
-    private static String phraseOf(Order order) {
-        return order.name().toLowerCase(Locale.ROOT);
     }
 
     /** The owner has pointed at a block and pressed the key: he gets it, however high up it may be. */

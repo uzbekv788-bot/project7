@@ -198,7 +198,7 @@ final class TargetPicker {
     boolean isHuntable(Mob mob) {
         return mob.isAlive() && isAllowed(mob) && !isIgnored(mob) && switch (companion.order()) {
             case RODS -> mob instanceof Blaze;
-            case PEARLS -> mob instanceof EnderMan;
+            case PEARLS -> mob instanceof EnderMan && (companion.distanceTo(mob) < 6.0F || ((Mob) mob).getTarget() == companion); // the others come when he looks at them
             case POWDER -> mob instanceof Creeper || mob instanceof Ghast;
             default -> isGame(mob);
         };

@@ -528,12 +528,22 @@ public class CompanionEntity extends PlatformCompanion {
         }
     }
 
-    public void startGuiding(dev.naparnik.job.Place place, BlockPos destination, @Nullable Order purpose) {
+    public void startGuiding(dev.naparnik.job.Place place, @Nullable Order purpose) {
         setOrder(Order.GUIDE);
         this.place = place;
-        this.destination = destination;
         this.purpose = purpose;
         Companions.track(this);
+    }
+
+    /** He has found out where it is. */
+    public void setDestination(BlockPos destination) {
+        this.destination = destination;
+        Companions.track(this);
+    }
+
+    @Nullable
+    public Order purpose() {
+        return purpose;
     }
 
     /** He has led the owner there. Now for what they have come for. */
@@ -623,6 +633,11 @@ public class CompanionEntity extends PlatformCompanion {
     public String busyWith() {
         return goalSelector.getAvailableGoals().stream().filter(goal -> goal.isRunning()).map(goal -> goal.getGoal().toString())
                 .collect(java.util.stream.Collectors.joining("+")) + (catchingUp ? " catching up" : "");
+    }
+
+    /** He has burnt himself over there a moment ago. */
+    public boolean leadsIntoHeat(BlockPos from, BlockPos to) {
+        return lava.leadsIntoHeat(from, to);
     }
 
     /** Knows where he can get stones, and how many he is going to need. */
@@ -1724,9 +1739,11 @@ public class CompanionEntity extends PlatformCompanion {
             tag.put("Blueprint", blueprint.save());
         }
         tag.putString("OreList", wishes.write(null));
-        if (place != null && destination != null) {
+        if (place != null) {
             tag.putString("Place", place.name());
-            tag.putLong("Destination", destination.asLong());
+            if (destination != null) {
+                tag.putLong("Destination", destination.asLong());
+            }
             if (purpose != null) {
                 tag.putString("Purpose", purpose.name());
             }
@@ -1804,7 +1821,7 @@ public class CompanionEntity extends PlatformCompanion {
         }
         wishes = OreList.read(tag.getString("OreList"));
         place = dev.naparnik.job.Place.byName(tag.getString("Place"));
-        destination = place == null ? null : BlockPos.of(tag.getLong("Destination"));
+        destination = place == null || !tag.contains("Destination") ? null : BlockPos.of(tag.getLong("Destination"));
         delivering = tag.contains("Parcel");
         parcel.clear();
         if (delivering) {

@@ -15,6 +15,8 @@ final class PickupGoal extends Goal {
     private final Set<Integer> unreachable = new HashSet<>();
     private ItemEntity item;
     private int timeLeft;
+    private double nearest;
+    private int idle;
     private int nextLook;
 
     PickupGoal(CompanionEntity companion) {
@@ -37,6 +39,8 @@ final class PickupGoal extends Goal {
             return false;
         }
         timeLeft = 50; // goal ticks, i.e. five seconds
+        nearest = Double.MAX_VALUE;
+        idle = 0;
         return true;
     }
 
@@ -52,6 +56,13 @@ final class PickupGoal extends Goal {
 
     @Override
     public void tick() {
+        double distance = companion.distanceTo(item);
+        if (distance < nearest - 0.3D) {
+            nearest = distance;
+            idle = 0;
+        } else if (++idle > 16) {
+            timeLeft = 0; // it looks so near, but he does not get there
+        }
         if (timeLeft-- % 10 == 0) {
             Path path = companion.getNavigation().createPath(item, 1);
             if (path == null || path.canReach()) {

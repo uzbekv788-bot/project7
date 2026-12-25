@@ -49,7 +49,7 @@ public final class Quarry {
         int gap = 0;
         for (int i = 1; i <= length; i++) {
             BlockPos pos = feet.offset((int) Math.round(way.x * i), 0, (int) Math.round(way.z * i));
-            if (!level.isLoaded(pos)) {
+            if (!BlockSense.isReady(level, pos)) {
                 break;
             }
             boolean ground = false;

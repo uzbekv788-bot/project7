@@ -175,11 +175,11 @@ final class WaterRoute {
     }
 
     static boolean isWater(Level level, BlockPos pos) {
-        return level.isLoaded(pos) && BlockSense.isOpenWater(level, pos);
+        return BlockSense.isReady(level, pos) && BlockSense.isOpenWater(level, pos);
     }
 
     static boolean isAir(Level level, BlockPos pos) {
-        return level.isLoaded(pos) && BlockSense.isOpen(level, pos);
+        return BlockSense.isReady(level, pos) && BlockSense.isOpen(level, pos);
     }
 
     private static boolean isSolid(Level level, BlockPos pos) {

@@ -230,7 +230,7 @@ public final class Scout {
     }
 
     public static boolean isUnderground(Level level, BlockPos pos) {
-        return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ()) - pos.getY() > 7;
+        return BlockSense.surface(level, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos.getX(), pos.getZ()) - pos.getY() > 7;
     }
 
     /** A big cave around him, or one he can see the mouth of a few steps ahead. */

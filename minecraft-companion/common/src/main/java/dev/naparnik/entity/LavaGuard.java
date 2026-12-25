@@ -23,9 +23,18 @@ final class LavaGuard {
     @Nullable
     private Level safeLevel;
     private int burning;
+    /** Where he burnt himself last. */
+    @Nullable
+    private BlockPos hot;
+    private int hotUntil;
 
     LavaGuard(CompanionEntity companion) {
         this.companion = companion;
+    }
+
+    /** Whether this step takes him back to where he has burnt himself. */
+    boolean leadsIntoHeat(BlockPos from, BlockPos to) {
+        return hot != null && companion.tickCount < hotUntil && safeLevel == companion.level() && hot.closerThan(to, 6.0D) && hot.distSqr(to) <= hot.distSqr(from);
     }
 
     /** What is left of the damage done by fire or lava. */
@@ -55,6 +64,8 @@ final class LavaGuard {
             return;
         }
         burning = 0;
+        hot = companion.blockPosition();
+        hotUntil = companion.tickCount + 3600;
         BlockPos shore = findShore(companion.blockPosition());
         if (shore == null) {
             Companions.rescue(companion);
@@ -72,10 +83,17 @@ final class LavaGuard {
     /** Back to where he has come from, or else the nearest firm ground. */
     @Nullable
     private BlockPos findShore(BlockPos in) {
+        BlockPos close = null;
         for (BlockPos pos : safe) {
-            if (pos.closerThan(in, 64.0D) && companion.level().isLoaded(pos) && isSafe(pos)) {
-                return pos;
+            if (pos.closerThan(in, 64.0D) && BlockSense.isReady(companion.level(), pos) && isSafe(pos)) {
+                if (!pos.closerThan(in, 4.0D)) {
+                    return pos;
+                }
+                close = close == null ? pos : close; // the lava may still be on its way there
             }
+        }
+        if (close != null) {
+            return close;
         }
         for (int range = 6; range <= 24; range += 6) {
             BlockPos best = null;

@@ -106,6 +106,28 @@ public final class Compat {
         return level.getChunk(pos.getX() >> 4, pos.getZ() >> 4, net.minecraft.world.level.chunk.ChunkStatus.STRUCTURE_STARTS).getStartForStructure(structure);
     }
 
+    private static final net.minecraft.server.level.TicketType<net.minecraft.world.level.ChunkPos> SEARCH = net.minecraft.server.level.TicketType.create("naparnik_search",
+            java.util.Comparator.comparingLong(net.minecraft.world.level.ChunkPos::toLong), 200);
+
+    /** Lets the other threads of the game work out which structures begin in this chunk, and nothing else of it. */
+    public static java.util.concurrent.CompletableFuture<net.minecraft.world.level.chunk.ChunkAccess> prepareStructures(net.minecraft.server.level.ServerLevel level, net.minecraft.world.level.ChunkPos chunk) {
+        keepPreparing(level, chunk);
+        var source = level.getChunkSource();
+        // Asked from the main thread, the game would stand still until it is done.
+        return java.util.concurrent.CompletableFuture.supplyAsync(() -> source.getChunkFuture(chunk.x, chunk.z, net.minecraft.world.level.chunk.ChunkStatus.STRUCTURE_STARTS, true), net.minecraft.Util.backgroundExecutor())
+                .thenCompose(future -> future).thenApply(result -> result.left().orElse(null));
+    }
+
+    public static void keepPreparing(net.minecraft.server.level.ServerLevel level, net.minecraft.world.level.ChunkPos chunk) {
+        level.getChunkSource().addRegionTicket(SEARCH, chunk, 33 - net.minecraft.server.level.ChunkLevel.byStatus(net.minecraft.world.level.chunk.ChunkStatus.STRUCTURE_STARTS), chunk);
+    }
+
+    /** False if this structure certainly does not begin here: the wrong biome, or the chunk is known already. */
+    public static boolean mayBegin(net.minecraft.server.level.ServerLevel level, net.minecraft.world.level.ChunkPos chunk, net.minecraft.world.level.levelgen.structure.Structure structure,
+                                   net.minecraft.world.level.levelgen.structure.placement.StructurePlacement placement) {
+        return level.structureManager().checkStructurePresence(chunk, structure, false) != net.minecraft.world.level.levelgen.structure.StructureCheckResult.START_NOT_PRESENT;
+    }
+
     /** Whether this block is part of an old Nether fortress or bastion. */
     public static boolean isRuin(net.minecraft.server.level.ServerLevel level, net.minecraft.core.BlockPos pos) {
         var structures = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);

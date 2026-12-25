@@ -1,5 +1,6 @@
 package dev.naparnik.job;
 
+import dev.naparnik.entity.BlockSense;
 import dev.naparnik.data.Companions;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Crafter;
@@ -103,7 +104,7 @@ public final class HuntJob implements Job {
         for (int i = 0; i < 12 && goal == null && walks < WALKS; i++) {
             double angle = companion.getRandom().nextDouble() * Math.PI * 2.0D;
             BlockPos pos = companion.anchor().offset((int) (Math.cos(angle) * 40.0D), 0, (int) (Math.sin(angle) * 40.0D));
-            if (level.isLoaded(pos) && !level.dimensionType().hasCeiling()) {
+            if (BlockSense.isReady(level, pos) && !level.dimensionType().hasCeiling()) {
                 BlockPos ground = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos);
                 goal = Trek.isOverLand(level, companion.blockPosition(), ground) ? ground : null;
             }

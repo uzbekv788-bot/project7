@@ -132,6 +132,7 @@ SAY = {  # key: (russian variants, english variants)
     "guide_first_rods": (["Ифриты живут в крепости: примерно %2$s м. Иди за мной, там и добудем стержни!"], ["Blazes live in the fortress, about %2$s m from here. Follow me, we'll get the rods there!"]),
     "guide_first_pearls": (["Эндерменов больше всего в искажённом лесу: примерно %2$s м. Иди за мной!"], ["Most endermen are in the warped forest, about %2$s m from here. Follow me!"]),
     "more_stones": (["Камни для моста кончились. Сейчас накопаю ещё и вернусь!"], ["I'm out of stones for the bridge. I'll dig some more and be right back!"]),
+    "guide_search": (["Дай подумать, где это..."], ["Let me think where that is..."]),
     "guide_left": (["Осталось примерно %1$s м."], ["About %1$s m left."]),
     "guide_here": (["Пришли: %1$s!"], ["Here we are: %1$s!"]),
     "guide_lost": (["Дальше не пройти. Нажми ещё раз с другого места."], ["I can't get any further. Try again from another place."]),

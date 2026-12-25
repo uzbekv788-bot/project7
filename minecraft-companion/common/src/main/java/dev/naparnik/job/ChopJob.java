@@ -222,14 +222,14 @@ public final class ChopJob implements Job {
         }
         BlockPos center = companion.blockPosition();
         // Rather a bit further on level ground than up a mountain. From a mine he has to go up to the owner's home country anyway.
-        int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, center.getX(), center.getZ());
+        int ground = BlockSense.surface(level, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, center.getX(), center.getZ());
         List<BlockPos> tops = new ArrayList<>();
         for (int x = center.getX() - FAR; x <= center.getX() + FAR; x += 2) {
             for (int z = center.getZ() - FAR; z <= center.getZ() + FAR; z += 2) {
-                if (!level.isLoaded(new BlockPos(x, center.getY(), z))) {
+                if (!BlockSense.isReady(level, new BlockPos(x, center.getY(), z))) {
                     continue;
                 }
-                BlockPos top = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1, z);
+                BlockPos top = new BlockPos(x, BlockSense.surface(level, Heightmap.Types.MOTION_BLOCKING, x, z) - 1, z);
                 if (BlockSense.isNaturalLeaves(level.getBlockState(top))) {
                     tops.add(top);
                 }

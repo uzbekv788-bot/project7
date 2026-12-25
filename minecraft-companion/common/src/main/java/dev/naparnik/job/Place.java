@@ -1,10 +1,7 @@
 package dev.naparnik.job;
 
-import com.mojang.datafixers.util.Pair;
 import dev.naparnik.platform.Compat;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
-import net.minecraft.core.HolderSet;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -25,9 +22,6 @@ public enum Place {
     FORTRESS(Level.NETHER, BuiltinStructures.FORTRESS),
     WARPED_FOREST(Level.NETHER, null),
     STRONGHOLD(Level.OVERWORLD, BuiltinStructures.STRONGHOLD);
-
-    /** How far he looks, in stretches of the map with one candidate each. The game stands still while he does. */
-    private static final int REGIONS = 8;
 
     public final ResourceKey<Level> dimension;
     @Nullable
@@ -52,23 +46,9 @@ public enum Place {
         return "naparnik.place." + name().toLowerCase(Locale.ROOT);
     }
 
-    /** The nearest one, or null if there is none far and wide. */
     @Nullable
-    public BlockPos find(ServerLevel level, BlockPos from) {
-        if (structure == null) {
-            Pair<BlockPos, ?> biome = level.findClosestBiome3d(holder -> holder.is(Biomes.WARPED_FOREST), from, 3200, 32, 64);
-            return biome == null ? null : biome.getFirst();
-        }
-        if (!level.getServer().getWorldData().worldGenOptions().generateStructures()) {
-            return null;
-        }
-        Holder<Structure> holder = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getHolderOrThrow(structure);
-        Pair<BlockPos, Holder<Structure>> found = level.getChunkSource().getGenerator().findNearestMapStructure(level, HolderSet.direct(holder), from, REGIONS, false);
-        if (found == null) {
-            return null;
-        }
-        BlockPos entrance = nearestPart(level, found.getFirst(), from);
-        return entrance == null ? found.getFirst() : entrance;
+    ResourceKey<Structure> structure() {
+        return structure;
     }
 
     /** The middle of the part of the building closest to him, on its floor. */
@@ -78,9 +58,11 @@ public enum Place {
             return null;
         }
         StructureStart start = Compat.structureStart(level, begin, level.registryAccess().registryOrThrow(Registries.STRUCTURE).getOrThrow(structure));
-        if (start == null || !start.isValid()) {
-            return null;
-        }
+        return start == null || !start.isValid() ? null : partOf(start, from);
+    }
+
+    @Nullable
+    static BlockPos partOf(StructureStart start, BlockPos from) {
         BlockPos best = null;
         for (StructurePiece piece : start.getPieces()) {
             BoundingBox box = piece.getBoundingBox();

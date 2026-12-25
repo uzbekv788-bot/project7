@@ -247,7 +247,7 @@ public final class ProspectJob implements Job {
         OreList list = list();
         BlockPos feet = companion.blockPosition();
         int height = feet.getY();
-        int roof = level.getHeight(Heightmap.Types.OCEAN_FLOOR, feet.getX(), feet.getZ()) - 8; // the ground may lie lower than the ore usually does
+        int roof = BlockSense.surface(level, Heightmap.Types.OCEAN_FLOOR, feet.getX(), feet.getZ()) - 8; // the ground may lie lower than the ore usually does
         if (list == null) {
             return iron ? OreKind.DIAMOND.depth : Math.min(OreKind.IRON.depth, roof);
         }
@@ -298,7 +298,7 @@ public final class ProspectJob implements Job {
         for (int i = 0; i < 60; i++) {
             int x = feet.getX() + (6 + random.nextInt(14)) * (random.nextBoolean() ? 1 : -1);
             int z = feet.getZ() + (6 + random.nextInt(14)) * (random.nextBoolean() ? 1 : -1);
-            BlockPos pos = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
+            BlockPos pos = new BlockPos(x, BlockSense.surface(level, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
             if (Math.abs(pos.getY() - feet.getY()) < 10 && (best == null || pos.distSqr(feet) < best.distSqr(feet)) && isWild(pos)) {
                 Path path = companion.getNavigation().createPath(pos, 1);
                 best = path != null && path.canReach() ? pos : best;
@@ -391,8 +391,8 @@ public final class ProspectJob implements Job {
         for (int i = 0; i < 8; i++) {
             Direction way = Direction.Plane.HORIZONTAL.getRandomDirection(companion.getRandom());
             BlockPos pos = feet.relative(way, 14 + companion.getRandom().nextInt(8)).relative(way.getClockWise(), companion.getRandom().nextInt(13) - 6).above(detours * 3);
-            pos = pos.atY(Math.min(pos.getY(), level.getHeight(Heightmap.Types.OCEAN_FLOOR, pos.getX(), pos.getZ()) - 2));
-            if (level.isLoaded(pos) && isDry(pos)) {
+            pos = pos.atY(Math.min(pos.getY(), BlockSense.surface(level, Heightmap.Types.OCEAN_FLOOR, pos.getX(), pos.getZ()) - 2));
+            if (BlockSense.isReady(level, pos) && isDry(pos)) {
                 best = pos;
                 companion.setWorkDirection(way);
                 break;
@@ -439,7 +439,7 @@ public final class ProspectJob implements Job {
         BlockPos feet = companion.blockPosition();
         SectionPos.betweenClosedStream(SectionPos.of(feet.offset(-SIGHT, -SIGHT, -SIGHT)).x(), SectionPos.of(feet.offset(-SIGHT, -SIGHT, -SIGHT)).y(), SectionPos.of(feet.offset(-SIGHT, -SIGHT, -SIGHT)).z(),
                 SectionPos.of(feet.offset(SIGHT, SIGHT, SIGHT)).x(), SectionPos.of(feet.offset(SIGHT, SIGHT, SIGHT)).y(), SectionPos.of(feet.offset(SIGHT, SIGHT, SIGHT)).z()).forEach(part -> {
-            if (!level.isLoaded(part.origin()) || part.y() < level.getMinSection() || part.y() >= level.getMaxSection()
+            if (level.getChunkSource().getChunkNow(part.x(), part.z()) == null || part.y() < level.getMinSection() || part.y() >= level.getMaxSection()
                     || !level.getChunk(part.x(), part.z()).getSection(level.getSectionIndexFromSectionY(part.y())).maybeHas(ProspectJob::isDiamond)) {
                 return;
             }

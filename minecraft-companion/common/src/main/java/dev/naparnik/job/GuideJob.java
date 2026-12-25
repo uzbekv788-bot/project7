@@ -14,6 +14,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.Locale;
 
 /** Leads the owner to a place far away: through tunnels, over bridges, and never further ahead than they can see. */
 public final class GuideJob implements Job {
@@ -29,7 +30,11 @@ public final class GuideJob implements Job {
     private final Place place;
     private final Trek trek;
     private final Quarry quarry;
+    @Nullable
     private BlockPos goal;
+    @Nullable
+    private PlaceSearch search;
+    private int thinking;
     @Nullable
     private BlockPos stage;
     private boolean waiting;
@@ -42,7 +47,8 @@ public final class GuideJob implements Job {
     private int nextRemark;
     private boolean refined;
 
-    public GuideJob(CompanionEntity companion, Place place, BlockPos goal) {
+    /** Without a goal he has to think first where the nearest one is. */
+    public GuideJob(CompanionEntity companion, Place place, @Nullable BlockPos goal) {
         this.companion = companion;
         this.hands = companion.hands();
         this.level = companion.serverLevel();
@@ -55,7 +61,7 @@ public final class GuideJob implements Job {
 
     @Override
     public String state() {
-        return place + " " + goal.toShortString() + " stage " + stage + (waiting ? " waiting" : gathering ? " gathering" : " " + trek) + " failures " + failures;
+        return goal == null ? place + " thinking " + thinking : place + " " + goal.toShortString() + " stage " + stage + (waiting ? " waiting" : gathering ? " gathering" : " " + trek) + " failures " + failures;
     }
 
     @Override
@@ -69,6 +75,9 @@ public final class GuideJob implements Job {
             return true;
         }
         BlockPos feet = companion.blockPosition();
+        if (goal == null && !think(owner)) {
+            return companion.destination() == null && search != null;
+        }
         if (place.isHere(level, feet, goal)) {
             companion.getNavigation().stop();
             companion.say("guide_here", 0, Component.translatable(place.key()));
@@ -120,6 +129,33 @@ public final class GuideJob implements Job {
         return true;
     }
 
+    /** True once he knows where to go. */
+    private boolean think(Player owner) {
+        if (search == null) {
+            search = new PlaceSearch(level, place, companion.blockPosition());
+        }
+        if (companion.distanceTo(owner) > CLOSE) {
+            hands.walkTo(owner.blockPosition(), 4.0D);
+        }
+        if (++thinking == 15) {
+            companion.say("guide_search", 0);
+        }
+        if (!search.advance()) {
+            return false;
+        }
+        goal = search.found();
+        search = null;
+        if (goal == null) {
+            companion.say("guide_unknown", 0);
+            companion.wit().say(Voice.MAYBE_NOT);
+            return false;
+        }
+        companion.setDestination(goal);
+        companion.say(companion.purpose() == null ? "guide_go" : "guide_first_" + companion.purpose().name().toLowerCase(Locale.ROOT), 0,
+                Component.translatable(place.key()), (int) Math.sqrt(goal.distSqr(companion.blockPosition())));
+        return true;
+    }
+
     /** Stops and calls until the owner has caught up. */
     private boolean waitFor(Player owner) {
         double behind = companion.distanceTo(owner);
@@ -163,7 +199,7 @@ public final class GuideJob implements Job {
         double turn = detour == 0 ? 0.0D : (detour % 2 == 0 ? 0.7D : -0.7D) * ((detour + 1) / 2);
         Vec3 step = way.normalize().yRot((float) turn).scale(STAGE);
         BlockPos ahead = feet.offset((int) step.x, 0, (int) step.z);
-        if (!level.isLoaded(ahead)) {
+        if (!BlockSense.isReady(level, ahead)) {
             return ahead;
         }
         if (!level.dimensionType().hasCeiling()) {

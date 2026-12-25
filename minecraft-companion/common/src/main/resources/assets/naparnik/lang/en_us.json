@@ -302,6 +302,7 @@
   "naparnik.say.guide_first_rods.0": "Blazes live in the fortress, about %2$s m from here. Follow me, we'll get the rods there!",
   "naparnik.say.guide_first_pearls.0": "Most endermen are in the warped forest, about %2$s m from here. Follow me!",
   "naparnik.say.more_stones.0": "I'm out of stones for the bridge. I'll dig some more and be right back!",
+  "naparnik.say.guide_search.0": "Let me think where that is...",
   "naparnik.say.guide_left.0": "About %1$s m left.",
   "naparnik.say.guide_here.0": "Here we are: %1$s!",
   "naparnik.say.guide_lost.0": "I can't get any further. Try again from another place.",

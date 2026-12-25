@@ -1,5 +1,6 @@
 package dev.naparnik;
 
+import dev.naparnik.entity.BlockSense;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -96,7 +97,7 @@ public final class CompanionCommand {
         if (companion == null) {
             return nobody(player);
         }
-        if (!pos.closerThan(player.blockPosition(), POINTING) || !player.level().isLoaded(pos)) {
+        if (!pos.closerThan(player.blockPosition(), POINTING) || !BlockSense.isReady(player.level(), pos)) {
             return 0;
         }
         Actions.mark(companion, player, pos);

@@ -55,6 +55,32 @@ final class AdventureTest {
         potionForTheOwner();
         rods();
         pearls();
+        luresThemOver();
+    }
+
+    /** Endermen on the other side of a lake of lava, and nothing to build a bridge with. */
+    private static void luresThemOver() {
+        BlockPos feet = room();
+        SelfTest.fill(feet.offset(-2, -3, -24), feet.offset(10, -1, 24), LAVA);
+        SelfTest.fill(feet.offset(-24, 0, -24), feet.offset(-20, 6, 24), Blocks.NETHER_BRICKS.defaultBlockState());
+        ServerPlayer owner = golden(feet.offset(-12, 0, 0), "staring");
+        owner.setOnGround(true);
+        CompanionEntity companion = SelfTest.hire(owner);
+        armUp(companion);
+        List<Mob> game = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            game.add(mob(EntityType.ENDERMAN, feet.offset(16 + i % 2 * 4, 0, -12 + i * 6)));
+        }
+        SelfTest.CASES.add(new SelfTest.Case("looks endermen in the eyes and lets them come", 1600, () -> {
+            if (SelfTest.time == 30) {
+                Actions.perform(companion, owner, Action.PEARLS);
+            }
+            SelfTest.dbg("LURE left " + game.stream().filter(Mob::isAlive).count(), companion);
+            if (companion.isInLava()) {
+                throw new IllegalStateException("into the lava at " + SelfTest.time);
+            }
+            return game.stream().filter(Mob::isAlive).count() <= 1;
+        }, () -> SelfTest.describe(companion) + " left " + game.stream().filter(Mob::isAlive).count()));
     }
 
     // ------------------------------------------------------------------ through portals
@@ -211,6 +237,35 @@ final class AdventureTest {
             }
             return owner.getInventory().countItem(Items.COAL) >= 8 && now != null && now.level() == netherWorld() && now.order() == dev.naparnik.entity.Order.FOLLOW;
         }, () -> "ticks alone " + away[0] + " coal " + owner.getInventory().countItem(Items.COAL) + " " + dev.naparnik.data.Companions.loaded(owner).stream().map(SelfTest::describe).toList()));
+    }
+
+    /** The owner went through it long ago, when nobody was watching. */
+    static void findsAnOldPortal() {
+        BlockPos here = portal(SelfTest.level, SelfTest.arena().offset(0, 0, 0));
+        BlockPos there = portal(netherWorld(), new BlockPos(here.getX() / 8 + 5, 70, here.getZ() / 8 - 4));
+        ServerPlayer owner = member(there, "old hand");
+        goThrough(owner, netherWorld(), there);
+        owner.moveTo(there.getX() + 6.5D, there.getY(), there.getZ() + 5.5D, 0.0F, 0.0F);
+        double[] last = {99.0D};
+        CompanionEntity[] him = {null};
+        SelfTest.CASES.add(new SelfTest.Case("finds an old portal by himself", 900, () -> {
+            if (him[0] == null) { // he has been in the overworld all the time
+                him[0] = dev.naparnik.data.Companions.hire(owner, null);
+                CompanionEntity first = him[0];
+                him[0] = dev.naparnik.data.Companions.putInto(first, SelfTest.level, here.offset(0, 0, 18));
+                return false;
+            }
+            lookAfter(owner);
+            if (!him[0].isRemoved()) {
+                last[0] = him[0].position().distanceTo(Vec3.atBottomCenterOf(here));
+                return false;
+            }
+            CompanionEntity now = his(owner);
+            if (last[0] > 2.5D) {
+                throw new IllegalStateException("he has vanished " + last[0] + " blocks from the portal");
+            }
+            return now != null && now.level() == netherWorld() && now.distanceTo(owner) < 8.0F;
+        }, () -> "vanished " + last[0] + " blocks from it, now " + dev.naparnik.data.Companions.loaded(owner).stream().map(SelfTest::describe).toList()));
     }
 
     /** The game was closed while he was at work in the overworld and the owner in the Nether. */
@@ -484,14 +539,17 @@ final class AdventureTest {
 
     private static void raid(String name, Action action, EntityType<? extends Mob> type, int amount, Item trophy, BlockPos feet) {
         ServerPlayer owner = golden(feet, name.length() > 14 ? name.substring(0, 14) : name);
+        owner.setOnGround(true);
         CompanionEntity companion = SelfTest.hire(owner);
         armUp(companion);
         List<Mob> game = new ArrayList<>();
         for (int i = 0; i < amount; i++) {
             game.add(mob(type, feet.offset(12 + i % 3 * 3, 0, -10 + i * 3)));
         }
-        Actions.perform(companion, owner, action);
         SelfTest.CASES.add(new SelfTest.Case(name, 4800, () -> {
+            if (SelfTest.time == 30) { // the game does not see them before the room is there
+                Actions.perform(companion, owner, action);
+            }
             SelfTest.dbg("RAID " + action + " left " + game.stream().filter(Mob::isAlive).count() + " owner has " + owner.getInventory().countItem(trophy) + " he has " + SelfTest.count(companion, trophy)
                     + " lying " + SelfTest.level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(feet).inflate(40.0D)).size(), companion);
             return owner.getInventory().countItem(trophy) > 0 && companion.order() == Order.FOLLOW;

@@ -6,6 +6,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -53,6 +56,17 @@ public final class BlockSense {
         return state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.BASE_STONE_NETHER) || state.is(BlockTags.DIRT)
                 || state.is(BlockTags.SAND) || state.is(BlockTags.TERRACOTTA) || state.is(BlockTags.NYLIUM)
                 || isNaturalLeaves(state) || NATURAL.contains(state.getBlock()) || isOre(state) || isSmallPlant(state);
+    }
+
+    /** Whether the game can tell at once what is there. For a chunk that is still in the making it would stand still until it is done. */
+    public static boolean isReady(Level level, BlockPos pos) {
+        return !level.isOutsideBuildHeight(pos) && level.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4) != null;
+    }
+
+    /** The height of the ground there, or the bottom of the world if it is not known yet. */
+    public static int surface(Level level, Heightmap.Types type, int x, int z) {
+        LevelChunk chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+        return chunk == null ? level.getMinBuildHeight() : chunk.getHeight(type, x & 15, z & 15) + 1;
     }
 
     public static boolean isRuinWall(BlockState state) {
