@@ -18,6 +18,7 @@ final class OwnerRescue {
     private final CompanionEntity companion;
     private final SafeGround ground = new SafeGround();
     private int sinking;
+    private int lastOut = -1000;
 
     OwnerRescue(CompanionEntity companion) {
         this.companion = companion;
@@ -35,7 +36,10 @@ final class OwnerRescue {
             if (companion.tickCount % 5 == 0) {
                 ground.note(owner);
             }
-            if (companion.tickCount % 10 == 0 && owner.isOnFire() && companion.distanceTo(owner) < 6.0F && !isFireproof(owner)) {
+            boolean again = companion.tickCount - lastOut < 60; // beating it out does not help, but a potion would
+            if (companion.tickCount % 10 == 0 && owner.isOnFire() && companion.distanceTo(owner) < 6.0F && !isFireproof(owner)
+                    && !(again && companion.hands().findSlot(NetherCare::isAgainstFire) >= 0)) {
+                lastOut = companion.tickCount;
                 owner.clearFire();
                 show(owner);
                 companion.say("fire_out", 200);

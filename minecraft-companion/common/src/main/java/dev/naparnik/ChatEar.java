@@ -134,6 +134,10 @@ public final class ChatEar {
         if (writeList(addressed.get(0), player, text)) {
             return;
         }
+        if (text.contains("свисток") || text.contains("whistle")) {
+            CompanionCommand.whistle(player);
+            return;
+        }
         if (Knowledge.asksForNextStep(text)) {
             Actions.perform(addressed.get(0), player, Action.NEXT_STEP);
             return;

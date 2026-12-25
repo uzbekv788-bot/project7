@@ -147,6 +147,12 @@ public final class ClientShow {
             case 440 -> minecraft.player.respawn();
             case 480, 520, 600, 700, 800, 900 -> report(minecraft, "back again " + (time - 440));
             case 901 -> shot(minecraft, "lava2_things_back");
+            case 903 -> server(minecraft, player -> {
+                player.getInventory().clearOrCountMatchingItems(stack -> stack.is(dev.naparnik.Naparnik.whistleItem.get()), -1, player.inventoryMenu.getCraftSlots());
+            });
+            case 905 -> report(minecraft, "whistle lost");
+            case 907, 909 -> minecraft.player.connection.sendCommand("naparnik whistle");
+            case 912 -> report(minecraft, "asked for a whistle twice");
             case 920 -> {
                 dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
                 minecraft.stop();
@@ -161,8 +167,8 @@ public final class ClientShow {
     private static void report(Minecraft minecraft, String when) {
         server(minecraft, player -> {
             CompanionEntity companion = Companions.loaded(player).get(0);
-            dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT {}: health {} burning {} in lava {} at {} sword {} pickaxe {} he is {} away, {}", when, player.getHealth(), player.isOnFire(), player.isInLava(), player.blockPosition().toShortString(),
-                    player.getInventory().countItem(Items.DIAMOND_SWORD), player.getInventory().countItem(Items.DIAMOND_PICKAXE), (int) companion.distanceTo(player), companion.order());
+            dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT {}: health {} burning {} in lava {} at {} sword {} pickaxe {} whistles {} he is {} away, {}", when, player.getHealth(), player.isOnFire(), player.isInLava(), player.blockPosition().toShortString(),
+                    player.getInventory().countItem(Items.DIAMOND_SWORD), player.getInventory().countItem(Items.DIAMOND_PICKAXE), player.getInventory().countItem(dev.naparnik.Naparnik.whistleItem.get()), (int) companion.distanceTo(player), companion.order());
         });
     }
 

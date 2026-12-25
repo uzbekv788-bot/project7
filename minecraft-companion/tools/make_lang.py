@@ -269,6 +269,8 @@ UI = {
     "naparnik.too_many": ("У тебя уже есть напарник. Позови его клавишей N", "You already have a companion. Press N to call him"),
     "naparnik.nobody": ("У тебя пока нет напарника. Возьми в руку контракт и нажми правую кнопку мыши.",
                         "You have no companion yet. Hold a contract and right click."),
+    "naparnik.whistle.given": ("Держи новый свисток. Позвать можно и без него: клавиша N.", "Here is a new whistle. You can also call him without it: key N."),
+    "naparnik.whistle.there": ("Свисток уже у тебя в инвентаре.", "You already have a whistle."),
     "naparnik.far_away": ("Напарник далеко. Позови его: клавиша N или свисток.", "Your companion is far away. Call him with N or the whistle."),
     "naparnik.welcome": ("§a[Напарник]§r Возьми контракт в руку и нажми правую кнопку мыши — появится твой напарник. Клавиша §eK§r — меню, §eN§r — позвать. Можно просто писать ему в чат: «копай», «руби», «построй дом», «за мной». Подсказка: /naparnik",
                          "§a[Companion]§r Hold the contract and right click to meet your companion. Press §eK§r for the menu, §eN§r to call him. You can also just chat: \"mine\", \"chop\", \"build house\", \"follow\". Help: /naparnik"),

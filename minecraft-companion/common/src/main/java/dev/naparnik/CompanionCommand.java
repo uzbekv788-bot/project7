@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import javax.annotation.Nullable;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 import java.util.Locale;
@@ -40,6 +41,7 @@ public final class CompanionCommand {
         }
         root.then(Commands.literal("help").executes(CompanionCommand::help));
         root.then(Commands.literal("menu").executes(CompanionCommand::menu));
+        root.then(Commands.literal("whistle").executes(context -> whistle(context.getSource().getPlayerOrException())));
         root.then(Commands.literal("mark").then(Commands.argument("x", IntegerArgumentType.integer()).then(Commands.argument("y", IntegerArgumentType.integer())
                 .then(Commands.argument("z", IntegerArgumentType.integer()).executes(CompanionCommand::mark)))));
         root.then(Commands.literal("attack").then(Commands.argument("entity", IntegerArgumentType.integer()).executes(CompanionCommand::attack)));
@@ -73,6 +75,17 @@ public final class CompanionCommand {
     private static int nobody(ServerPlayer player) {
         player.sendSystemMessage(Component.translatable(Companions.count(player) == 0 ? "naparnik.nobody" : "naparnik.far_away"));
         return 0;
+    }
+
+    /** A new whistle for somebody who has lost theirs. No cheats needed: it only calls the companion they have got anyway. */
+    static int whistle(ServerPlayer player) {
+        if (player.getInventory().countItem(Naparnik.whistleItem.get()) > 0) {
+            player.sendSystemMessage(Component.translatable("naparnik.whistle.there"));
+            return 0;
+        }
+        Companions.give(player, new ItemStack(Naparnik.whistleItem.get()));
+        player.sendSystemMessage(Component.translatable("naparnik.whistle.given"));
+        return 1;
     }
 
     private static int menu(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

@@ -62,6 +62,8 @@ public final class Companions {
     /** Players who have just come back to the game and are not greeted yet. */
     private static final Set<UUID> BACK = new HashSet<>();
     private static final Map<UUID, Integer> WAKING = new HashMap<>();
+    /** Players who have died with their whistle and get it back. */
+    private static final Set<UUID> WHISTLES = new HashSet<>();
 
     private Companions() {
     }
@@ -115,6 +117,7 @@ public final class Companions {
         CALLS.clear();
         BACK.clear();
         WAKING.clear();
+        WHISTLES.clear();
         Doors.forgetAll();
     }
 
@@ -194,6 +197,11 @@ public final class Companions {
         } else if (count(player) > 0) {
             BACK.add(player.getUUID());
         }
+    }
+
+    /** Whatever else is lost when they die, they can still call him. */
+    public static void oweWhistle(ServerPlayer player) {
+        WHISTLES.add(player.getUUID());
     }
 
     /** True once after the player has come back to the game. */
@@ -315,6 +323,9 @@ public final class Companions {
     }
 
     public static void stayTogether(ServerPlayer player) {
+        if (WHISTLES.remove(player.getUUID())) {
+            give(player, new ItemStack(Naparnik.whistleItem.get()));
+        }
         for (CompanionStore.Entry entry : store(player.server).ownedBy(player.getUUID())) {
             CompanionEntity companion = live(entry);
             boolean elsewhere = companion != null && companion.level() != player.level();

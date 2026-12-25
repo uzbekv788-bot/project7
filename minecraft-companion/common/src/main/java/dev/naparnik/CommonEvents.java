@@ -59,7 +59,13 @@ public final class CommonEvents {
 
     /** The owner has died, and this is what they had on them. What would burn or fall into the void he keeps for them. */
     public static void onDrops(LivingEntity victim, Collection<ItemEntity> drops) {
-        if (!(victim instanceof ServerPlayer player) || drops.isEmpty() || !wouldBeLost(player)) {
+        if (!(victim instanceof ServerPlayer player)) {
+            return;
+        }
+        if (drops.removeIf(drop -> drop.getItem().is(Naparnik.whistleItem.get()))) {
+            Companions.oweWhistle(player);
+        }
+        if (drops.isEmpty() || !wouldBeLost(player)) {
             return;
         }
         for (CompanionEntity companion : Companions.loaded(player)) {

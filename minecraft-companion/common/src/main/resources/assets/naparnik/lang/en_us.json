@@ -16,6 +16,8 @@
   "naparnik.not_yours": "This companion belongs to someone else",
   "naparnik.too_many": "You already have a companion. Press N to call him",
   "naparnik.nobody": "You have no companion yet. Hold a contract and right click.",
+  "naparnik.whistle.given": "Here is a new whistle. You can also call him without it: key N.",
+  "naparnik.whistle.there": "You already have a whistle.",
   "naparnik.far_away": "Your companion is far away. Call him with N or the whistle.",
   "naparnik.welcome": "§a[Companion]§r Hold the contract and right click to meet your companion. Press §eK§r for the menu, §eN§r to call him. You can also just chat: \"mine\", \"chop\", \"build house\", \"follow\". Help: /naparnik",
   "naparnik.help": "§aThings to tell your companion (just chat):§r\n\"follow\", \"stay\", \"come here\" - moving\n\"mine\", \"mine diamond\", \"mine iron\" - mining\n\"chop\", \"farm\", \"hunt\" - resources\n\"build house\", \"tower\", \"bridge\", \"build wall\" - building\n\"home here\" - remember the base, \"lead home\" - he shows the way, \"unload\" - fill the chests\n\"give food / wood / stone / all\" - hand things over\n\"attack / don't fight\", \"shout / don't shout / Lisbon\", \"phrase\" - one of his lines, \"become Dexter\"\n\"status\" - what he is doing. Name: /naparnik name Bob\n§eK§r - menu, §eN§r - call, sneak + right click him - stay/follow",
