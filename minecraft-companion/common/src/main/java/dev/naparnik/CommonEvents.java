@@ -11,6 +11,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.Item;
@@ -18,6 +20,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.Collection;
 import java.util.List;
 
 /** Reactions to game events. The loader-specific listeners only unpack their event objects and call these. */
@@ -52,6 +55,33 @@ public final class CommonEvents {
                 }
             }
         }
+    }
+
+    /** The owner has died, and this is what they had on them. What would burn or fall into the void he keeps for them. */
+    public static void onDrops(LivingEntity victim, Collection<ItemEntity> drops) {
+        if (!(victim instanceof ServerPlayer player) || drops.isEmpty() || !wouldBeLost(player)) {
+            return;
+        }
+        for (CompanionEntity companion : Companions.loaded(player)) {
+            if (companion.level() == player.level() && !companion.isDowned() && companion.distanceTo(player) < 64.0F) {
+                companion.snatch(List.copyOf(drops));
+                drops.clear();
+                return;
+            }
+        }
+    }
+
+    private static boolean wouldBeLost(ServerPlayer player) {
+        if (player.isInLava() || player.isOnFire() || player.getY() < player.level().getMinBuildHeight()) {
+            return true;
+        }
+        BlockPos feet = player.blockPosition();
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-4, -4, -4), feet.offset(4, 1, 4))) {
+            if (BlockSense.isLava(player.level(), pos)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The owner breaks something: companions who follow join in. */

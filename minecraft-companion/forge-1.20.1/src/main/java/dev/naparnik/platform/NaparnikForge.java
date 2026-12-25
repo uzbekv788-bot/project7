@@ -28,6 +28,7 @@ import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
@@ -130,6 +131,12 @@ public final class NaparnikForge {
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
         CommonEvents.onDeath(event.getEntity(), event.getSource());
+    }
+
+    /** After all the mods with graves and the like. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDrops(LivingDropsEvent event) {
+        CommonEvents.onDrops(event.getEntity(), event.getDrops());
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

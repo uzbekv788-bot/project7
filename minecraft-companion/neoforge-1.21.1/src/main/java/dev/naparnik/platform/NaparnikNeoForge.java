@@ -34,6 +34,7 @@ import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -132,6 +133,12 @@ public final class NaparnikNeoForge {
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
         CommonEvents.onDeath(event.getEntity(), event.getSource());
+    }
+
+    /** After all the mods with graves and the like. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDrops(LivingDropsEvent event) {
+        CommonEvents.onDrops(event.getEntity(), event.getDrops());
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)

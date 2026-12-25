@@ -1,5 +1,6 @@
 package dev.naparnik.entity;
 
+import dev.naparnik.job.OreKind;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
@@ -24,7 +25,13 @@ public final class Crafter {
                     && craftFromPlanks(companion, Items.WOODEN_PICKAXE, 1, 3, 2);
         }
         if (!new ItemStack(Items.IRON_PICKAXE).isCorrectToolForDrops(target)) {
-            return false;
+            // His diamonds are the owner's, unless they have asked for netherite.
+            if (companion.wishes().wanted(OreKind.NETHERITE) == 0 || !new ItemStack(Items.DIAMOND_PICKAXE).isCorrectToolForDrops(target)
+                    || !craft(companion, Items.DIAMOND_PICKAXE, 1, stack -> stack.is(Items.DIAMOND), 3, 2)) {
+                return false;
+            }
+            companion.say("made_diamond_pickaxe", 200);
+            return true;
         }
         smeltIron(companion, 3);
         if (!craft(companion, Items.IRON_PICKAXE, 1, stack -> stack.is(Items.IRON_INGOT), 3, 2)) {

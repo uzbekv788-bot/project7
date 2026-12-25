@@ -64,6 +64,7 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 import java.util.Comparator;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +85,11 @@ public class CompanionEntity extends PlatformCompanion {
     private final Trailblazer trailblazer = new Trailblazer(this);
     private final LavaGuard lava = new LavaGuard(this);
     private final NetherCare netherCare = new NetherCare(this);
+    private final OwnerRescue rescue = new OwnerRescue(this);
+    /** He is after creepers or ghasts for the list. */
+    private boolean huntingPowder;
+    /** Powder is still missing on the list: he sets out for it when it gets dark. */
+    private boolean waitingForNight;
     /** What the owner has pointed at. */
     private final java.util.ArrayDeque<BlockPos> marks = new java.util.ArrayDeque<>();
     /** What he was doing when the owner pointed at something. */
@@ -467,6 +473,8 @@ public class CompanionEntity extends PlatformCompanion {
         anchor = blockPosition();
         targetY = Integer.MIN_VALUE;
         errand = null;
+        huntingPowder = false;
+        waitingForNight = false;
         helpKind = null;
         jobRevision++;
         catchingUp = false;
@@ -580,6 +588,28 @@ public class CompanionEntity extends PlatformCompanion {
 
     public OreList wishes() {
         return wishes;
+    }
+
+    public void setHuntingPowder(boolean hunting) {
+        huntingPowder = hunting;
+    }
+
+    boolean isHuntingPowder() {
+        return huntingPowder || order() == Order.POWDER;
+    }
+
+    /** Stays with the owner until it is dark enough for creepers. Any other order calls it off. */
+    public void waitForNight() {
+        waitingForNight = true;
+        Companions.track(this);
+    }
+
+    private void goOutAtNight() {
+        if (!waitingForNight || order() != Order.FOLLOW || getTarget() != null || isNapping() || owner() == null || level().dimension() != Level.OVERWORLD
+                || level().getDayTime() % 24000L < 13500L || level().getDayTime() % 24000L > 20000L || Scout.isUnderground(level(), blockPosition())) {
+            return;
+        }
+        startErrand(workDirection, wishes);
     }
 
     /** So that the menu shows how far he has got. */
@@ -740,6 +770,7 @@ public class CompanionEntity extends PlatformCompanion {
         }
         tickRide();
         lava.tick();
+        rescue.tick();
         if (tickCount % 5 == 0) {
             targets.update();
         }
@@ -773,6 +804,7 @@ public class CompanionEntity extends PlatformCompanion {
             wearBestArmor();
             lightTheWay();
             warnOwner();
+            goOutAtNight();
         }
         if (getY() < level().getMinBuildHeight() - 8) {
             Companions.rescue(this);
@@ -973,10 +1005,19 @@ public class CompanionEntity extends PlatformCompanion {
         ownersThings.add(stack);
     }
 
+    /** The owner has died where everything they had on them would burn: he snatches it away at once. */
+    public void snatch(Collection<ItemEntity> things) {
+        things.forEach(thing -> ownersThings.add(thing.getItem().copy()));
+        finishSavingLoot();
+    }
+
     void finishSavingLoot() {
         lootSpot = null;
         if (!ownersThings.isEmpty()) {
             say("saved_loot", 0);
+            if (order().isTrip()) {
+                setOrder(Order.FOLLOW); // the owner needs that more than a few ores
+            }
         }
         Companions.track(this);
     }
@@ -1728,6 +1769,7 @@ public class CompanionEntity extends PlatformCompanion {
             kept.add(Compat.saveStack(stack, level()));
         }
         tag.put("OwnersThings", kept);
+        tag.putBoolean("WaitingForNight", waitingForNight);
         tag.putInt("TargetY", targetY);
         tag.putInt("Direction", workDirection.get2DDataValue());
         tag.putLong("Anchor", anchor.asLong());
@@ -1809,6 +1851,7 @@ public class CompanionEntity extends PlatformCompanion {
         for (Tag stack : tag.getList("OwnersThings", Tag.TAG_COMPOUND)) {
             ownersThings.add(Compat.loadStack((CompoundTag) stack, level()));
         }
+        waitingForNight = tag.getBoolean("WaitingForNight");
         blueprint = tag.contains("Blueprint") ? Blueprint.load(tag.getCompound("Blueprint")) : null;
         storage.clearContent();
         ListTag items = tag.getList("Storage", Tag.TAG_COMPOUND);

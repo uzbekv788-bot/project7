@@ -1,5 +1,6 @@
 package dev.naparnik.entity;
 
+import dev.naparnik.job.OreKind;
 import dev.naparnik.platform.Compat;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -212,7 +213,7 @@ public final class Hands {
         }
         companion.addXp(ore ? 5 : companion.getRandom().nextInt(4) == 0 ? 1 : 0);
         if (ore && (state.is(BlockTags.DIAMOND_ORES) || state.is(Blocks.ANCIENT_DEBRIS))) {
-            companion.say("diamond", 100);
+            companion.say(state.is(Blocks.ANCIENT_DEBRIS) ? "debris" : "diamond", 100);
         }
     }
 
@@ -289,13 +290,20 @@ public final class Hands {
     }
 
     /** His last good pickaxe is for the ores nothing else can break, not for the stone on the way there. */
-    private static boolean isSpared(ItemStack stack, BlockState state) {
-        return ItemSense.isPickaxe(stack) && stack.isDamageableItem() && stack.getMaxDamage() - stack.getDamageValue() <= SPARE_USES
+    private boolean isSpared(ItemStack stack, BlockState state) {
+        return ItemSense.isPickaxe(stack) && stack.isDamageableItem()
+                && (stack.getMaxDamage() - stack.getDamageValue() <= SPARE_USES || isForNetherite(stack))
                 && stack.isCorrectToolForDrops(Blocks.DIAMOND_ORE.defaultBlockState())
                 && new ItemStack(Items.STONE_PICKAXE).isCorrectToolForDrops(state);
     }
 
-    private static float toolScore(ItemStack stack, BlockState state) {
+    /** While he is after ancient debris every use of such a pickaxe counts. */
+    private boolean isForNetherite(ItemStack stack) {
+        return companion.errand() != null && companion.level().dimension() == Level.NETHER && companion.errand().missing(OreKind.NETHERITE, this) > 0
+                && stack.isCorrectToolForDrops(Blocks.ANCIENT_DEBRIS.defaultBlockState());
+    }
+
+    private float toolScore(ItemStack stack, BlockState state) {
         if (stack.isEmpty() || GunBridge.isGun(stack)) {
             return 1.0F;
         }

@@ -7,6 +7,8 @@ import net.minecraft.network.chat.MutableComponent;
 import javax.annotation.Nullable;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /** So much of every ore the owner wants, and so much they have got already. */
 public final class OreList {
@@ -91,13 +93,32 @@ public final class OreList {
 
     /** 32 × raw iron, 5 × diamond */
     public Component describe() {
+        return describe(this::wanted, kind -> true);
+    }
+
+    /** What is still to be brought of those. */
+    public Component describeRest(Predicate<OreKind> which) {
+        return describe(kind -> Math.max(0, wanted(kind) - brought(kind)), which);
+    }
+
+    private static Component describe(ToIntFunction<OreKind> amount, Predicate<OreKind> which) {
         MutableComponent text = Component.empty();
-        wanted.forEach((kind, amount) -> {
-            if (amount > 0) {
-                text.append(text.getSiblings().isEmpty() ? "" : ", ").append(amount + " × ").append(Component.translatable(kind.key()));
+        for (OreKind kind : OreKind.values()) {
+            if (which.test(kind) && amount.applyAsInt(kind) > 0) {
+                text.append(text.getSiblings().isEmpty() ? "" : ", ").append(amount.applyAsInt(kind) + " × ").append(Component.translatable(kind.key()));
             }
-        });
+        }
         return text;
+    }
+
+    /** Whether anything of those is still to be brought. */
+    public boolean lacks(Predicate<OreKind> which) {
+        for (OreKind kind : wanted.keySet()) {
+            if (which.test(kind) && brought(kind) < wanted(kind)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ on disk and on the owner's screen

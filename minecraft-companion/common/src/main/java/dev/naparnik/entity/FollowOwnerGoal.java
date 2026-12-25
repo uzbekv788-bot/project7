@@ -217,10 +217,13 @@ final class FollowOwnerGoal extends Goal {
         }
     }
 
+    private int nextAsk;
+
     private void makeWay(double distance) {
         if (blocked == BLOCKED + 1) {
             companion.getNavigation().stop();
-            if (!companion.wit().quip(Voice.SEEN_LISBON)) {
+            if (!companion.wit().quip(Voice.SEEN_LISBON) && companion.tickCount >= nextAsk) {
+                nextAsk = companion.tickCount + 600; // once is enough on a long way up
                 companion.shout(Voice.ASK);
             }
         }

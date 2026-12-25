@@ -4,6 +4,7 @@ import dev.naparnik.data.Companions;
 import dev.naparnik.job.Blueprint;
 import dev.naparnik.job.OreKind;
 import dev.naparnik.job.OreList;
+import dev.naparnik.job.ProspectJob;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.block.Blocks;
@@ -19,9 +20,11 @@ import dev.naparnik.job.FetchJob;
 import dev.naparnik.Knowledge;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.level.Level;
 
 import javax.annotation.Nullable;
@@ -254,7 +257,7 @@ public final class Actions {
 
     /** Off for one kind of ore, again and again until he gets another order. */
     private static void fetch(CompanionEntity companion, ServerPlayer player, OreKind kind, int amount) {
-        if (companion.level().dimension() != Level.OVERWORLD) {
+        if (!kind.isIn(companion.level().dimension())) {
             companion.startProspecting(player.getDirection());
         } else {
             companion.startErrand(player.getDirection(), OreList.endless(kind, amount));
@@ -266,17 +269,44 @@ public final class Actions {
     /** Off for everything on the list. He does not come back before he has got it all. */
     public static void collect(CompanionEntity companion, ServerPlayer player) {
         OreList list = companion.wishes();
-        boolean here = companion.level().dimension() == Level.OVERWORLD;
-        if (list.isEmpty() || !here) {
-            companion.say(here ? "list_empty" : "list_elsewhere", 0);
+        if (list.isEmpty()) {
+            companion.say("list_empty", 0);
             companion.wit().answer(Voice.MAYBE_NOT);
             return;
         }
         if (list.isDone()) {
             list.restart();
         }
+        ResourceKey<Level> world = companion.level().dimension();
+        if (!list.lacks(kind -> kind.isIn(world))) {
+            if (world == Level.OVERWORLD || world == Level.NETHER) {
+                companion.say(world == Level.NETHER ? "list_rest_overworld" : "list_rest_nether", 0, list.describeRest(kind -> true));
+            } else {
+                companion.say("list_elsewhere", 0);
+            }
+            companion.wit().answer(Voice.MAYBE_NOT);
+            return;
+        }
+        if (world == Level.NETHER && list.lacks(kind -> kind == OreKind.NETHERITE) && !companion.hands().canHarvest(Blocks.ANCIENT_DEBRIS.defaultBlockState())) {
+            companion.say("need_diamond_pickaxe", 0);
+            if (!list.lacks(kind -> kind != OreKind.NETHERITE && kind.isIn(world))) {
+                companion.wit().answer(Voice.MAYBE_NOT);
+                return;
+            }
+        }
+        if (world == Level.OVERWORLD && !list.lacks(kind -> kind != OreKind.POWDER && kind.isIn(world)) && !ProspectJob.isHuntingTime(companion)) {
+            companion.setOrder(Order.FOLLOW);
+            companion.waitForNight();
+            companion.say("powder_tonight", 0);
+            companion.wit().answer(Voice.POINT_TAKEN);
+            return;
+        }
         companion.startErrand(player.getDirection(), list);
         companion.say("list_go", 0, list.describe());
+        if (world == Level.NETHER && list.lacks(kind -> kind == OreKind.NETHERITE) && companion.hands().canHarvest(Blocks.ANCIENT_DEBRIS.defaultBlockState())
+                && companion.hands().count(stack -> stack.is(ItemTags.STONE_TOOL_MATERIALS)) < 24) {
+            companion.say("stones_for_netherite", 2400);
+        }
         companion.wit().answer(Voice.COME_ON);
     }
 

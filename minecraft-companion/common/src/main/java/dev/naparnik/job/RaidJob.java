@@ -47,6 +47,10 @@ public final class RaidJob extends TripJob {
     private final EnderBait bait;
     private final Item trophy;
     private final int enough;
+    /** For somebody's list: he does not run back with it, and leaves all the talking to others. */
+    private final boolean aside;
+    /** He only picks up what lies about. */
+    private final boolean brief;
     @Nullable
     private BlockPos goal;
     @Nullable
@@ -72,10 +76,21 @@ public final class RaidJob extends TripJob {
     private final Set<Integer> hopeless = new HashSet<>();
 
     public RaidJob(CompanionEntity companion, Order order) {
+        this(companion, order, 0, false);
+    }
+
+    /** So much powder for the list, or only what is lying about. */
+    static RaidJob forTheList(CompanionEntity companion, int missing, boolean brief) {
+        return new RaidJob(companion, Order.POWDER, companion.hands().count(stack -> stack.is(Items.GUNPOWDER)) + missing, brief);
+    }
+
+    private RaidJob(CompanionEntity companion, Order order, int enough, boolean brief) {
         super(companion);
         this.order = order;
+        this.aside = enough > 0;
+        this.brief = brief;
         this.trophy = order == Order.RODS ? Items.BLAZE_ROD : order == Order.PEARLS ? Items.ENDER_PEARL : Items.GUNPOWDER;
-        this.enough = order == Order.RODS ? 8 : 12;
+        this.enough = aside ? enough : order == Order.RODS ? 8 : 12;
         this.lastLuck = companion.tickCount;
         this.bait = new EnderBait(companion);
         bringAll();
@@ -119,32 +134,47 @@ public final class RaidJob extends TripJob {
         if (collect()) {
             return true;
         }
+        if (brief) {
+            return false;
+        }
         int gain = gained(stack -> stack.is(trophy));
         if (gain > lastGain) {
             lastGain = gain;
             lastLuck = companion.tickCount; // a good place
         }
-        if (gained(stack -> stack.is(trophy)) >= enough || companion.isStorageFull() || companion.getHealth() < companion.getMaxHealth() * 0.3F && goBack()) {
-            return goBack() || giveUp("full");
+        if (gained(stack -> stack.is(trophy)) >= enough || companion.isStorageFull() || !aside && companion.getHealth() < companion.getMaxHealth() * 0.3F && goBack()) {
+            return !aside && (goBack() || giveUp("full"));
         }
         if (order == Order.PEARLS && lure()) {
             return true;
         }
         if (goal == null || companion.tickCount > goalUntil) {
-            Mob game = nearest();
+            Mob game = isWatchingTheSky() ? null : nearest();
             prey = game;
             if (game != null && (spawner == null || companion.distanceTo(game) < CLOSE + 4.0D && hands.pathTo(game.blockPosition()) != null)) {
                 goal = game.blockPosition();
                 goalUntil = companion.tickCount + 100;
             } else if (!searchElsewhere()) {
-                return giveUp(order == Order.RODS ? "no_blazes" : order == Order.POWDER ? "no_creepers" : level.dimension() == Level.OVERWORLD ? "no_endermen_day" : "no_endermen");
+                return !aside && giveUp(order == Order.RODS ? "no_blazes" : order == Order.POWDER ? "no_creepers" : level.dimension() == Level.OVERWORLD ? "no_endermen_day" : "no_endermen");
             }
+        }
+        if (goal != null && isWatchingTheSky()) {
+            if (hands.walkTo(goal, 3.0D) != Hands.Walk.MOVING) {
+                goal = null;
+                pause = 100; // has a good look around
+            }
+            return true;
         }
         if (goal != null && trek.to(goal, spawner == null ? prey == null || companion.hasLineOfSight(prey) && !isAloof(prey) ? CLOSE - 6.0D : 2.5D : walled && goal.equals(spawner) ? 2.4D : 5.0D) != Hands.Walk.MOVING) {
             goal = null;
             pause = 10;
         }
         return true;
+    }
+
+    /** Ghasts come by themselves. It is not worth climbing about above the lava for them. */
+    private boolean isWatchingTheSky() {
+        return order == Order.POWDER && level.dimension() == Level.NETHER;
     }
 
     private boolean isAloof(Mob mob) {
@@ -257,9 +287,23 @@ public final class RaidJob extends TripJob {
             return false;
         }
         goal = somewhereElse();
+        if (goal != null && isWatchingTheSky()) {
+            Path path = hands.pathTo(goal);
+            goal = path != null && path.canReach() ? goal : null;
+        }
         goalUntil = companion.tickCount + 500;
         pause = goal == null ? 20 : 0;
         return true;
+    }
+
+    /** Monsters only turn up where a player is not too far away. */
+    private boolean isTooFarOut(BlockPos column) {
+        Player owner = companion.owner();
+        if (owner == null) {
+            return false;
+        }
+        double there = Math.hypot(column.getX() - owner.getX(), column.getZ() - owner.getZ());
+        return there > 72.0D && there > Math.hypot(companion.getX() - owner.getX(), companion.getZ() - owner.getZ()) - 8.0D;
     }
 
     /** A place to stand a good distance away. In the Nether he stays among the trees where the endermen are. */
@@ -271,7 +315,7 @@ public final class RaidJob extends TripJob {
             double angle = companion.getRandom().nextDouble() * Math.PI * 2.0D;
             double far = 20.0D + companion.getRandom().nextInt(24);
             BlockPos column = feet.offset((int) (Math.cos(angle) * far), 0, (int) (Math.sin(angle) * far));
-            if (!BlockSense.isReady(level, column) || forest && i < 18 && !level.getBiome(column).is(Biomes.WARPED_FOREST)) {
+            if (!BlockSense.isReady(level, column) || isTooFarOut(column) || forest && i < 18 && !level.getBiome(column).is(Biomes.WARPED_FOREST)) {
                 continue;
             }
             for (int off = 0; off <= 14; off++) {

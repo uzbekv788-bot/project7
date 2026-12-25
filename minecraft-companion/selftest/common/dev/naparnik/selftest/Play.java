@@ -288,6 +288,39 @@ final class Play {
             then("the end", null, Mood.STILL, 100, never);
             return;
         }
+        if ("nether-list".equals(System.getenv("PLAY_SCRIPT"))) {
+            then("arrives", null, Mood.STILL, 100, never);
+            when("gets a diamond pickaxe", Mood.STILL, 20, () -> {
+                pat.storage().addItem(new ItemStack(Items.DIAMOND_PICKAXE));
+                pat.storage().addItem(new ItemStack(Items.STICK, 32));
+            });
+            wants.put(OreKind.QUARTZ, 32);
+            then("quartz", Action.COLLECT, Mood.STILL, 9000, () -> pat.order() == Order.FOLLOW);
+            when("more", Mood.STILL, 60, () -> {
+                wants.clear();
+                wants.put(OreKind.NETHERITE, 4);
+                wants.put(OreKind.QUARTZ, 16);
+                wants.put(OreKind.POWDER, 2);
+                wants.put(OreKind.IRON, 2);
+            });
+            then("netherite, quartz and powder", Action.COLLECT, Mood.STILL, 26000, () -> pat.order() == Order.FOLLOW);
+            then("the end", null, Mood.STILL, 100, never);
+            return;
+        }
+        if ("powder-list".equals(System.getenv("PLAY_SCRIPT"))) {
+            then("arrives", null, Mood.STILL, 100, never);
+            wants.put(OreKind.POWDER, 8);
+            then("powder by day", Action.COLLECT, Mood.STILL, 400, never);
+            when("night falls", Mood.STILL, 7000, () -> level.setDayTime(13500));
+            when("next morning", Mood.STILL, 40, () -> level.setDayTime(1000));
+            when("coal too", Mood.STILL, 40, () -> {
+                wants.put(OreKind.COAL, 16);
+                wants.put(OreKind.POWDER, 10);
+            });
+            then("coal and powder by day", Action.COLLECT, Mood.STILL, 9000, () -> pat.order() == Order.FOLLOW);
+            then("the end", null, Mood.STILL, 100, never);
+            return;
+        }
         if ("nether-pearls".equals(System.getenv("PLAY_SCRIPT"))) {
             then("arrives", null, Mood.STILL, 100, never);
             then("to the forest", Action.PEARLS, Mood.WITH_HIM, 12000, () -> pat.order() != Order.GUIDE);
@@ -499,12 +532,18 @@ final class Play {
         }
     }
 
+    /** What goes on the list next. */
+    private final java.util.Map<OreKind, Integer> wants = new java.util.EnumMap<>(OreKind.class);
+
     void press(Action action) {
         if (action == Action.COLLECT) {
             pat.wishes().clear();
-            pat.wishes().want(OreKind.COAL, 12);
-            pat.wishes().want(OreKind.IRON, 8);
-            pat.wishes().want(OreKind.DIAMOND, 2);
+            if (wants.isEmpty()) {
+                pat.wishes().want(OreKind.COAL, 12);
+                pat.wishes().want(OreKind.IRON, 8);
+                pat.wishes().want(OreKind.DIAMOND, 2);
+            }
+            wants.forEach(pat.wishes()::want);
         }
         long begin = System.nanoTime();
         saidBefore = pat.wit().said();

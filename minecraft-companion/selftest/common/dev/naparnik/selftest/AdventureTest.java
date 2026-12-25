@@ -349,7 +349,7 @@ final class AdventureTest {
     }
 
     /** A room in the rock, away from everything that grows there by itself. */
-    private static BlockPos room() {
+    static BlockPos room() {
         int x = 1000 + SelfTest.slot++ * 160;
         for (int cx = -3; cx <= 3; cx++) {
             for (int cz = -3; cz <= 3; cz++) {
@@ -364,13 +364,13 @@ final class AdventureTest {
         return feet;
     }
 
-    private static ServerPlayer golden(BlockPos feet, String name) {
+    static ServerPlayer golden(BlockPos feet, String name) {
         ServerPlayer owner = SelfTest.player(feet, name);
         owner.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.GOLDEN_HELMET));
         return owner;
     }
 
-    private static Mob mob(EntityType<? extends Mob> type, BlockPos pos) {
+    static Mob mob(EntityType<? extends Mob> type, BlockPos pos) {
         Mob mob = type.create(SelfTest.level);
         mob.moveTo(pos.getX() + 0.5D, pos.getY(), pos.getZ() + 0.5D, 0.0F, 0.0F);
         mob.setPersistenceRequired();
@@ -642,7 +642,7 @@ final class AdventureTest {
     }
 
     /** A cave twenty blocks wide and so high that nobody reaches the ceiling. */
-    private static BlockPos cave(int height) {
+    static BlockPos cave(int height) {
         BlockPos feet = SelfTest.arena();
         SelfTest.fill(feet.offset(-14, 0, -14), feet.offset(14, height + 4, 14), STONE);
         SelfTest.fill(feet.offset(-12, 0, -12), feet.offset(12, height - 1, 12), AIR);

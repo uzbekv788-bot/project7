@@ -17,6 +17,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -43,7 +44,7 @@ import java.util.Set;
  * owner and sets out again, until he gets another order.
  */
 public final class ProspectJob implements Job {
-    private enum Stage { SEEK, DIG, FETCH, CLIMB, RETURN, WOOD, REPORT, BACK_DOWN }
+    private enum Stage { SEEK, DIG, FETCH, CLIMB, RETURN, WOOD, REPORT, BACK_DOWN, HUNT }
 
     /** Enough for one trip. */
     private static final int LOAD = 80;
@@ -113,8 +114,19 @@ public final class ProspectJob implements Job {
     private final Set<OreKind> found = EnumSet.noneOf(OreKind.class);
     /** Ores he cannot get at, and until when he leaves them alone. */
     private final Map<BlockPos, Integer> skipped = new HashMap<>();
+    /** Powder he has gone for once: that is enough. */
+    private final Set<Integer> powderLeft = new HashSet<>();
     private int diamondsSeen;
     private int nextShout;
+    /** After creepers or ghasts, for the powder on the list. */
+    @Nullable
+    private RaidJob hunt;
+    /** Only a few steps aside to pick up some powder. */
+    private boolean brief;
+    /** He has looked for powder long enough and found nobody to take it from. */
+    private boolean huntedOut;
+    /** He has roamed the country, so there is no thread that would take him back. */
+    private boolean roamed;
 
     public ProspectJob(CompanionEntity companion) {
         this.companion = companion;
@@ -125,7 +137,7 @@ public final class ProspectJob implements Job {
     @Override
     public String state() {
         return stage + (stage == Stage.DIG ? (resting ? " resting" : resuming ? " resuming " + index : " " + mine.state()) : wood != null ? " " + wood.state() : " " + index)
-                + (stage == Stage.CLIMB || stage == Stage.FETCH ? " to " + (stage == Stage.FETCH ? prize : landing) + " " + trek : "") + (cutting > 0 ? " cutting " + cutting : "") + " y" + companion.targetY();
+                + (hunt != null ? " " + hunt.state() : "") + (stage == Stage.CLIMB || stage == Stage.FETCH ? " to " + (stage == Stage.FETCH ? prize : landing) + " " + trek : "") + (cutting > 0 ? " cutting " + cutting : "") + " y" + companion.targetY();
     }
 
     /** How many times he has come back. */
@@ -144,13 +156,107 @@ public final class ProspectJob implements Job {
             case RETURN -> comeBack();
             case REPORT -> report();
             case BACK_DOWN -> goBackDown();
+            case HUNT -> hunt();
         }
         return true;
+    }
+
+    // ------------------------------------------------------------------ powder
+
+    private boolean lacksPowder() {
+        return list() != null && list().missing(OreKind.POWDER, hands) > 0;
+    }
+
+    /** Creepers come out at night, and sit in dark caves all day long. Ghasts are always about. */
+    public static boolean isHuntingTime(CompanionEntity companion) {
+        Level level = companion.level();
+        return level.dimension() != Level.OVERWORLD || level.isNight() || Scout.isUnderground(level, companion.blockPosition());
+    }
+
+    private void startHunt(boolean aside) {
+        hands.stopDigging();
+        companion.stopMakingWay();
+        brief = aside;
+        hunt = RaidJob.forTheList(companion, list().missing(OreKind.POWDER, hands), aside);
+        companion.setHuntingPowder(!aside);
+        stage = Stage.HUNT;
+        if (!aside) {
+            companion.say(level.dimension() == Level.NETHER ? "powder_ghasts" : "powder_go", 1200);
+            thread.clear();
+        }
+    }
+
+    private void hunt() {
+        if (companion.tickCount % 20 == 0) {
+            takeStock();
+        }
+        if (!brief && rests()) {
+            return;
+        }
+        if (lacksPowder() && hunt.tick()) {
+            return;
+        }
+        hunt = null;
+        companion.setHuntingPowder(false);
+        companion.stopMakingWay();
+        if (brief) {
+            stage = Stage.DIG; // and back to the face
+            return;
+        }
+        huntedOut = lacksPowder();
+        roamed = true;
+        site = null;
+        if (isAnythingToDig() && !companion.isStorageFull()) {
+            stage = Stage.SEEK;
+        } else {
+            goBack(false);
+        }
+    }
+
+    /** Somebody has left powder behind, not far from here. */
+    private boolean seesPowder() {
+        return lacksPowder() && companion.getTarget() == null && !level.getEntitiesOfClass(ItemEntity.class, companion.getBoundingBox().inflate(24.0D, 12.0D, 24.0D),
+                item -> item.isAlive() && item.getItem().is(Items.GUNPOWDER) && !powderLeft.contains(item.getId()) && powderLeft.add(item.getId())).isEmpty();
+    }
+
+    // ------------------------------------------------------------------ what is left to do
+
+    /** Something from the list that he can get here, and is able to. */
+    private boolean isTodo(OreKind kind) {
+        OreList list = list();
+        return list != null && kind.isIn(level.dimension()) && list.missing(kind, hands) > 0 && (kind != OreKind.NETHERITE || canDigDebris());
+    }
+
+    private boolean isAnythingToDig() {
+        for (OreKind kind : OreKind.values()) {
+            if (kind != OreKind.POWDER && isTodo(kind)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean canDigDebris() {
+        return hands.canHarvest(Blocks.ANCIENT_DEBRIS.defaultBlockState());
+    }
+
+    /** As far as this world goes, he is through with the list. */
+    private boolean isThrough() {
+        return !isAnythingToDig() && (!lacksPowder() || huntedOut || !isHuntingTime(companion));
     }
 
     // ------------------------------------------------------------------ where to dig
 
     private void seek() {
+        if (lacksPowder() && !huntedOut && isHuntingTime(companion) && (!isAnythingToDig() || level.dimension() == Level.OVERWORLD && !Scout.isUnderground(level, companion.blockPosition()))) {
+            startHunt(false); // the night does not last
+            return;
+        }
+        if (list() != null && !isAnythingToDig() && !list().isComplete(hands)) {
+            roamed = true;
+            goBack(false);
+            return;
+        }
         boolean underground = Scout.isUnderground(level, companion.blockPosition());
         if (wood == null && !woodless && Crafter.sticks(companion) < STICKS && (!underground || isRunningOutOfPickaxes())) {
             wood = ChopJob.trip(companion, LOGS);
@@ -214,12 +320,12 @@ public final class ProspectJob implements Job {
     /** What the owner has asked for, or null if anything will do. */
     @Nullable
     private OreList list() {
-        return level.dimension() == Level.OVERWORLD ? companion.errand() : null;
+        return companion.errand();
     }
 
     private boolean needsIronPickaxe() {
         for (OreKind kind : OreKind.values()) {
-            if (kind.needsIronPickaxe() && list() != null && list().missing(kind, hands) > 0) {
+            if (kind.needsIronPickaxe() && isTodo(kind)) {
                 return true;
             }
         }
@@ -230,7 +336,10 @@ public final class ProspectJob implements Job {
     private boolean isWanted(BlockState state) {
         OreKind kind = OreKind.of(state);
         OreList list = list();
-        if (kind == null || kind == OreKind.DIAMOND || kind == OreKind.COAL && hands.count(stack -> stack.is(Items.COAL)) < 2 * OreList.OWN_COAL
+        if (list != null && level.dimension() == Level.NETHER && kind == null) {
+            return false; // gold there only makes the piglins angry
+        }
+        if (kind == null || kind.isTreasure() || kind == OreKind.COAL && hands.count(stack -> stack.is(Items.COAL)) < 2 * OreList.OWN_COAL
                 || kind == OreKind.IRON && hands.count(stack -> stack.is(Items.RAW_IRON) || stack.is(Items.IRON_INGOT)) < 3) {
             return true; // rare, or he needs it himself for torches and pickaxes
         }
@@ -240,6 +349,9 @@ public final class ProspectJob implements Job {
 
     /** The height to dig at: the next layer on the way down that has something he still needs, or else the nearest one above. */
     private int layer() {
+        if (level.dimension() == Level.NETHER && isTodo(OreKind.NETHERITE)) {
+            return companion.blockPosition().getY() < OreKind.NETHERITE.low - 2 ? OreKind.NETHERITE.low : OreKind.NETHERITE.depth;
+        }
         if (level.dimension() != Level.OVERWORLD) {
             return Integer.MIN_VALUE;
         }
@@ -254,7 +366,7 @@ public final class ProspectJob implements Job {
         int below = Integer.MIN_VALUE;
         int above = Integer.MAX_VALUE;
         for (OreKind kind : OreKind.values()) {
-            if (list.missing(kind, hands) == 0) {
+            if (kind == OreKind.POWDER || !isTodo(kind)) {
                 continue;
             }
             OreKind first = kind.needsIronPickaxe() && !iron ? OreKind.IRON : kind; // iron for a pickaxe comes first
@@ -274,9 +386,10 @@ public final class ProspectJob implements Job {
         stuck = 0;
         failures = 0;
         resuming = false;
+        roamed = false;
         goodsBefore = goods();
         diamondsBefore = hands.count(stack -> stack.is(Items.DIAMOND));
-        diamondsSeen = diamondsBefore;
+        diamondsSeen = hands.count(stack -> stack.is(Items.DIAMOND) || stack.is(Items.ANCIENT_DEBRIS));
         luggage.clear();
         for (int i = 0; i < companion.storage().getContainerSize(); i++) {
             ItemStack stack = companion.storage().getItem(i);
@@ -334,6 +447,10 @@ public final class ProspectJob implements Job {
         }
         if (prize == null && companion.tickCount % 40 == 0 && canDigDiamonds()) {
             lookForDiamonds();
+        }
+        if (companion.tickCount % 20 == 10 && seesPowder()) {
+            startHunt(true);
+            return;
         }
         if (prize != null && !mine.isDiggingOre() && !resuming) {
             setOutForPrize();
@@ -428,7 +545,7 @@ public final class ProspectJob implements Job {
 
     private void noticePrize(BlockPos pos) {
         OreKind kind = OreKind.of(level.getBlockState(pos));
-        boolean precious = kind == OreKind.DIAMOND || kind != null && list() != null && list().missing(kind, hands) > 0;
+        boolean precious = kind != null && (kind.isTreasure() || list() != null && list().missing(kind, hands) > 0);
         if (precious && prize == null && pos.closerThan(companion.blockPosition(), SIGHT) && !tried.contains(pos)) {
             prize = pos.immutable();
         }
@@ -453,7 +570,8 @@ public final class ProspectJob implements Job {
     }
 
     private static boolean isDiamond(BlockState state) {
-        return OreKind.of(state) == OreKind.DIAMOND;
+        OreKind kind = OreKind.of(state);
+        return kind != null && kind.isTreasure();
     }
 
     /** Cuts his way to it, however it may be hidden. */
@@ -486,9 +604,10 @@ public final class ProspectJob implements Job {
         hands.stopDigging();
         toEntrance = entrance;
         if (!entrance) {
-            companion.say("prospect_return", 200);
+            companion.say(roamed ? "list_return" : "prospect_return", 200);
         }
         stage = Stage.RETURN;
+        trek = null;
         index = thread.size() - 1;
         stuck = 0;
         cutting = 0;
@@ -540,7 +659,7 @@ public final class ProspectJob implements Job {
     /** Tells the owner how he is getting on, and lets them see it in the menu. */
     private void takeStock() {
         companion.syncOreList();
-        int diamonds = hands.count(stack -> stack.is(Items.DIAMOND));
+        int diamonds = hands.count(stack -> stack.is(Items.DIAMOND) || stack.is(Items.ANCIENT_DEBRIS));
         if (diamonds > diamondsSeen && companion.tickCount > nextShout) {
             nextShout = companion.tickCount + 600;
             companion.shout(Voice.TERESA);
@@ -637,7 +756,7 @@ public final class ProspectJob implements Job {
             return true;
         }
         if (list != null) {
-            return list.isComplete(hands) || list.isEndless() && time > LONG_TRIP && gained > 0;
+            return !isAnythingToDig() || list.isEndless() && time > LONG_TRIP && gained > 0;
         }
         return gained >= LOAD || hands.count(stack -> stack.is(Items.DIAMOND)) - diamondsBefore >= DIAMONDS
                 || time > LONG_TRIP && gained > 0 || time > LONG_TRIP * 3 / 2
@@ -709,6 +828,14 @@ public final class ProspectJob implements Job {
         if (!companion.isAwayFrom(owner)) {
             stage = Stage.REPORT;
             pause = 0;
+            trek = null;
+            return;
+        }
+        if (roamed) {
+            trek = trek == null ? new Trek(companion) : trek;
+            if (!trek.toOwner(owner)) {
+                companion.goToOwner();
+            }
             return;
         }
         if (companion.tickCount % 20 == 0 && companion.distanceTo(owner) < 24.0F) {
@@ -844,13 +971,39 @@ public final class ProspectJob implements Job {
                 return;
             }
             list().restart();
+        } else if (pause == 34 && list() != null && isThrough()) {
+            explainRest(owner);
         } else if (pause > 120 && (companion.getHealth() > companion.getMaxHealth() * 0.6F || pause > 2400)) {
             BlockPos entrance = thread.isEmpty() ? null : thread.get(0);
-            boolean near = entrance != null && failures <= 3 && entrance.closerThan(companion.blockPosition(), 40.0D);
+            boolean near = isAnythingToDig() && entrance != null && failures <= 3 && entrance.closerThan(companion.blockPosition(), 40.0D);
             stage = near ? Stage.BACK_DOWN : Stage.SEEK;
             index = 0;
             stuck = 0;
         }
+    }
+
+    /** He has got everything he could get here: what is missing, and how to go on. */
+    private void explainRest(Player owner) {
+        OreList list = list();
+        boolean powder = list.lacks(kind -> kind == OreKind.POWDER);
+        companion.syncOreList();
+        if (list.lacks(kind -> !kind.isIn(level.dimension()))) {
+            companion.say(level.dimension() == Level.NETHER ? "list_rest_overworld" : "list_rest_nether", 0, list.describeRest(kind -> !kind.isIn(level.dimension())));
+        }
+        if (level.dimension() == Level.NETHER && list.lacks(kind -> kind == OreKind.NETHERITE) && !canDigDebris()) {
+            companion.say("need_diamond_pickaxe", 0);
+        }
+        companion.setOrder(Order.FOLLOW);
+        if (powder && level.dimension() == Level.OVERWORLD) {
+            companion.say(huntedOut ? "powder_tomorrow" : "powder_tonight", 0);
+            companion.waitForNight();
+        } else if (powder) {
+            companion.say("powder_no_ghasts", 0);
+        }
+    }
+
+    private static boolean isGoods(ItemStack stack) {
+        return ItemSense.isMined(stack) || stack.is(Items.GUNPOWDER);
     }
 
     private Map<Item, Integer> parcel() {
@@ -858,7 +1011,7 @@ public final class ProspectJob implements Job {
         int coal = OreList.carried(OreKind.COAL, hands);
         for (int i = 0; i < companion.storage().getContainerSize(); i++) {
             ItemStack stack = companion.storage().getItem(i);
-            if (!stack.isEmpty() && ItemSense.isMined(stack)) {
+            if (!stack.isEmpty() && isGoods(stack)) {
                 things.merge(stack.getItem(), stack.getCount(), Integer::sum);
             }
         }
@@ -873,7 +1026,7 @@ public final class ProspectJob implements Job {
         int coal = OreList.carried(OreKind.COAL, hands);
         for (int i = 0; i < companion.storage().getContainerSize(); i++) {
             ItemStack stack = companion.storage().getItem(i);
-            if (stack.isEmpty() || !ItemSense.isMined(stack) || stack.is(Items.COAL) && coal <= 0) {
+            if (stack.isEmpty() || !isGoods(stack) || stack.is(Items.COAL) && coal <= 0) {
                 continue;
             }
             Item item = stack.getItem();
@@ -895,8 +1048,13 @@ public final class ProspectJob implements Job {
             MutableComponent list = Component.empty();
             given.forEach((item, count) -> list.append(list.getSiblings().isEmpty() ? "" : ", ").append(count + " × ").append(item.getDescription()));
             companion.say("prospect_brought", 0, list);
+            if (given.containsKey(Items.ANCIENT_DEBRIS)) {
+                companion.say("debris_how", 6000);
+            }
         } else {
-            companion.say(noRoom ? "prospect_no_room" : "prospect_nothing", 0);
+            if (noRoom || !isThrough()) {
+                companion.say(noRoom ? "prospect_no_room" : "prospect_nothing", 0);
+            }
         }
         if (noRoom && !given.isEmpty()) {
             companion.say("prospect_no_room", 0);

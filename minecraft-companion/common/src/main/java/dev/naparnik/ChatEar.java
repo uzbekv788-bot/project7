@@ -51,6 +51,15 @@ public final class ChatEar {
         ORES.put("redstone", OreKind.REDSTONE);
         ORES.put("лазурит", OreKind.LAPIS);
         ORES.put("lapis", OreKind.LAPIS);
+        for (String word : new String[]{"кварц", "quartz"}) {
+            ORES.put(word, OreKind.QUARTZ);
+        }
+        for (String word : new String[]{"незерит", "незирит", "назерит", "назирит", "обломк", "netherite", "debris"}) {
+            ORES.put(word, OreKind.NETHERITE);
+        }
+        for (String word : new String[]{"порох", "gunpowder", "powder"}) {
+            ORES.put(word, OreKind.POWDER);
+        }
     }
 
     private static final String[] HERO_NAMES = {"patrick", "dexter", "sherlock"};

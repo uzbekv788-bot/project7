@@ -266,6 +266,15 @@ public final class SelfTest {
             AdventureTest.nether();
             return;
         }
+        if ("list-nether".equals(System.getenv("SELFTEST_ONLY"))) {
+            level = level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+            ListTest.nether();
+            return;
+        }
+        if ("list-powder".equals(System.getenv("SELFTEST_ONLY"))) {
+            ListTest.powder();
+            return;
+        }
         if ("portal-again".equals(System.getenv("SELFTEST_ONLY"))) { // in the world the part "portal" has left behind
             AdventureTest.afterRestart();
             return;

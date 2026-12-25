@@ -42,6 +42,10 @@ public final class ClientShow {
             list(minecraft);
             return;
         }
+        if ("lava".equals(System.getenv("SELFTEST_ONLY"))) {
+            lava(minecraft);
+            return;
+        }
         if ("adventure".equals(System.getenv("SELFTEST_ONLY"))) {
             adventure(minecraft);
             return;
@@ -116,6 +120,52 @@ public final class ClientShow {
         }
     }
 
+    /** A real player falls into the lava, first with him beside them, and then so that they die in there. */
+    private static void lava(Minecraft minecraft) {
+        switch (time) {
+            case 60 -> server(minecraft, player -> {
+                ServerLevel level = player.serverLevel();
+                level.setDayTime(5000);
+                level.getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
+                level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false, level.getServer());
+                player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                net.minecraft.core.BlockPos feet = player.blockPosition();
+                for (net.minecraft.core.BlockPos pos : net.minecraft.core.BlockPos.betweenClosed(feet.offset(4, -3, -4), feet.offset(12, -1, 4))) {
+                    level.setBlock(pos, net.minecraft.world.level.block.Blocks.LAVA.defaultBlockState(), 3);
+                }
+                lake = feet.offset(8, -2, 0);
+                player.getInventory().add(new ItemStack(Items.DIAMOND_SWORD));
+                player.getInventory().add(new ItemStack(Items.DIAMOND_PICKAXE));
+                Companions.hire(player, null);
+            });
+            case 160 -> report(minecraft, "before");
+            case 161, 400 -> server(minecraft, player -> player.teleportTo(player.serverLevel(), lake.getX() + 0.5D, lake.getY(), lake.getZ() + 0.5D, 90.0F, 0.0F));
+            case 163, 166, 169, 173, 180, 200 -> report(minecraft, "in the lava " + (time - 161));
+            case 172 -> shot(minecraft, "lava1_pulled_out");
+            case 403 -> server(minecraft, player -> player.hurt(player.damageSources().genericKill(), 1000.0F));
+            case 410 -> report(minecraft, "dead");
+            case 440 -> minecraft.player.respawn();
+            case 480, 520, 600, 700, 800, 900 -> report(minecraft, "back again " + (time - 440));
+            case 901 -> shot(minecraft, "lava2_things_back");
+            case 920 -> {
+                dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT done");
+                minecraft.stop();
+            }
+            default -> {
+            }
+        }
+    }
+
+    private static net.minecraft.core.BlockPos lake;
+
+    private static void report(Minecraft minecraft, String when) {
+        server(minecraft, player -> {
+            CompanionEntity companion = Companions.loaded(player).get(0);
+            dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT {}: health {} burning {} in lava {} at {} sword {} pickaxe {} he is {} away, {}", when, player.getHealth(), player.isOnFire(), player.isInLava(), player.blockPosition().toShortString(),
+                    player.getInventory().countItem(Items.DIAMOND_SWORD), player.getInventory().countItem(Items.DIAMOND_PICKAXE), (int) companion.distanceTo(player), companion.order());
+        });
+    }
+
     /** The page of the menu where the owner writes down what to bring. */
     private static void list(Minecraft minecraft) {
         switch (time) {
@@ -134,7 +184,12 @@ public final class ClientShow {
             case 250, 255 -> pressPlus(minecraft, 1);
             case 260 -> pressPlus(minecraft, 3);
             case 290 -> shot(minecraft, "list2_page");
-            case 295 -> press(minecraft, "naparnik.action.collect");
+            case 291 -> press(minecraft, "naparnik.button.nether");
+            case 292 -> pressPlus(minecraft, 1);
+            case 293 -> pressPlus(minecraft, 0);
+            case 312 -> shot(minecraft, "list2_nether");
+            case 313 -> press(minecraft, "naparnik.button.overworld");
+            case 315 -> press(minecraft, "naparnik.action.collect");
             case 330 -> {
                 Companions.loaded(minecraft.getSingleplayerServer().getPlayerList().getPlayers().get(0)).stream().findFirst()
                         .ifPresent(c -> dev.naparnik.Naparnik.LOG.info("SELFTEST CLIENT order {} list {}", c.order(), c.wishes().write(null)));
