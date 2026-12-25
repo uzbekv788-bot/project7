@@ -341,6 +341,21 @@ for frame in range(PUFFS):
 for kind in ('blaze', 'lick'):
     save_json(os.path.join(OUT, 'particles', kind + '.json'), {'textures': ['kratos:blaze_%d' % k for k in range(PUFFS)]})
 
+# Frozen mist: three soft clouds. The game lets them grow, drift and fade.
+state = random.getstate()
+for frame in range(3):
+    cloud = Image.new('RGBA', (32, 32), (0, 0, 0, 0))
+    shape, detail = noise(40 + frame), noise(60 + frame)
+    for y in range(32):
+        for x in range(32):
+            far = math.hypot(x - 15.5, y - 15.5) / 16.0
+            deep = max(0.0, 1.0 - far) ** 0.8 * (0.35 + 0.95 * shape(x * 0.22, y * 0.22)) * (0.7 + 0.5 * detail(x * 0.55, y * 0.55))
+            if deep > 0.05:
+                cloud.putpixel((x, y), (int(196 + 50 * min(1.0, deep)), int(226 + 26 * min(1.0, deep)), 255, int(min(1.0, deep * 1.15) * 235)))
+    cloud.save(os.path.join(OUT, 'textures', 'particle', 'mist_%d.png' % frame))
+save_json(os.path.join(OUT, 'particles', 'mist.json'), {'textures': ['kratos:mist_%d' % k for k in range(3)]})
+random.setstate(state)
+
 # A drop of blood, and three stains it leaves on the ground. White: the game gives them their colour.
 state = random.getstate()
 random.seed(77)
@@ -389,6 +404,17 @@ for frame in range(2):
                 orb.putpixel((x, y), (176, 16, 22, 210))
     orb.save(os.path.join(OUT, 'textures', 'particle', 'soul_%d.png' % frame))
 save_json(os.path.join(OUT, 'particles', 'soul.json'), {'textures': ['kratos:soul_0', 'kratos:soul_1']})
+
+# ---------------------------------------------------------------- frost: the same shapes in the colours of ice
+for name, cold in (('fire_ribbon_hot', 'frost_ribbon'), ('fire_ring', 'frost_ring'), ('glow', 'frost_glow')):
+    picture = Image.open(os.path.join(OUT, 'textures', 'effect', name + '.png')).convert('RGBA')
+    pixels = picture.load()
+    for y in range(picture.height):
+        for x in range(picture.width):
+            r, g, b, a = pixels[x, y]
+            heat = g / 250.0
+            pixels[x, y] = (int(60 + 180 * heat ** 2.2), int(130 + 120 * min(1.0, heat * 1.05)), 255, int(a * 0.92))
+    picture.save(os.path.join(OUT, 'textures', 'effect', cold + '.png'))
 
 # ---------------------------------------------------------------- the picture for the inventory: both of them crossed
 flat = Image.new('RGBA', (W, H), (0, 0, 0, 0))

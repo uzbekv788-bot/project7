@@ -30,7 +30,12 @@ final class Smithy {
     private static final RenderType HOT = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/fire_ribbon_hot.png"));
     private static final RenderType GLOW = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/glow.png"));
     private static final RenderType RING = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/fire_ring.png"));
+    private static final RenderType FROST = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/frost_ribbon.png"));
+    private static final RenderType FROST_GLOW = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/frost_glow.png"));
+    private static final RenderType FROST_RING = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/frost_ring.png"));
     static final float BLADE_SIZE = 0.86F;
+    /** From his hand to the head of the axe, as tools/leviathan.py has made it. */
+    static final float AXE_HEAD = 14.1F / 16.0F;
     /** The middle of the handle, and the ring at its end, on the model of the blade. */
     private static final float GRIP = 2.9F / 16.0F;
     private static final float RING_AT = 0.6F / 16.0F;
@@ -66,6 +71,16 @@ final class Smithy {
         for (BakedQuad quad : quads(BLADE)) {
             out.putBulkData(pose.last(), quad, 1.0F, 1.0F - 0.18F * heat, 1.0F - 0.34F * heat, light, OverlayTexture.NO_OVERLAY);
         }
+        pose.popPose();
+    }
+
+    /** The Leviathan Axe with the hand at that place. Its edge looks to -x of the turn, its haft along y. */
+    static void axe(PoseStack pose, MultiBufferSource buffers, Vec3 origin, Vector3f at, Quaternionf turn, float cold) {
+        pose.pushPose();
+        pose.translate(at.x, at.y, at.z);
+        pose.mulPose(turn);
+        int light = light(origin, at);
+        Leviathan.render(pose, buffers, LightTexture.pack(Math.max(LightTexture.block(light), 4), LightTexture.sky(light)), cold);
         pose.popPose();
     }
 
@@ -166,7 +181,15 @@ final class Smithy {
 
     /** One piece of the ribbon a blade draws behind it. It glows by itself and can be seen from both sides. */
     static void ribbon(PoseStack pose, MultiBufferSource buffers, Vector3f in0, Vector3f out0, float age0, Vector3f in1, Vector3f out1, float age1, float strength, boolean hot) {
-        VertexConsumer to = buffers.getBuffer(hot ? HOT : RIBBON);
+        ribbon(pose, buffers.getBuffer(hot ? HOT : RIBBON), in0, out0, age0, in1, out1, age1, strength);
+    }
+
+    /** The same out of frost. */
+    static void frost(PoseStack pose, MultiBufferSource buffers, Vector3f in0, Vector3f out0, float age0, Vector3f in1, Vector3f out1, float age1, float strength) {
+        ribbon(pose, buffers.getBuffer(FROST), in0, out0, age0, in1, out1, age1, strength);
+    }
+
+    private static void ribbon(PoseStack pose, VertexConsumer to, Vector3f in0, Vector3f out0, float age0, Vector3f in1, Vector3f out1, float age1, float strength) {
         int c = (int) (255 * Mth.clamp(strength, 0.0F, 1.0F));
         Matrix4f m = pose.last().pose();
         Matrix3f n = pose.last().normal();
@@ -179,7 +202,11 @@ final class Smithy {
 
     /** The light round a blade that burns, always turned to whoever looks. */
     static void glow(PoseStack pose, MultiBufferSource buffers, Vector3f at, Quaternionf camera, float size, float strength) {
-        VertexConsumer to = buffers.getBuffer(GLOW);
+        glow(pose, buffers, at, camera, size, strength, false);
+    }
+
+    static void glow(PoseStack pose, MultiBufferSource buffers, Vector3f at, Quaternionf camera, float size, float strength, boolean cold) {
+        VertexConsumer to = buffers.getBuffer(cold ? FROST_GLOW : GLOW);
         int c = (int) (255 * Mth.clamp(strength, 0.0F, 1.0F));
         Matrix4f m = pose.last().pose();
         Matrix3f n = pose.last().normal();
@@ -192,8 +219,8 @@ final class Smithy {
     }
 
     /** The fire that runs over the ground. */
-    static void ring(PoseStack pose, MultiBufferSource buffers, Vector3f middle, float radius, float turn, float strength) {
-        VertexConsumer to = buffers.getBuffer(RING);
+    static void ring(PoseStack pose, MultiBufferSource buffers, Vector3f middle, float radius, float turn, float strength, boolean cold) {
+        VertexConsumer to = buffers.getBuffer(cold ? FROST_RING : RING);
         int c = (int) (255 * Mth.clamp(strength, 0.0F, 1.0F));
         Matrix4f m = pose.last().pose();
         Matrix3f n = pose.last().normal();

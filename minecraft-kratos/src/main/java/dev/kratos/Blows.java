@@ -1,10 +1,12 @@
 package dev.kratos;
 
 import dev.kratos.entity.KratosEntity;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraftforge.event.entity.ProjectileImpactEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -19,6 +21,14 @@ public final class Blows {
     public static void onAttack(LivingAttackEvent event) {
         if (event.getSource().getEntity() instanceof KratosEntity kratos && kratos.isFriend(event.getEntity())) {
             event.setCanceled(true);
+        }
+    }
+
+    /** Who burns or freezes to death afterwards has still been killed by him. */
+    @SubscribeEvent
+    public static void onDeath(LivingDeathEvent event) {
+        if (event.getSource().getEntity() == null && event.getEntity().level() instanceof ServerLevel level && event.getEntity().getKillCredit() instanceof KratosEntity kratos) {
+            kratos.reap(level, event.getEntity());
         }
     }
 

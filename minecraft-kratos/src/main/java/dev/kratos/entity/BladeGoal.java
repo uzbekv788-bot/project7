@@ -7,8 +7,10 @@ import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.RangedAttackMob;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.List;
 
 /**
  * How he fights. He looks for the one who matters most and is easiest to turn to, gets close, and goes through one of his
@@ -30,7 +32,17 @@ final class BladeGoal extends Goal {
             {Move.RISE, Move.WHEEL, Move.PLUME},
     };
 
+    /** With the axe: closer to the enemy, one heavy blow after the other. */
+    private static final Move[][] AXE = {
+            {Move.CHOP, Move.CHOP_BACK, Move.GLACIER},
+            {Move.CHOP, Move.CHOP_BACK, Move.BLIZZARD},
+            {Move.CHOP, Move.CHOP_BACK, Move.CHOP, Move.GLACIER},
+    };
+
     private final KratosEntity kratos;
+    /** How long he sticks to the weapon he has now. */
+    private int mood;
+    private boolean axe;
     private LivingEntity target;
     private Move[] combo = {};
     private int step;
@@ -123,6 +135,7 @@ final class BladeGoal extends Goal {
         if (kratos.mayStrike()) {
             choose();
         }
+        mood--;
         boolean seen = kratos.hasLineOfSight(target);
         unseen = seen ? 0 : unseen + 1;
         double gap = kratos.distanceTo(target) - target.getBbWidth() / 2.0F;
@@ -147,6 +160,14 @@ final class BladeGoal extends Goal {
             seize();
             return;
         }
+        if (mood <= 0 && step >= combo.length) {
+            mood = 160 + kratos.getRandom().nextInt(140);
+            axe = kratos.getRandom().nextInt(5) < 2;
+        }
+        if (seen && wantsAxe() && Math.abs(high) < 6.0D) {
+            axe(gap, high);
+            return;
+        }
         if (seen && gap < reach - 1.0D && Math.abs(high) < 3.4D) {
             strike(gap);
             return;
@@ -164,6 +185,10 @@ final class BladeGoal extends Goal {
             idle = 0;
             return;
         }
+        come(gap);
+    }
+
+    private void come(double gap) {
         // He gets no nearer: there is an abyss or a wall between them.
         if (gap < nearest - 0.4D) {
             nearest = gap;
@@ -201,6 +226,84 @@ final class BladeGoal extends Goal {
         vain = 0;
         nearest = Double.MAX_VALUE;
         kratos.begin(move, kratos.yawTo(target));
+    }
+
+    /** Ice for those who are at home in the fire, and now and then because he feels like it; against a whole crowd the blades are better. */
+    private boolean wantsAxe() {
+        if (target.fireImmune()) {
+            return true;
+        }
+        return axe && (kratos.canRune() || kratos.enemiesWithin(4.5D).size() < 4);
+    }
+
+    /** One of the runic attacks, the one that is good for what he sees: how many there are, how near, and whether they stand in a row. */
+    private Move rune(double gap, double high) {
+        if (!kratos.canRune() || Math.abs(high) > 1.6D || kratos.getRandom().nextInt(4) == 0 && gap < 3.0D) {
+            return null;
+        }
+        int close = kratos.enemiesWithin(3.6D).size();
+        int around = kratos.enemiesWithin(6.5D).size();
+        long line = inLine(12.0D) + 1;
+        boolean tough = target.getHealth() > 12.0F;
+        List<Move> some = new ArrayList<>();
+        if (close >= 3) {
+            some.addAll(List.of(Move.TEMPEST, Move.TEMPEST, Move.ANVIL, Move.ROAR));
+        }
+        if (around >= 4) {
+            some.addAll(List.of(Move.THAMUR, Move.HELHEIM));
+        }
+        if (line >= 2 && gap > 2.2D && gap < 10.0D) {
+            some.addAll(List.of(Move.WRATH, Move.FOG, Move.SKADI));
+        }
+        if (gap < 2.4D && tough) {
+            some.addAll(List.of(Move.HEL, Move.BITE, Move.ASCENT, Move.RAKE));
+        }
+        if (gap > 3.0D && gap < 5.5D) {
+            some.addAll(List.of(Move.ANVIL, Move.FOG));
+        }
+        if (gap > 5.0D && gap < 18.0D && tough) {
+            some.addAll(List.of(Move.LANCE, Move.LANCE, Move.SKADI));
+        }
+        if (gap > 4.0D && gap < 11.0D) {
+            some.addAll(List.of(Move.STORM, Move.STORM));
+        }
+        return some.isEmpty() ? null : some.get(kratos.getRandom().nextInt(some.size()));
+    }
+
+    private void axe(double gap, double high) {
+        Move rune = step >= combo.length || combo[0].axe() && step == 0 ? rune(gap, high) : null;
+        if (rune != null) {
+            idle = 0;
+            vain = 0;
+            nearest = Double.MAX_VALUE;
+            step = combo.length;
+            kratos.getNavigation().stop();
+            if (rune.release() > 0 && rune != Move.ROAR || rune == Move.STORM) {
+                kratos.hurl(rune, target);
+            } else {
+                begin(rune);
+            }
+            return;
+        }
+        if (gap > 4.2D && gap < KratosEntity.THROW_RANGE && kratos.canThrow() || Math.abs(high) > 1.8D && kratos.canThrow()) {
+            idle = 0;
+            vain = 0;
+            nearest = Double.MAX_VALUE;
+            step = combo.length;
+            kratos.getNavigation().stop();
+            kratos.hurl(Move.THROW, target);
+            return;
+        }
+        if (gap < 2.3D && Math.abs(high) < 2.0D) {
+            kratos.getNavigation().stop();
+            if (step >= combo.length || !combo[0].axe()) {
+                combo = AXE[kratos.getRandom().nextInt(AXE.length)];
+                step = 0;
+            }
+            begin(kratos.aside(target) > 80.0F ? Move.BLIZZARD : combo[step++]);
+            return;
+        }
+        come(gap);
     }
 
     /** Those behind him get to feel it too, if there are any; if not, he makes an end of this one. */
@@ -247,7 +350,7 @@ final class BladeGoal extends Goal {
             begin(Move.RING); // out of the turn, and with the next blow he is face to face with him
             return;
         }
-        if (step >= combo.length) {
+        if (step >= combo.length || combo[0].axe()) {
             Move[][] some = target.getHealth() > 45.0F || kratos.getRandom().nextInt(5) >= 3 ? HEAVY : LIGHT;
             combo = some[kratos.getRandom().nextInt(some.length)];
             step = 0;

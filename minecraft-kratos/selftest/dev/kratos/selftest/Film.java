@@ -214,6 +214,18 @@ public final class Film {
             mobs(minecraft, t);
             return;
         }
+        if (only.equals("hunt")) {
+            hunt(minecraft, t);
+            return;
+        }
+        if (only.equals("runes")) {
+            runes(minecraft, t);
+            return;
+        }
+        if (only.equals("axe")) {
+            axe(minecraft, t);
+            return;
+        }
         if (only.equals("hands")) {
             hands(minecraft, t);
             return;
@@ -265,6 +277,145 @@ public final class Film {
         chase(minecraft, 34.0D, 5.0D, 2.0D);
         look = look.add(0.0D, 0.35D, 0.0D);
         if (t == 10 + length * CAUGHT.size()) {
+        }
+    }
+
+    /** With the axe against a crowd, and everything he does is his own choice. */
+    private static void hunt(Minecraft minecraft, int t) throws Exception {
+        if (t == 12) {
+            middle = Vec3.atBottomCenterOf(STAGE);
+            kratos(minecraft, (level, kratos) -> {
+                Check.wield(kratos, true);
+                kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 0.5D, 180.0F, 0.0F);
+                for (int i = 0; i < 9; i++) {
+                    double a = Math.PI * (0.75D + 1.5D * i / 8.0D);
+                    double far = i % 3 == 2 ? 12.0D : 7.5D;
+                    EntityType<? extends Mob> type = i % 4 == 0 ? EntityType.HUSK : i % 4 == 1 ? EntityType.DROWNED : i % 4 == 2 ? EntityType.SKELETON : EntityType.ZOMBIE;
+                    Mob mob = type.create(level);
+                    mob.moveTo(STAGE.getX() + 0.5D + Math.sin(a) * far, STAGE.getY(), STAGE.getZ() + 0.5D + Math.cos(a) * far, 0.0F, 0.0F);
+                    mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(75.0D);
+                    mob.setHealth(75.0F);
+                    if (type == EntityType.SKELETON) {
+                        mob.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW));
+                    }
+                    mob.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.LEATHER_HELMET));
+                    mob.setTarget(kratos);
+                    mob.setPersistenceRequired();
+                    level.addFreshEntity(mob);
+                }
+            });
+        }
+        if (t >= 12 && t < 440) {
+            hurry = 0.12D;
+            chase(minecraft, 150.0D - 0.16D * t, 6.6D, 2.9D);
+        }
+        if (t == 440) {
+            cut(minecraft);
+        }
+    }
+
+    static final Move[] RUNES = {Move.HEL, Move.TEMPEST, Move.WRATH, Move.ANVIL, Move.HELHEIM, Move.THAMUR, Move.BITE, Move.FOG, Move.SKADI, Move.LANCE, Move.ASCENT, Move.RAKE, Move.ROAR, Move.STORM};
+
+    /** The runic attacks in a row, seen over his shoulder as in the film from the game. FILM_FROM and FILM_TO choose some of them. */
+    private static void runes(Minecraft minecraft, int t) throws Exception {
+        int at = 12;
+        int first = Integer.parseInt(System.getenv().getOrDefault("FILM_FROM", "0"));
+        int last = Math.min(RUNES.length, Integer.parseInt(System.getenv().getOrDefault("FILM_TO", "99")));
+        for (int i = first; i < last; i++) {
+            Move move = RUNES[i];
+            boolean thrown = move.release() > 0 && move != Move.ROAR || move == Move.STORM;
+            int length = move == Move.HELHEIM ? 110 : move == Move.FOG ? 90 : move == Move.STORM ? 88 : thrown ? 72 : move.ticks + 8;
+            if (t == at) {
+                KratosMod.LOG.info("FILM {} from {}", move, t);
+                middle = Vec3.atBottomCenterOf(STAGE);
+                kratos(minecraft, (level, kratos) -> {
+                    kratos.goalSelector.removeAllGoals(goal -> true);
+                    kratos.targetSelector.removeAllGoals(goal -> true);
+                    DOLLS.forEach(net.minecraft.world.entity.Entity::discard);
+                    DOLLS.clear();
+                    kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 0.5D, 180.0F, 0.0F);
+                    double far = thrown ? -8.0D : move == Move.WRATH || move == Move.FOG ? -6.0D : move == Move.ANVIL ? -4.6D : -2.4D;
+                    doll(level, EntityType.ZOMBIE, 0.0D, far, 100.0F);
+                    doll(level, EntityType.HUSK, 1.3D, far - 1.2D, 100.0F);
+                    if (move == Move.THAMUR || move == Move.HELHEIM || move == Move.TEMPEST || move == Move.ROAR) {
+                        doll(level, EntityType.HUSK, -2.6D, -1.0D, 100.0F);
+                        doll(level, EntityType.ZOMBIE, 2.4D, 1.6D, 100.0F);
+                    }
+                    kratos.setTarget(DOLLS.get(0));
+                });
+            }
+            if (t == at + 6) {
+                kratos(minecraft, (level, kratos) -> {
+                    if (thrown) {
+                        kratos.hurl(move, DOLLS.get(0));
+                    } else {
+                        kratos.begin(move, 180.0F);
+                    }
+                });
+            }
+            if (t >= at && t < at + length) {
+                hurry = 0.22D;
+                boolean wide = move == Move.THAMUR || move == Move.HELHEIM || move == Move.ANVIL || move == Move.FOG;
+                chase(minecraft, 78.0D, wide ? 7.6D : 5.6D, wide ? 3.0D : 2.0D);
+                look = look.add(0.0D, 0.2D, thrown ? -2.6D : -1.3D);
+            }
+            at += length;
+        }
+        if (t == at) {
+            cut(minecraft);
+        }
+    }
+
+    /** The Leviathan Axe: near by, on some who stand about, and through the air. */
+    private static void axe(Minecraft minecraft, int t) throws Exception {
+        if (t == 5) {
+            kratos(minecraft, (level, kratos) -> {
+                kratos.goalSelector.removeAllGoals(goal -> true);
+                kratos.targetSelector.removeAllGoals(goal -> true);
+                kratos.begin(Move.BLIZZARD, 180.0F);
+            });
+        }
+        if (t == 75) {
+            kratos(minecraft, (level, kratos) -> {
+                doll(level, EntityType.ZOMBIE, 0.0D, -2.2D, 60.0F);
+                doll(level, EntityType.HUSK, 1.5D, -2.0D, 60.0F);
+            });
+        }
+        Move[] moves = {Move.CHOP, Move.CHOP_BACK, Move.CHOP, Move.GLACIER, Move.STAB, Move.WHIRL, Move.BLIZZARD};
+        int at = 90;
+        for (Move move : moves) {
+            if (t == at) {
+                kratos(minecraft, (level, kratos) -> kratos.begin(move, 180.0F));
+            }
+            at += move == Move.GLACIER ? 34 : move.next;
+        }
+        at += 14;
+        if (t == at) {
+            kratos(minecraft, (level, kratos) -> {
+                DOLLS.forEach(net.minecraft.world.entity.Entity::discard);
+                DOLLS.clear();
+                kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 6.5D, 180.0F, 0.0F);
+                doll(level, EntityType.ZOMBIE, 0.0D, -7.0D, 60.0F);
+                doll(level, EntityType.SKELETON, 0.3D, -1.0D, 60.0F);
+            });
+        }
+        if (t == at + 12 || t == at + 62) {
+            kratos(minecraft, (level, kratos) -> kratos.hurl(Move.THROW, DOLLS.get(0)));
+        }
+        hurry = 0.3D;
+        if (t < 75) {
+            chase(minecraft, -20.0D + t * 0.9D, 3.0D, 1.7D);
+        } else if (t < at) {
+            chase(minecraft, 60.0D, 4.6D, 2.0D);
+        } else if (t < at + 60) {
+            Vec3 middle = Vec3.atBottomCenterOf(STAGE);
+            eye = middle.add(9.5D, 3.2D, 1.5D);
+            look = middle.add(0.0D, 1.2D, -0.3D);
+        } else {
+            chase(minecraft, 155.0D, 3.4D, 2.2D);
+            look = look.add(0.0D, 0.3D, -2.0D);
+        }
+        if (t == at + 115) {
             cut(minecraft);
         }
     }

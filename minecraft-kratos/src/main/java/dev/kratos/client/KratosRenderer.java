@@ -53,7 +53,8 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         Vec3 origin = kratos.getPosition(partial);
         float drawn = KratosModel.drawn(kratos, now);
         boolean hooks = kratos.clientMove.chained();
-        float away = away(kratos, now);
+        float axe = axeShare(kratos, now);
+        float away = Math.max(away(kratos, now), axe);
         for (int hand = -1; hand <= 1; hand += 2) {
             Matrix4f forearm = at(figure, model.forearm(hand));
             Held held = drawn < 0.5F ? sheathed(at(figure, model.body), hand) : fist(forearm);
@@ -78,7 +79,14 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             trail(kratos, hand, now, origin, pose, buffers);
             Smithy.wraps(pose, buffers, forearm, TURNS * (1.0F - 0.55F * Math.min(1.0F, out)), light);
         }
+        axe(kratos, now, partial, axe * (1.0F - away(kratos, now)) * Move.smooth((drawn - 0.4F) / 0.3F), figure, origin, pose, buffers);
         rings(kratos, now, origin, pose, buffers);
+    }
+
+    /** 1 while he fights with the axe, 0 while he fights with the blades, and in between for a moment. */
+    private static float axeShare(KratosEntity kratos, float now) {
+        float since = Move.smooth((now - kratos.axeSince) / 5.0F);
+        return kratos.hasAxe() ? since : 1.0F - since;
     }
 
     /** For the moves that need both hands the blades go onto his back for a moment. */
@@ -284,6 +292,313 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         return Math.min(1.0F, length * gone / 5.0F);
     }
 
+    // ------------------------------------------------------------------ the Leviathan Axe
+
+    /** Upright on his back, on top of the blades. */
+    private static Held onBack(Matrix4f body) {
+        PoseStack pose = new PoseStack();
+        pose.last().pose().set(body);
+        pose.translate(-1.2F / 16.0F, 4.6F / 16.0F, 5.6F / 16.0F);
+        pose.mulPose(Axis.ZP.rotationDegrees(180.0F - 13.0F));
+        return held(pose);
+    }
+
+    /** The plane in which a blow goes: whatever the arm does, the edge looks along it. If there are several, each counts in its time. */
+    private static Vector3f plane(Move move, float yaw, float tick) {
+        Vector3f sum = new Vector3f();
+        if (move.release() > 0 && move != Move.ROAR) {
+            return normal(move, yaw, move.release());
+        }
+        for (Move.Strike strike : move.strikes) {
+            if (strike.from() >= 0) {
+                float middle = (strike.from() + strike.to()) / 2.0F;
+                float off = (tick - middle) / 4.0F;
+                sum.add(normal(move, yaw, middle).mul((float) Math.exp(-off * off) + 1.0E-4F));
+            }
+        }
+        return sum.lengthSquared() < 1.0E-9F ? normal(move, yaw, move == Move.WRATH ? 21.5F : 8.0F) : sum.normalize();
+    }
+
+    private static Vector3f normal(Move move, float yaw, float tick) {
+        Vector3f a = Move.direction(move.path(Move.RIGHT_HAND, tick - 1.0F), yaw).toVector3f();
+        Vector3f b = Move.direction(move.path(Move.RIGHT_HAND, tick + 1.0F), yaw).toVector3f();
+        return a.cross(b).normalize();
+    }
+
+    /** How much cold he has gathered in the axe, 0 to 1. */
+    private static float charge(Move move, float since) {
+        float until = switch (move) {
+            case SKADI -> 28.0F;
+            case LANCE -> 22.0F;
+            case BITE -> 23.0F;
+            case ASCENT -> 26.0F;
+            case WRATH -> 23.0F;
+            default -> 0.0F;
+        };
+        return until == 0.0F ? 0.0F : Move.smooth((since - 3.0F) / 9.0F) * (1.0F - Move.smooth((since - until) / 5.0F));
+    }
+
+    /** In his hand, in the air, in somebody, or on his back. */
+    private void axe(KratosEntity kratos, float now, float partial, float inHand, PoseStack figure, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
+        Held rest = fist(at(figure, model.forearm(Move.RIGHT_HAND)));
+        Held back = onBack(at(figure, model.body));
+        Vector3f at = new Vector3f(back.at).lerp(rest.at, inHand);
+        Quaternionf turn = new Quaternionf(back.turn).slerp(rest.turn, inHand);
+        Move move = kratos.clientMove;
+        float since = now - kratos.clientStart;
+        float yaw = kratos.headingAt(now);
+        float shine = 0.16F * inHand;
+        if (move == Move.ROAR && since > move.release() && since < move.catches()) {
+            circle(since - move.release(), move.catches() - since, rest.at, pose, buffers, origin);
+            return;
+        }
+        if (move.release() > 0 && move != Move.ROAR || move.catches() > 0 && move != Move.ROAR) {
+            boolean away = move.release() > 0;
+            Entity target = kratos.hooked();
+            if (move == Move.SKADI) {
+                kratos.hookEnd = kratos.getPosition(partial).add(0.0D, 1.35D, 0.0D).add(kratos.skadi(100.0F));
+            } else if (away && target != null) {
+                kratos.hookEnd = target.getPosition(partial).add(0.0D, target.getBbHeight() * 0.62D, 0.0D);
+            } else if (away && since < move.release()) {
+                kratos.hookEnd = kratos.getPosition(partial).add(0.0D, 1.2D, 0.0D).add(Move.direction(Vec3.ZERO, yaw).scale(9.0D));
+            }
+            Vector3f end = kratos.hookEnd.subtract(origin).toVector3f();
+            float gone = away ? (since - move.release()) / Math.max(1.0F, kratos.hookFlight()) : 1.0F - since / move.catches();
+            if (move == Move.LANCE && gone > 0.0F) {
+                bolt(rest.at, end, Math.min(1.0F, gone), since - move.release() - kratos.hookFlight(), pose, buffers);
+            }
+            if (gone > 0.0F) {
+                fly(kratos, move, Math.min(1.0F, gone), since, now, yaw, end, rest.at, pose, buffers, origin);
+                return;
+            }
+        }
+        if (move.axe() && inHand > 0.0F) {
+            KratosEntity.Blade hold = kratos.blade(Move.RIGHT_HAND, now);
+            float firm = Move.smooth(hold.grip() * 2.2F) * inHand;
+            // The head is heavy: it comes after the hand.
+            Vector3f haft = hold.way().toVector3f().lerp(kratos.blade(Move.RIGHT_HAND, now - 1.3F).way().toVector3f(), 0.55F).normalize();
+            Quaternionf aimed = turned(haft, plane(move, yaw, since).cross(haft));
+            if (move == Move.THAMUR) { // across, from one fist to the other
+                Vector3f across = new Vector3f(rest.at).sub(fist(at(figure, model.forearm(Move.LEFT_HAND))).at);
+                if (across.lengthSquared() > 0.01F) {
+                    aimed.slerp(turned(across.normalize(), new Vector3f(0.0F, 1.0F, 0.0F)), Move.smooth((since - 6.0F) / 8.0F) * (1.0F - Move.smooth((since - 86.0F) / 8.0F)));
+                }
+            }
+            turn.slerp(aimed, firm);
+            frost(kratos, move, now, origin, pose, buffers);
+            shine += 0.35F * firm + 0.5F * charge(move, since);
+        }
+        Smithy.axe(pose, buffers, origin, at, turn, inHand < 0.01F ? 0.0F : Math.min(1.0F, 0.3F * inHand + 1.4F * charge(move, since)));
+        Vector3f head = new Vector3f(-0.22F, Smithy.AXE_HEAD, 0.0F).rotate(turn).add(at);
+        if (shine > 0.02F) {
+            Smithy.glow(pose, buffers, head, entityRenderDispatcher.cameraOrientation(), 1.1F + 1.3F * charge(move, since), Math.min(1.0F, shine), true);
+        }
+        if (move == Move.WRATH) {
+            beam(kratos, now, partial, since, yaw, head, origin, pose, buffers);
+        } else if (move == Move.THAMUR) {
+            storm(since, pose, buffers);
+        }
+    }
+
+    /** Leviathan's Roar: it leaves his hand, goes round him, and comes home. */
+    private void circle(float since, float left, Vector3f hand, PoseStack pose, MultiBufferSource buffers, Vec3 origin) {
+        float part = Move.smooth(since / 5.0F) * Move.smooth(left / 6.0F);
+        Vector3f at = new Vector3f(hand).lerp(KratosEntity.orbit(since).toVector3f(), part);
+        Vector3f way = KratosEntity.orbit(since + 0.4F).subtract(KratosEntity.orbit(since - 0.4F)).toVector3f().normalize();
+        float angle = since * 1.5F;
+        Vector3f side = new Vector3f(way).cross(0.0F, 1.0F, 0.0F).normalize();
+        Vector3f haft = new Vector3f(way).mul(Mth.cos(angle)).add(new Vector3f(side).mul(Mth.sin(angle))).normalize();
+        Vector3f middle = new Vector3f(at);
+        at.sub(new Vector3f(haft).mul(Smithy.AXE_HEAD * 0.7F));
+        Smithy.axe(pose, buffers, origin, at, turned(haft, new Vector3f(0.0F, 1.0F, 0.0F).cross(haft)), 1.0F);
+        Smithy.glow(pose, buffers, middle, entityRenderDispatcher.cameraOrientation(), 1.9F, 0.7F, true);
+        // A ring of frost behind it, two thirds of the way round.
+        Vector3f lastIn = null;
+        Vector3f lastOut = null;
+        int pieces = 30;
+        for (int i = 0; i <= pieces; i++) {
+            Vector3f back = new Vector3f(hand).lerp(KratosEntity.orbit(Math.max(0.0F, since - 10.5F * i / pieces)).toVector3f(), part);
+            Vector3f in = new Vector3f(back).add(0.0F, -0.22F, 0.0F);
+            Vector3f out = new Vector3f(back).add(0.0F, 0.22F, 0.0F);
+            if (lastIn != null) {
+                Smithy.frost(pose, buffers, lastIn, lastOut, (i - 1.0F) / pieces, in, out, (float) i / pieces, 0.9F * part);
+            }
+            lastIn = in;
+            lastOut = out;
+        }
+    }
+
+    /** The beam of the Frost Ancient: a hard white core, and cold that twists round it. */
+    private void beam(KratosEntity kratos, float now, float partial, float since, float yaw, Vector3f head, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
+        float power = Move.smooth((since - 22.0F) / 3.0F) * (1.0F - Move.smooth((since - 85.0F) / 3.0F));
+        if (power <= 0.01F) {
+            return;
+        }
+        Vec3 ahead = Move.direction(Vec3.ZERO, yaw);
+        Vec3 from = kratos.getPosition(partial).add(0.0D, 1.35D, 0.0D).add(ahead.scale(1.4D));
+        Vector3f end = kratos.level().clip(new net.minecraft.world.level.ClipContext(from, from.add(ahead.scale(KratosEntity.BEAM)), net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, kratos))
+                .getLocation().subtract(origin).toVector3f();
+        Vector3f way = new Vector3f(end).sub(head);
+        float length = way.length() * Move.smooth((since - 22.0F) / 5.0F);
+        way.normalize();
+        Vector3f side = new Vector3f(way).cross(0.0F, 1.0F, 0.0F).normalize();
+        Vector3f up = new Vector3f(side).cross(way).normalize();
+        int pieces = Math.max(2, Math.round(length * 2.0F));
+        for (int layer = 0; layer < 5; layer++) {
+            Vector3f lastIn = null;
+            Vector3f lastOut = null;
+            for (int i = 0; i <= pieces; i++) {
+                float far = length * i / pieces;
+                float wide = layer < 2 ? 0.15F + 0.03F * Mth.sin(now * 2.1F + far * 3.0F) : 0.09F;
+                Vector3f across = new Vector3f(layer % 2 == 0 ? side : up);
+                Vector3f at = new Vector3f(way).mul(far).add(head);
+                if (layer >= 2) { // these wind round the core
+                    float turn = far * 1.7F - now * 1.1F + layer * 2.1F;
+                    float off = Math.min(0.34F, 0.08F + far * 0.12F);
+                    at.add(new Vector3f(side).mul(Mth.cos(turn) * off)).add(new Vector3f(up).mul(Mth.sin(turn) * off));
+                    across = new Vector3f(side).mul(-Mth.sin(turn)).add(new Vector3f(up).mul(Mth.cos(turn)));
+                }
+                across.mul(wide);
+                Vector3f in = new Vector3f(at).sub(across);
+                Vector3f out = new Vector3f(at).add(across);
+                if (lastIn != null) {
+                    float u0 = i % 2 == 0 ? 0.04F : 0.20F;
+                    Smithy.frost(pose, buffers, lastIn, lastOut, u0, in, out, 0.24F - u0, power);
+                }
+                lastIn = in;
+                lastOut = out;
+            }
+        }
+        Smithy.glow(pose, buffers, head, entityRenderDispatcher.cameraOrientation(), 2.3F + 0.3F * Mth.sin(now * 1.9F), power, true);
+        Smithy.glow(pose, buffers, new Vector3f(way).mul(length).add(head), entityRenderDispatcher.cameraOrientation(), 2.0F + 0.4F * Mth.sin(now * 2.3F), 0.8F * power, true);
+    }
+
+    /** The breath of Thamur: long streaks of wind that go round him, high and low. */
+    private static void storm(float since, PoseStack pose, MultiBufferSource buffers) {
+        float power = Move.smooth((since - 13.0F) / 8.0F) * (1.0F - Move.smooth((since - 84.0F) / 8.0F));
+        if (power <= 0.01F) {
+            return;
+        }
+        int pieces = 20;
+        for (int k = 0; k < 11; k++) {
+            float speed = 0.13F + 0.05F * Mth.sin(k * 2.3F);
+            float radius = 2.0F + 4.4F * Mth.abs(Mth.sin(k * 1.71F));
+            float high = 0.35F + 3.1F * Mth.abs(Mth.sin(k * 0.93F + 0.4F));
+            float wide = 0.07F + 0.07F * Mth.abs(Mth.sin(k * 3.1F));
+            Vector3f lastIn = null;
+            Vector3f lastOut = null;
+            for (int i = 0; i <= pieces; i++) {
+                float turn = since * speed + k * 1.9F - 1.7F * i / pieces;
+                float y = high + 0.35F * Mth.sin(turn * 1.6F + k);
+                Vector3f at = new Vector3f(Mth.cos(turn) * radius, y, Mth.sin(turn) * radius);
+                float thin = wide * Move.smooth(4.0F * i / pieces); // it begins in a point
+                Vector3f in = new Vector3f(at).add(0.0F, -thin, 0.0F);
+                Vector3f out = new Vector3f(at).add(0.0F, thin, 0.0F);
+                if (lastIn != null) {
+                    Smithy.frost(pose, buffers, lastIn, lastOut, 0.12F + 0.88F * (i - 1.0F) / pieces, in, out, 0.12F + 0.88F * i / pieces, 0.85F * power);
+                }
+                lastIn = in;
+                lastOut = out;
+            }
+        }
+    }
+
+    /** The Frozen Lance leaves a bolt of lightning in the air. */
+    private static void bolt(Vector3f hand, Vector3f end, float gone, float after, PoseStack pose, MultiBufferSource buffers) {
+        float power = 1.0F - Move.smooth(after / 7.0F);
+        if (power <= 0.01F) {
+            return;
+        }
+        Vector3f way = new Vector3f(end).sub(hand);
+        float length = way.length();
+        way.normalize();
+        Vector3f side = new Vector3f(way).cross(0.0F, 1.0F, 0.0F).normalize();
+        Vector3f up = new Vector3f(side).cross(way).normalize();
+        int corners = Math.max(3, Math.round(length / 1.3F));
+        Vector3f last = new Vector3f(hand);
+        for (int i = 1; i <= corners; i++) {
+            float part = (float) i / corners;
+            if (part > gone + 0.5F / corners) {
+                break;
+            }
+            float off = i == corners ? 0.0F : (i % 2 == 0 ? 0.55F : -0.55F);
+            Vector3f next = new Vector3f(way).mul(length * part).add(hand).add(new Vector3f(side).mul(off)).add(new Vector3f(up).mul(off * 0.6F * Mth.sin(i * 2.4F)));
+            for (int k = 0; k < 2; k++) {
+                Vector3f across = new Vector3f(k == 0 ? up : side).mul(0.11F);
+                Smithy.frost(pose, buffers, new Vector3f(last).sub(across), new Vector3f(last).add(across), 0.05F, new Vector3f(next).sub(across), new Vector3f(next).add(across), 0.18F, power);
+            }
+            last = next;
+        }
+    }
+
+    /** Head over heels through the air; on the way home in a curve. */
+    private void fly(KratosEntity kratos, Move move, float gone, float since, float now, float yaw, Vector3f end, Vector3f hand, PoseStack pose, MultiBufferSource buffers, Vec3 origin) {
+        Vector3f way = new Vector3f(end).sub(hand);
+        float length = Math.max(0.3F, way.length());
+        way.div(length);
+        Vector3f side = new Vector3f(way).cross(0.0F, 1.0F, 0.0F).normalize();
+        Vector3f up = new Vector3f(side).cross(way).normalize();
+        boolean home = move.catches() > 0;
+        boolean stuck = !home && gone >= 1.0F;
+        Vector3f at = new Vector3f(hand).lerp(end, home ? Move.smooth(gone) : gone);
+        if (home) {
+            at.add(new Vector3f(side).mul(Mth.sin(gone * Mth.PI) * Math.min(1.8F, length * 0.18F)));
+        } else if (!stuck) {
+            at.add(0.0F, Mth.sin(gone * Mth.PI) * length * 0.03F, 0.0F);
+        }
+        float angle = stuck ? 0.95F : (home ? -1.0F : 1.0F) * -now * 1.45F;
+        Vector3f haft = new Vector3f(way).mul(-Mth.cos(angle)).add(new Vector3f(up).mul(Mth.sin(angle)));
+        if (stuck) { // the edge in him, the handle out of him
+            haft = new Vector3f(way).mul(0.74F).add(new Vector3f(up).mul(-0.67F)).normalize();
+            at.sub(new Vector3f(way).mul(0.42F)); // not so deep that the ice hides it
+        }
+        Vector3f edge = stuck ? new Vector3f(way) : new Vector3f(side).cross(haft).mul(home ? 1.0F : -1.0F);
+        Quaternionf turn = turned(haft, edge);
+        Vector3f middle = new Vector3f(at);
+        // It turns round its middle, not round the end of the haft.
+        at.sub(new Vector3f(haft).mul(stuck ? Smithy.AXE_HEAD : Smithy.AXE_HEAD * 0.7F));
+        Smithy.axe(pose, buffers, origin, at, turn, 1.0F);
+        Smithy.glow(pose, buffers, middle, entityRenderDispatcher.cameraOrientation(), 1.7F, stuck ? 0.35F : 0.6F, true);
+        if (!stuck) {
+            Vector3f back = new Vector3f(way).mul((home ? 1.0F : -1.0F) * Math.min(3.0F, length * (home ? 1.0F - gone : gone)));
+            for (int i = 0; i < 2; i++) {
+                Vector3f across = new Vector3f(i == 0 ? side : up).mul(0.34F);
+                Smithy.frost(pose, buffers, new Vector3f(middle).sub(across), new Vector3f(middle).add(across), 0.0F, new Vector3f(middle).add(back).sub(across), new Vector3f(middle).add(back).add(across), 1.0F, 0.8F);
+            }
+        }
+    }
+
+    /** The cold the edge has left in the air. */
+    private static void frost(KratosEntity kratos, Move move, float now, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
+        if (move.strikes.length == 0) {
+            return;
+        }
+        int pieces = 26;
+        Vector3f lastIn = null;
+        Vector3f lastOut = null;
+        float last = 0.0F;
+        for (int i = 0; i <= pieces; i++) {
+            float time = now - 5.5F * i / pieces;
+            float tick = time - kratos.clientStart;
+            float strength = 0.0F;
+            for (Move.Strike strike : move.strikes) {
+                if (strike.from() >= 0 && move != Move.ROAR) {
+                    strength = Math.max(strength, Move.smooth((tick - strike.from() + 1.5F) / 1.5F) * (1.0F - Move.smooth((tick - strike.to() - 0.5F) / 1.5F)));
+                }
+            }
+            Vector3f from = kratos.been(time).subtract(origin).toVector3f().add(0.0F, shoulder(kratos, time), 0.0F);
+            Vector3f way = kratos.blade(Move.RIGHT_HAND, time).way().toVector3f();
+            Vector3f in = new Vector3f(way).mul(1.20F).add(from);
+            Vector3f out = new Vector3f(way).mul(2.10F).add(from);
+            if (lastIn != null && Math.min(strength, last) > 0.02F) {
+                Smithy.frost(pose, buffers, lastIn, lastOut, (i - 1.0F) / pieces, in, out, (float) i / pieces, Math.min(strength, last));
+            }
+            lastIn = in;
+            lastOut = out;
+            last = strength;
+        }
+    }
+
     /** The ground burns where the blades have come down. */
     private static void rings(KratosEntity kratos, float now, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
         ring(kratos, kratos.clientMove, kratos.clientStart, now, origin, pose, buffers);
@@ -301,7 +616,7 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             for (int i = 0; i < 3; i++) {
                 float late = Mth.clamp(p * 1.25F - i * 0.12F, 0.0F, 1.0F);
                 if (late > 0.0F) {
-                    Smithy.ring(pose, buffers, new Vector3f(spot.x, spot.y + 0.05F + 0.03F * i, spot.z), 0.8F + (1.2F + 1.3F * strike.power()) * (1.0F - (1.0F - late) * (1.0F - late)), i * 1.7F + start, (1.0F - late) * (1.0F - 0.2F * i));
+                    Smithy.ring(pose, buffers, new Vector3f(spot.x, spot.y + 0.05F + 0.03F * i, spot.z), 0.8F + (1.2F + 1.3F * strike.power()) * (1.0F - (1.0F - late) * (1.0F - late)), i * 1.7F + start, (1.0F - late) * (1.0F - 0.2F * i), move.axe());
                 }
             }
         }

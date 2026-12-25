@@ -65,6 +65,8 @@ public class KratosEntity extends TamableAnimal {
     private static final EntityDataAccessor<Integer> FLIGHT = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> BACK = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DRAWN = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.BOOLEAN);
+    /** Whether he fights with the axe, and not with the blades. */
+    private static final EntityDataAccessor<Boolean> AXE = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> KNEELING = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> STAY = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> LEVEL = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.INT);
@@ -77,6 +79,11 @@ public class KratosEntity extends TamableAnimal {
     public static final float SIZE = 1.08F;
     /** From his feet up to the shoulders, where the chains turn round. */
     public static final double SHOULDER = 1.55D * SIZE;
+    /** From his shoulder to the head of the axe. */
+    public static final double AXE_REACH = 2.45D;
+    public static final double THROW_RANGE = 22.0D;
+    /** More than snow alone can do: whoever has so many ticks of frost in him is a block of ice. */
+    public static final int ICE = 200;
     /** Length of a blade in his hand. */
     public static final double BLADE = 1.0D;
     public static final double HOOK_RANGE = 16.0D;
@@ -95,6 +102,9 @@ public class KratosEntity extends TamableAnimal {
     private int rollRest;
     private int parryRest;
     private int sweepRest;
+    private int throwRest;
+    /** Where the axe is while he has not got it. */
+    private Vec3 axeAt = Vec3.ZERO;
     /** The one whose blow he has just parried. */
     @Nullable
     private LivingEntity rash;
@@ -124,6 +134,7 @@ public class KratosEntity extends TamableAnimal {
     public int hookBackAt = -1;
     public int drawnAt = -100;
     public int kneltAt = -100;
+    public int axeSince = -100;
     public Vec3 hookEnd = Vec3.ZERO;
     /** Where he was in the last ticks: the fire stays in the air while he moves on. */
     private final Vec3[] been = new Vec3[32];
@@ -152,6 +163,7 @@ public class KratosEntity extends TamableAnimal {
         entityData.define(BACK, false);
         entityData.define(DRAWN, false);
         entityData.define(KNEELING, false);
+        entityData.define(AXE, false);
         entityData.define(STAY, false);
         entityData.define(LEVEL, 1);
         entityData.define(SOULS, 0);
@@ -319,6 +331,12 @@ public class KratosEntity extends TamableAnimal {
         if (move == Move.RINGS) {
             sweepRest = 60;
         }
+        if (move.runic()) {
+            runicRest = move.ticks + 110;
+        }
+        if (move.axe() != hasAxe() && (move.axe() || move.strikes.length > 0 || move.chained())) {
+            entityData.set(AXE, move.axe());
+        }
         if (!isDrawn()) {
             entityData.set(DRAWN, true);
         }
@@ -328,12 +346,12 @@ public class KratosEntity extends TamableAnimal {
             turning = 0.0F;
         }
         goal = move == Move.SHOUT ? heading : yaw;
-        leap = getTarget() == null || move == Move.ROLL ? move.leap() : Mth.clamp(distanceTo(getTarget()) - (move == Move.SKYFALL ? 2.6D : 4.7D), 0.0D, move.leap());
+        leap = getTarget() == null || move == Move.ROLL ? move.leap() : Mth.clamp(distanceTo(getTarget()) - (move == Move.SKYFALL ? 2.6D : move.axe() ? 2.0D : 4.7D), 0.0D, move.leap());
         // The blade is to come down on the enemy, not behind him.
         double fit = getTarget() == null ? 1.0D : (distanceTo(getTarget()) - leap - 0.45D) / (1.1D * (reach() - BLADE));
         int taken = Math.round((float) (Mth.clamp(fit, move.shortest(), 1.0D) - 0.5D) * 62.0F);
-        int number = (entityData.get(MOVE) >>> 10) + 1 & 0x3FFFFF;
-        entityData.set(MOVE, number << 10 | taken << Move.BITS | move.ordinal());
+        int number = (entityData.get(MOVE) >>> 11) + 1 & 0x1FFFFF;
+        entityData.set(MOVE, number << 11 | taken << Move.BITS | move.ordinal());
         moveTick = 0;
         struck.clear();
         calm = 0;
@@ -364,6 +382,322 @@ public class KratosEntity extends TamableAnimal {
         entityData.set(BACK, false);
         hookTick = 0;
         begin(move, yawTo(target));
+    }
+
+    public boolean hasAxe() {
+        return entityData.get(AXE);
+    }
+
+    public boolean canThrow() {
+        return throwRest <= 0;
+    }
+
+    /** Throws the axe at somebody: simply, as a lance of frost, or straight through him and all behind him. */
+    public void hurl(Move move, LivingEntity target) {
+        leaps = move == Move.STORM; // the Returning Storm begins with a throw
+        if (leaps) {
+            move = Move.THROW;
+        }
+        entityData.set(HOOKED, target.getId());
+        entityData.set(FLIGHT, move == Move.SKADI ? Mth.clamp((int) Math.ceil((distanceTo(target) + 9.0D) / SKADI_SPEED), 4, 9) : Math.max(2, (int) Math.ceil(distanceTo(target) / (move == Move.LANCE ? 3.0D : 1.9D))));
+        throwRest = 90;
+        begin(move, yawTo(target));
+    }
+
+    /** Where the flying axe is while it goes round him. */
+    public static Vec3 orbit(float since) {
+        double turn = since * 0.40D;
+        return new Vec3(Math.cos(turn) * 2.8D, 1.45D + 0.35D * Math.sin(since * 0.17D), Math.sin(turn) * 2.8D);
+    }
+
+    /** It leaves his hand, bites, and comes back to it through all who stand in its way. */
+    private void tickAxe(ServerLevel level, Move move) {
+        if (move == Move.ROAR) {
+            tickOrbit(level);
+            return;
+        }
+        if (move.catches() > 0) {
+            home(level, move);
+            return;
+        }
+        int since = moveTick - move.release();
+        LivingEntity target = hooked() instanceof LivingEntity living && living.isAlive() ? living : null;
+        if (since == 0) {
+            noise(SoundEvents.TRIDENT_THROW, 1.0F, move == Move.THROW ? 0.6F : 0.5F);
+            noise(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0F, 0.5F);
+            if (move != Move.THROW) {
+                noise(SoundEvents.PLAYER_HURT_FREEZE, 1.0F, 0.5F);
+            }
+            if (move == Move.SKADI) { // straight on, until something solid is in the way
+                Vec3 from = position().add(0.0D, 1.35D, 0.0D);
+                Vec3 to = from.add(Move.direction(Vec3.ZERO, heading).scale(SKADI_SPEED * hookFlight()));
+                axeAt = to;
+            }
+        }
+        if (move == Move.SKADI) {
+            pierce(level, since);
+            return;
+        }
+        if (target != null) {
+            axeAt = target.getBoundingBox().getCenter();
+        }
+        if (since == hookFlight()) {
+            boolean lance = move == Move.LANCE;
+            if (target != null && hasLineOfSight(target) && distanceTo(target) < THROW_RANGE + 4.0D) {
+                strike(target, new Move.Strike(0, 0, lance ? 3.0F : 1.9F, false, false, -1, 0.0D));
+                freeze(target, lance ? 90 : 55);
+                if (lance) {
+                    glacier(level, target.position(), 2.6D, 1.4F);
+                }
+            }
+            level.playSound(null, axeAt.x, axeAt.y, axeAt.z, SoundEvents.TRIDENT_HIT, getSoundSource(), 1.0F, 0.6F);
+            level.playSound(null, axeAt.x, axeAt.y, axeAt.z, SoundEvents.PLAYER_HURT_FREEZE, getSoundSource(), 1.0F, 0.7F);
+            level.sendParticles(ParticleTypes.SNOWFLAKE, axeAt.x, axeAt.y, axeAt.z, 24, 0.3D, 0.4D, 0.3D, 0.12D);
+        } else if (since >= hookFlight() + 9) {
+            boolean storm = leaps && target != null && distanceTo(target) < 13.0F && Math.abs(target.getY() - getY()) < 2.0D && floorAhead(Move.direction(Vec3.ZERO, yawTo(target)), Math.max(0.0D, distanceTo(target) - 2.0D));
+            begin(storm ? Move.STORM : Move.RECALL, target == null ? heading : yawTo(target));
+        }
+    }
+
+    private static final double SKADI_SPEED = 3.0D;
+
+    /** How far the axe of Skadi's Edge has flown after so many ticks: whoever watches works it out in the same way. */
+    public Vec3 skadi(float since) {
+        return Move.direction(Vec3.ZERO, level().isClientSide ? headingAt(clientStart + Move.SKADI.release()) : heading).scale(SKADI_SPEED * Mth.clamp(since, 0.0F, hookFlight()));
+    }
+
+    private void pierce(ServerLevel level, int since) {
+        if (since > 0 && since <= hookFlight()) {
+            Vec3 from = position().add(0.0D, 1.35D, 0.0D);
+            Vec3 a = from.add(skadi(since - 1));
+            Vec3 b = from.add(skadi(since));
+            for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(1.0D), this::mayHit)) {
+                if (struck.add(enemy.getId()) && crosses(enemy, 0.7D, a, b)) {
+                    strike(enemy, new Move.Strike(0, 0, 2.2F, false, true, -1, 0.0D));
+                    freeze(enemy, 50);
+                }
+            }
+            level.sendParticles(KratosMod.MIST.get(), b.x, b.y, b.z, 3, 0.2D, 0.2D, 0.2D, 0.02D);
+            axeAt = b;
+        } else if (since >= hookFlight() + 7) {
+            begin(Move.RECALL, heading);
+        }
+    }
+
+    /** Whether the way from one place to the other touches somebody, also if it begins or ends within them. */
+    private static boolean crosses(LivingEntity enemy, double wide, Vec3 from, Vec3 to) {
+        AABB body = enemy.getBoundingBox().inflate(wide);
+        return body.contains(from) || body.contains(to) || body.clip(from, to).isPresent();
+    }
+
+    /** Back into his hand. */
+    private void home(ServerLevel level, Move move) {
+        int until = move.catches();
+        if (moveTick == 1) {
+            noise(SoundEvents.TRIDENT_RETURN, 1.2F, 0.7F);
+        }
+        if (moveTick <= until) {
+            Vec3 hand = position().add(0.0D, SHOULDER, 0.0D);
+            Vec3 a = axeAt.lerp(hand, (moveTick - 1.0D) / until);
+            Vec3 b = axeAt.lerp(hand, (double) moveTick / until);
+            for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(a, b).inflate(0.9D), this::mayHit)) {
+                if (struck.add(enemy.getId()) && crosses(enemy, 0.6D, a, b)) {
+                    strike(enemy, new Move.Strike(0, 0, 0.9F, false, false, -1, 0.0D));
+                }
+            }
+            level.sendParticles(ParticleTypes.SNOWFLAKE, b.x, b.y, b.z, 2, 0.1D, 0.1D, 0.1D, 0.02D);
+        }
+        if (moveTick == until) {
+            struck.clear();
+            noise(SoundEvents.ARMOR_EQUIP_NETHERITE, 1.0F, 0.7F);
+            noise(SoundEvents.PLAYER_ATTACK_STRONG, 0.7F, 0.6F);
+        }
+    }
+
+    /** Leviathan's Roar: round and round him, and nobody gets through. */
+    private void tickOrbit(ServerLevel level) {
+        int from = Move.ROAR.release();
+        if (moveTick < from || moveTick > Move.ROAR.catches()) {
+            return;
+        }
+        if (moveTick % 8 == 0) {
+            noise(SoundEvents.PLAYER_ATTACK_SWEEP, 0.7F, 0.55F);
+        }
+        Vec3 at = position().add(orbit(moveTick - from));
+        for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(1.15D, 1.4D, 1.15D), this::mayHit)) {
+            if (chill.getOrDefault(enemy.getId(), 0) <= tickCount) {
+                chill.put(enemy.getId(), tickCount + 11);
+                strike(enemy, new Move.Strike(0, 0, 0.8F, false, true, -1, 0.0D));
+            }
+        }
+        level.sendParticles(ParticleTypes.SNOWFLAKE, at.x, at.y, at.z, 2, 0.1D, 0.1D, 0.1D, 0.02D);
+    }
+
+    // ------------------------------------------------------------------ the great cold
+
+    /** Until when somebody is not hurt again by what goes on for a while. */
+    private final java.util.Map<Integer, Integer> chill = new java.util.HashMap<>();
+    /** Mist that lies somewhere, and fog that rolls away. */
+    private final List<Cloud> clouds = new java.util.ArrayList<>();
+    private int runicRest;
+    /** Whether he goes after the axe he has thrown. */
+    private boolean leaps;
+
+    private record Cloud(Vec3 at, @Nullable Vec3 way, int born) {
+    }
+
+    public boolean canRune() {
+        return runicRest <= 0;
+    }
+
+    /** What the great moves do besides the blow itself. */
+    private void tickRunes(ServerLevel level, Move move) {
+        Vec3 ahead = Move.direction(Vec3.ZERO, heading);
+        switch (move) {
+            case WRATH -> {
+                if (moveTick >= 23 && moveTick <= 86) {
+                    beam(level, ahead);
+                }
+            }
+            case THAMUR -> {
+                if (moveTick >= 16 && moveTick <= 88) {
+                    if (moveTick % 9 == 0) {
+                        noise(SoundEvents.SNOW_GOLEM_SHEAR, 0.6F, 0.5F);
+                        noise(SoundEvents.PLAYER_BREATH, 1.0F, 0.5F);
+                    }
+                    cool(level, position(), 6.5D, 3.0D, 0.42F, 9, 70);
+                    for (int i = 0; i < 2; i++) {
+                        double turn = random.nextDouble() * Math.PI * 2.0D;
+                        double far = 1.5D + 5.0D * random.nextDouble();
+                        level.sendParticles(KratosMod.MIST.get(), getX() + Math.cos(turn) * far, getY() + 0.4D + random.nextDouble() * 1.8D, getZ() + Math.sin(turn) * far, 0, -Math.sin(turn), 0.02D, Math.cos(turn), 0.32D);
+                    }
+                }
+            }
+            case TEMPEST -> {
+                if (moveTick >= 8 && moveTick <= 60) {
+                    cool(level, position(), 3.4D, 2.0D, 0.0F, 6, 40);
+                    double turn = moveTick * 0.8D;
+                    level.sendParticles(KratosMod.MIST.get(), getX() + Math.cos(turn) * 2.6D, getY() + 0.3D, getZ() + Math.sin(turn) * 2.6D, 0, -Math.sin(turn), 0.05D, Math.cos(turn), 0.22D);
+                }
+            }
+            case HELHEIM -> {
+                if (moveTick == 19) {
+                    clouds.add(new Cloud(position().add(ahead.scale(2.1D)), null, tickCount));
+                }
+            }
+            case FOG -> {
+                if (moveTick == 16) {
+                    clouds.add(new Cloud(position().add(ahead.scale(1.2D)), ahead, tickCount));
+                    noise(SoundEvents.PLAYER_HURT_FREEZE, 1.0F, 0.5F);
+                }
+            }
+            case HEL -> {
+                if (moveTick == 10 || moveTick == 27) { // it bursts out over his head before it comes down
+                    for (int i = 0; i < 26; i++) {
+                        double turn = Math.PI * 2.0D * i / 26.0D;
+                        Vec3 out = new Vec3(-ahead.z * Math.cos(turn), Math.sin(turn), ahead.x * Math.cos(turn));
+                        level.sendParticles(ParticleTypes.SNOWFLAKE, getX() + ahead.x * 0.2D, getY() + 2.9D, getZ() + ahead.z * 0.2D, 0, out.x, out.y, out.z, 0.34D);
+                    }
+                    noise(SoundEvents.GLASS_BREAK, 0.7F, 1.4F);
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** As far as the beam of the Frost Ancient goes. */
+    public static final double BEAM = 13.0D;
+
+    private void beam(ServerLevel level, Vec3 ahead) {
+        Vec3 from = position().add(0.0D, 1.35D, 0.0D).add(ahead.scale(1.4D));
+        var wall = level.clip(new net.minecraft.world.level.ClipContext(from, from.add(ahead.scale(BEAM)), net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, this));
+        Vec3 to = wall.getLocation();
+        for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(from, to).inflate(1.0D), this::mayHit)) {
+            if (chill.getOrDefault(enemy.getId(), 0) <= tickCount && crosses(enemy, 0.75D, from, to)) {
+                chill.put(enemy.getId(), tickCount + 5);
+                enemy.invulnerableTime = 0;
+                enemy.hurt(damageSources().mobAttack(this), power() * 0.32F * (enemy.fireImmune() ? 1.6F : 1.0F));
+                if (enemy.canFreeze() && enemy.getTicksFrozen() < ICE) {
+                    enemy.setTicksFrozen(enemy.getTicksFrozen() + 60);
+                    if (enemy.getTicksFrozen() >= ICE) {
+                        freeze(enemy, 60);
+                    }
+                }
+                enemy.setDeltaMovement(enemy.getDeltaMovement().multiply(0.2D, 1.0D, 0.2D).add(ahead.scale(0.08D)));
+            }
+        }
+        if (moveTick % 6 == 0) {
+            noise(SoundEvents.PLAYER_HURT_FREEZE, 0.5F, 1.5F);
+        }
+        Vec3 some = from.lerp(to, random.nextDouble());
+        level.sendParticles(ParticleTypes.SNOWFLAKE, some.x, some.y, some.z, 2, 0.15D, 0.15D, 0.15D, 0.04D);
+        level.sendParticles(KratosMod.MIST.get(), to.x, to.y, to.z, 1, 0.2D, 0.2D, 0.2D, 0.02D);
+    }
+
+    /** Everybody round about gets colder, and those who stay get hurt. */
+    private void cool(ServerLevel level, Vec3 at, double wide, double high, float power, int every, int cold) {
+        for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(at, at).inflate(wide, high, wide), this::mayHit)) {
+            if (enemy.position().distanceTo(at) > wide + 0.5D || chill.getOrDefault(enemy.getId(), 0) > tickCount) {
+                continue;
+            }
+            chill.put(enemy.getId(), tickCount + every);
+            if (power > 0.0F) {
+                enemy.invulnerableTime = 0;
+                enemy.hurt(damageSources().mobAttack(this), power() * power * (enemy.fireImmune() ? 1.6F : 1.0F));
+            }
+            if (enemy.canFreeze()) {
+                enemy.clearFire();
+                enemy.setTicksFrozen(Math.min(ICE, enemy.getTicksFrozen() + cold));
+                enemy.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 30, 2, false, false));
+            }
+        }
+    }
+
+    private void tickClouds(ServerLevel level) {
+        clouds.removeIf(cloud -> tickCount - cloud.born > (cloud.way == null ? 170 : 60));
+        for (Cloud cloud : clouds) {
+            int age = tickCount - cloud.born;
+            if (cloud.way == null) { // it lies there and freezes whoever is in it
+                cool(level, cloud.at, 5.0D, 2.0D, 0.30F, 14, 60);
+                for (int i = 0; i < 2; i++) {
+                    double turn = random.nextDouble() * Math.PI * 2.0D;
+                    double far = 5.0D * Math.sqrt(random.nextDouble()) * Math.min(1.0D, (age + 4) / 14.0D);
+                    level.sendParticles(KratosMod.MIST.get(), cloud.at.x + Math.cos(turn) * far, cloud.at.y + 0.25D + 0.5D * random.nextDouble(), cloud.at.z + Math.sin(turn) * far, 0, -Math.sin(turn), 0.05D, Math.cos(turn), 0.05D);
+                }
+                continue;
+            }
+            Vec3 middle = cloud.at.add(cloud.way.scale(age * 0.30D));
+            Vec3 side = new Vec3(-cloud.way.z, 0.0D, cloud.way.x);
+            for (int i = 0; i < 4; i++) {
+                double off = (random.nextDouble() * 2.0D - 1.0D) * 3.4D;
+                level.sendParticles(KratosMod.MIST.get(), middle.x + side.x * off, middle.y + 0.3D + 0.9D * random.nextDouble(), middle.z + side.z * off, 0, cloud.way.x, 0.03D, cloud.way.z, 0.20D);
+            }
+            for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(middle, middle).inflate(4.0D, 1.6D, 4.0D), this::mayHit)) {
+                Vec3 to = enemy.position().subtract(middle);
+                if (Math.abs(to.dot(cloud.way)) < 0.9D && Math.abs(to.dot(side)) < 3.7D && chill.getOrDefault(enemy.getId(), 0) <= tickCount) {
+                    chill.put(enemy.getId(), tickCount + 40);
+                    enemy.invulnerableTime = 0;
+                    enemy.hurt(damageSources().mobAttack(this), power() * 1.1F);
+                    freeze(enemy, 45);
+                    enemy.setDeltaMovement(enemy.getDeltaMovement().add(cloud.way.scale(0.3D)));
+                    enemy.hurtMarked = true;
+                }
+            }
+        }
+    }
+
+    /** Turns somebody into ice for so many ticks, if there is anything in him that can freeze. */
+    private void freeze(LivingEntity enemy, int ticks) {
+        if (!enemy.canFreeze() || !enemy.isAlive()) {
+            return;
+        }
+        enemy.clearFire();
+        enemy.setTicksFrozen(ICE + 2 * ticks);
+        if (enemy.getMaxHealth() <= 150.0F) {
+            enemy.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, ticks, 8, false, false));
+            enemy.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS, ticks, 4, false, false));
+        }
     }
 
     /** Takes somebody into his hands who is nearly done for. */
@@ -456,6 +790,9 @@ public class KratosEntity extends TamableAnimal {
         rollRest--;
         parryRest--;
         sweepRest--;
+        throwRest--;
+        runicRest--;
+        tickClouds(level);
         torn.forEach(enemy -> enemy.remove(RemovalReason.KILLED));
         torn.clear();
         Move move = move();
@@ -471,12 +808,21 @@ public class KratosEntity extends TamableAnimal {
         } else if (move.grabs() >= 0) {
             tickGrip(level, move);
         } else {
+            if (move.release() > 0 || move.catches() > 0) {
+                tickAxe(level, move);
+                if (move() != move) {
+                    return; // the next one has begun
+                }
+            }
+            if (move.runic()) {
+                tickRunes(level, move);
+            }
             for (int i = 0; i < move.strikes.length; i++) {
                 Move.Strike strike = move.strikes[i];
                 if (moveTick == strike.from()) {
                     boolean heavy = strike.impact() >= 0 || strike.power() > 1.2F;
                     noise(SoundEvents.PLAYER_ATTACK_SWEEP, heavy ? 1.0F : 0.8F, heavy ? 0.45F : 0.68F);
-                    noise(SoundEvents.FIRECHARGE_USE, heavy ? 0.5F : 0.22F, heavy ? 0.55F : 0.85F);
+                    noise(move.axe() ? SoundEvents.PLAYER_HURT_FREEZE : SoundEvents.FIRECHARGE_USE, heavy ? 0.5F : 0.22F, heavy ? 0.55F : 0.85F);
                 }
                 if (moveTick >= strike.from() && moveTick <= strike.to()) {
                     cut(move, strike, i);
@@ -493,7 +839,7 @@ public class KratosEntity extends TamableAnimal {
     }
 
     private void stopMove() {
-        entityData.set(MOVE, ((entityData.get(MOVE) >>> 10) + 1 & 0x3FFFFF) << 10 | 31 << Move.BITS);
+        entityData.set(MOVE, ((entityData.get(MOVE) >>> 11) + 1 & 0x1FFFFF) << 11 | 31 << Move.BITS);
         moveTick = 0;
         ejectPassengers();
     }
@@ -529,10 +875,11 @@ public class KratosEntity extends TamableAnimal {
         for (int hand = -1; hand <= 1; hand += 2) {
             for (int i = 0; i < 6; i++) {
                 float tick = moveTick - 1 + (i + 0.5F) / 6.0F;
-                if (move.path(hand, tick).z < 0.16D) {
+                if (move.axe() ? hand < 0 && move != Move.ROAR : move.path(hand, tick).z < 0.16D) {
                     continue;
                 }
-                Vec3 tip = position().add(tip(move, hand, tick, Mth.lerp((i + 0.5F) / 6.0F, headingBefore, heading)));
+                float yaw = Mth.lerp((i + 0.5F) / 6.0F, headingBefore, heading);
+                Vec3 tip = move.axe() ? shoulder.add(Move.direction(move.path(hand, tick), yaw).scale(move == Move.ROAR ? -move.path(hand, tick).z * 1.9D : AXE_REACH)) : position().add(tip(move, hand, tick, yaw));
                 for (LivingEntity enemy : level().getEntitiesOfClass(LivingEntity.class, new AABB(shoulder, tip).inflate(1.0D), this::mayHit)) {
                     AABB body = enemy.getBoundingBox().inflate(0.4D, 0.5D, 0.4D);
                     int key = enemy.getId() * 16 + number;
@@ -555,9 +902,27 @@ public class KratosEntity extends TamableAnimal {
 
     private void strike(LivingEntity enemy, Move.Strike strike) {
         enemy.invulnerableTime = 0;
-        enemy.setSecondsOnFire(2 + bladeLevel());
-        if (!enemy.hurt(damageSources().mobAttack(this), power() * strike.power())) {
+        float power = power() * strike.power();
+        boolean cold = move().axe();
+        if (cold) {
+            power *= enemy.fireImmune() ? 1.6F : 1.0F; // those who are at home in the fire hate it
+            if (enemy.canFreeze() && enemy.getTicksFrozen() < ICE) {
+                enemy.setTicksFrozen(Math.min(ICE, enemy.getTicksFrozen() + 70));
+            }
+        } else {
+            if (enemy.getTicksFrozen() > ICE) { // fire on ice: it bursts
+                power *= 1.6F;
+                enemy.setTicksFrozen(0);
+                enemy.removeEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN);
+                shatter(enemy);
+            }
+            enemy.setSecondsOnFire(2 + bladeLevel());
+        }
+        if (!enemy.hurt(damageSources().mobAttack(this), power)) {
             return;
+        }
+        if (cold && enemy.isDeadOrDying() && enemy.getTicksFrozen() > ICE) {
+            shatter(enemy);
         }
         Vec3 away = enemy.position().subtract(position()).multiply(1.0D, 0.0D, 1.0D).normalize();
         double hold = 1.0D - enemy.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
@@ -568,13 +933,26 @@ public class KratosEntity extends TamableAnimal {
         enemy.hasImpulse = true;
         if (level() instanceof ServerLevel level) {
             Vec3 spot = enemy.getBoundingBox().getCenter();
-            level.sendParticles(KratosMod.LICK.get(), spot.x, spot.y, spot.z, 5, 0.22D, 0.3D, 0.22D, 0.04D);
+            if (cold) {
+                level.sendParticles(ParticleTypes.SNOWFLAKE, spot.x, spot.y, spot.z, 8, 0.22D, 0.3D, 0.22D, 0.08D);
+            } else {
+                level.sendParticles(KratosMod.LICK.get(), spot.x, spot.y, spot.z, 5, 0.22D, 0.3D, 0.22D, 0.04D);
+            }
             level.sendParticles(ParticleTypes.CRIT, spot.x, spot.y, spot.z, 5, 0.25D, 0.3D, 0.25D, 0.25D);
             if (bleeds(enemy)) {
                 level.sendParticles(KratosMod.BLOOD.get(), spot.x, spot.y, spot.z, 4 + Math.round(strike.power() * 3.0F), 0.12D, 0.2D, 0.12D, 0.09D);
             }
         }
         noise(SoundEvents.PLAYER_ATTACK_STRONG, 0.8F, 0.75F);
+    }
+
+    /** The ice round him flies to pieces. */
+    private void shatter(LivingEntity enemy) {
+        if (level() instanceof ServerLevel level) {
+            Vec3 spot = enemy.getBoundingBox().getCenter();
+            level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.PACKED_ICE.defaultBlockState()), spot.x, spot.y, spot.z, 60, enemy.getBbWidth() * 0.4D, enemy.getBbHeight() * 0.3D, enemy.getBbWidth() * 0.4D, 0.25D);
+            level.playSound(null, spot.x, spot.y, spot.z, SoundEvents.GLASS_BREAK, getSoundSource(), 1.0F, 0.7F);
+        }
     }
 
     /** Where the blades come down, on the ground in front of him. Seen from his feet. */
@@ -602,6 +980,16 @@ public class KratosEntity extends TamableAnimal {
             return; // not through walls
         }
         double wide = 1.7D + strike.power() * 0.75D + 0.2D * bladeLevel();
+        if (move.axe()) {
+            glacier(level, spot, wide, strike.power());
+            if (strike.lifts()) {
+                for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(spot, spot).inflate(wide, 2.0D, wide), this::mayHit)) {
+                    enemy.setDeltaMovement(enemy.getDeltaMovement().x, 0.7D * (1.0D - enemy.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE)), enemy.getDeltaMovement().z);
+                    enemy.hurtMarked = true;
+                }
+            }
+            return;
+        }
         for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(spot, spot).inflate(wide, 2.0D, wide), this::mayHit)) {
             enemy.invulnerableTime = 0;
             enemy.setSecondsOnFire(4 + bladeLevel());
@@ -634,6 +1022,31 @@ public class KratosEntity extends TamableAnimal {
         }
         noise(SoundEvents.GENERIC_EXPLODE, 0.35F + 0.2F * strike.power(), 1.3F);
         noise(SoundEvents.BLAZE_SHOOT, 0.7F, 0.6F);
+    }
+
+    /** The ground freezes round the axe, and spikes of ice shoot out of it. */
+    private void glacier(ServerLevel level, Vec3 spot, double wide, float strength) {
+        for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(spot, spot).inflate(wide, 2.0D, wide), this::mayHit)) {
+            enemy.invulnerableTime = 0;
+            freeze(enemy, 40);
+            if (enemy.hurt(damageSources().mobAttack(this), power() * strength * 0.6F) && enemy.isDeadOrDying()) {
+                shatter(enemy);
+            }
+        }
+        BlockParticleOption ice = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.PACKED_ICE.defaultBlockState());
+        for (int i = 0; i < 30; i++) {
+            double turn = Math.PI * 2.0D * i / 30.0D;
+            double far = wide * (0.35D + 0.6D * random.nextDouble());
+            level.sendParticles(ice, spot.x + Math.cos(turn) * far, spot.y + 0.1D, spot.z + Math.sin(turn) * far, 3, 0.08D, 0.1D, 0.08D, 0.2D);
+            level.sendParticles(ParticleTypes.SNOWFLAKE, spot.x + Math.cos(turn) * 0.5D, spot.y + 0.2D, spot.z + Math.sin(turn) * 0.5D, 0, Math.cos(turn), 0.25D + 0.5D * random.nextDouble(), Math.sin(turn), 0.32D);
+        }
+        for (int i = 0; i < 4 + Math.round(strength * 5.0F); i++) {
+            double turn = random.nextDouble() * Math.PI * 2.0D;
+            level.sendParticles(KratosMod.MIST.get(), spot.x + Math.cos(turn) * 0.6D, spot.y + 0.3D, spot.z + Math.sin(turn) * 0.6D, 0, Math.cos(turn), 0.12D, Math.sin(turn), 0.10D + 0.07D * wide);
+        }
+        noise(SoundEvents.GLASS_BREAK, 1.0F, 0.5F);
+        noise(SoundEvents.PLAYER_HURT_FREEZE, 1.0F, 0.6F);
+        noise(SoundEvents.GENERIC_EXPLODE, 0.35F, 1.5F);
     }
 
     private void tickHook(ServerLevel level, Move move) {
@@ -906,12 +1319,17 @@ public class KratosEntity extends TamableAnimal {
 
     @Override
     public boolean killedEntity(ServerLevel level, LivingEntity victim) {
+        reap(level, victim);
+        return super.killedEntity(level, victim);
+    }
+
+    /** The soul of somebody who has died by his hand, or by the fire and the cold he has left on them. */
+    public void reap(ServerLevel level, LivingEntity victim) {
         int worth = Math.max(1, Math.round(victim.getMaxHealth() / 7.0F));
         Vec3 spot = victim.getBoundingBox().getCenter();
         level.sendParticles(new SoulOptions(getId()), spot.x, spot.y, spot.z, Math.min(12, 2 + worth), 0.25D, 0.35D, 0.25D, 0.12D);
         killsInARow++;
         addSouls(worth);
-        return super.killedEntity(level, victim);
     }
 
     public void addSouls(int amount) {
@@ -1268,6 +1686,8 @@ public class KratosEntity extends TamableAnimal {
             }
         } else if (BACK.equals(key)) {
             hookBackAt = entityData.get(BACK) ? tickCount : -1;
+        } else if (AXE.equals(key)) {
+            axeSince = tickCount;
         } else if (DRAWN.equals(key)) {
             drawnAt = tickCount;
         } else if (KNEELING.equals(key)) {
@@ -1365,6 +1785,13 @@ public class KratosEntity extends TamableAnimal {
             }
             return;
         }
+        if (clientMove.axe()) {
+            Vec3 way = blade(1, tickCount).way.scale(1.2D + 1.1D * random.nextDouble());
+            if (clientMove.strikes.length > 0 && tickCount - clientStart < clientMove.next) {
+                level().addParticle(ParticleTypes.SNOWFLAKE, getX() + way.x, getY() + SHOULDER + way.y, getZ() + way.z, 0.0D, -0.02D, 0.0D);
+            }
+            return;
+        }
         for (int hand = -1; hand <= 1; hand += 2) {
             Blade blade = blade(hand, tickCount);
             if (blade.out < 0.12F) {
@@ -1382,7 +1809,7 @@ public class KratosEntity extends TamableAnimal {
 
     @Override
     public AABB getBoundingBoxForCulling() {
-        return clientMove == Move.NONE && lastMove == Move.NONE ? super.getBoundingBoxForCulling().inflate(1.0D) : super.getBoundingBoxForCulling().inflate(clientMove.chained() ? 18.0D : 7.0D);
+        return clientMove == Move.NONE && lastMove == Move.NONE ? super.getBoundingBoxForCulling().inflate(1.0D) : super.getBoundingBoxForCulling().inflate(clientMove.chained() ? 18.0D : clientMove.release() > 0 || clientMove.catches() > 0 || clientMove == Move.WRATH || clientMove == Move.THAMUR ? 28.0D : 7.0D);
     }
 
     public List<LivingEntity> enemiesWithin(double range) {

@@ -42,6 +42,8 @@ public final class KratosMod {
     public static final RegistryObject<SimpleParticleType> BLAZE = PARTICLES.register("blaze", () -> new SimpleParticleType(true));
     public static final RegistryObject<SimpleParticleType> LICK = PARTICLES.register("lick", () -> new SimpleParticleType(true));
 
+    /** A cloud of frozen mist. */
+    public static final RegistryObject<SimpleParticleType> MIST = PARTICLES.register("mist", () -> new SimpleParticleType(true));
     public static final RegistryObject<SimpleParticleType> BLOOD = PARTICLES.register("blood", () -> new SimpleParticleType(true));
     public static final RegistryObject<ParticleType<GibOptions>> GIBS = PARTICLES.register("gibs", GibOptions.Type::new);
 

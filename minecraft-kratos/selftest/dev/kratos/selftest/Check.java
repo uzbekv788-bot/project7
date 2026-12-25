@@ -65,6 +65,9 @@ public final class Check {
             watches();
             everybody();
             lowTunnel();
+            axe();
+            runes();
+            chooses();
             hook();
             bigOnes();
             kneels();
@@ -186,6 +189,7 @@ public final class Check {
         skeleton.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0.0D); // it stays where it is
         skeleton.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(90.0D);
         skeleton.setHealth(90.0F);
+        wield(kratos, false);
         double[] nearest = {99.0D};
         boolean[] thrown = {false};
         CASES.add(new Case("drags one who stays away to himself", 400, () -> {
@@ -195,6 +199,25 @@ public final class Check {
             }
             return thrown[0] && nearest[0] < 3.6D;
         }, () -> "thrown " + thrown[0] + " nearest " + nearest[0] + " move " + kratos.move()));
+    }
+
+    /** What he fights with is a matter of mood: here it is settled. */
+    static void wield(KratosEntity kratos, boolean axe) {
+        kratos.goalSelector.getAvailableGoals().forEach(wrapped -> {
+            Object goal = wrapped.getGoal();
+            if (goal.getClass().getSimpleName().equals("BladeGoal")) {
+                try {
+                    var kind = goal.getClass().getDeclaredField("axe");
+                    var mood = goal.getClass().getDeclaredField("mood");
+                    kind.setAccessible(true);
+                    mood.setAccessible(true);
+                    kind.setBoolean(goal, axe);
+                    mood.setInt(goal, 100000);
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        });
     }
 
     private static void bigOnes() {
@@ -592,5 +615,134 @@ public final class Check {
             inside[0] |= kratos.getZ() > feet.getZ() + 7 && kratos.getZ() < feet.getZ() + 12 && Math.abs(kratos.getX() - feet.getX() - 0.5D) < 0.4D;
             return time > 30 && inside[0] && !kratos.isRemoved() && kratos.distanceTo(owner) < 5.0F;
         }, () -> "inside " + inside[0] + " he " + kratos.position() + " removed " + kratos.isRemoved()));
+    }
+
+    /** The Leviathan Axe: it flies, freezes, comes back through whoever stands there; fire bursts the ice; and he takes it against the fire. */
+    private static void axe() {
+        BlockPos feet = arena();
+        KratosEntity kratos = puppet(feet, "axe");
+        Mob far = doll(EntityType.ZOMBIE, feet.offset(0, 0, 13), 100.0F);
+        Mob between = doll(EntityType.HUSK, feet.offset(0, 0, 6), 100.0F);
+        int[] ice = {0};
+        CASES.add(new Case("throws the axe, and it comes back to him", 160, () -> {
+            if (time == 20) {
+                kratos.hurl(Move.THROW, far);
+            }
+            ice[0] = Math.max(ice[0], far.getTicksFrozen());
+            return time > 40 && kratos.move() == Move.NONE && ice[0] > KratosEntity.ICE && far.getHealth() < 95.0F && between.getHealth() < 100.0F && kratos.hasAxe();
+        }, () -> "ice " + ice[0] + " far " + far.getHealth() + " between " + between.getHealth() + " " + kratos.move()));
+
+        BlockPos there = arena();
+        KratosEntity other = puppet(there, "ice");
+        Mob husk = doll(EntityType.HUSK, there.offset(0, 0, 2), 100.0F);
+        int[] seen = {0};
+        CASES.add(new Case("freezes with the ground, and fire bursts the ice", 160, () -> {
+            if (time == 20) {
+                other.setTarget(husk);
+                other.begin(Move.GLACIER, 0.0F);
+            }
+            if (time == 40) {
+                seen[0] = husk.getTicksFrozen();
+            }
+            if (time == 45) {
+                other.begin(Move.STAB, 0.0F);
+            }
+            return time > 58 && seen[0] > KratosEntity.ICE && husk.getTicksFrozen() < 20 && husk.isOnFire() && !other.hasAxe();
+        }, () -> "ice " + seen[0] + " now " + husk.getTicksFrozen() + " fire " + husk.isOnFire() + " health " + husk.getHealth()));
+
+        BlockPos fire = arena();
+        KratosEntity hunter = KratosStore.call(player(fire, "fire"));
+        Mob blaze = mob(EntityType.BLAZE, fire.offset(0, 0, 9));
+        boolean[] took = {false};
+        CASES.add(new Case("takes the axe against a blaze", 600, () -> {
+            took[0] |= hunter.hasAxe();
+            return took[0] && !blaze.isAlive();
+        }, () -> "took " + took[0] + " blaze " + blaze.getHealth() + " at " + blaze.position() + " he " + hunter.position() + " " + hunter.move()));
+    }
+
+    /** With the axe in his hand and a crowd round him he uses the runic attacks by himself, more than one kind of them. */
+    private static void chooses() {
+        BlockPos feet = arena();
+        KratosEntity kratos = KratosStore.call(player(feet, "chooses"));
+        wield(kratos, true);
+        List<Mob> crowd = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            double a = Math.PI * 2.0D * i / 7.0D;
+            EntityType<? extends Mob> type = i % 2 == 0 ? EntityType.HUSK : EntityType.ZOMBIE;
+            Mob mob = mob(type, feet.offset((int) (Math.cos(a) * 7), 0, (int) (Math.sin(a) * 7)));
+            mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(110.0D);
+            mob.setHealth(110.0F);
+            crowd.add(mob);
+        }
+        java.util.Set<Move> used = java.util.EnumSet.noneOf(Move.class);
+        CASES.add(new Case("chooses runic attacks by himself", 900, () -> {
+            if (kratos.move().runic()) {
+                used.add(kratos.move());
+            }
+            return crowd.stream().noneMatch(LivingEntity::isAlive) && used.size() >= 2;
+        }, () -> "used " + used + " left " + crowd.stream().filter(LivingEntity::isAlive).count() + " health " + kratos.getHealth()));
+    }
+
+    /** Every runic attack once: it hurts the enemy, it leaves a villager beside him alone, and he is himself again afterwards. */
+    private static void runes() {
+        for (int lane = 0; lane < 2; lane++) {
+            BlockPos feet = arena();
+            KratosEntity kratos = puppet(feet, "runes" + lane);
+            List<Move> moves = new ArrayList<>();
+            for (int i = lane; i < Film.RUNES.length; i += 2) {
+                moves.add(Film.RUNES[i]);
+            }
+            Mob villager = doll(EntityType.VILLAGER, feet.offset(-2, 0, 1), 100.0F);
+            Mob dog = doll(EntityType.WOLF, feet.offset(2, 0, 1), 100.0F);
+            ((Wolf) dog).setOwnerUUID(kratos.getOwnerUUID());
+            ((Wolf) dog).setTame(true); // this gives it a health of its own
+            float sound = dog.getHealth();
+            Mob[] enemy = {null};
+            int[] at = {0, 0};
+            StringBuilder said = new StringBuilder();
+            CASES.add(new Case("the runic attacks, " + moves, 230 * moves.size(), () -> {
+                if (time < 20) {
+                    return false;
+                }
+                if (villager.getHealth() < 100.0F || dog.getHealth() < sound || villager.getTicksFrozen() > 0) {
+                    throw new IllegalStateException("hurts his friends with " + moves.get(Math.min(at[0], moves.size() - 1)) + ": " + villager.getHealth() + " " + villager.getTicksFrozen() + " " + dog.getHealth() + "/" + sound);
+                }
+                if (at[0] == moves.size()) {
+                    KratosMod.LOG.info("KCHECK runes{}", said);
+                    return true;
+                }
+                Move move = moves.get(at[0]);
+                boolean thrown = move.release() > 0 && move != Move.ROAR || move == Move.STORM;
+                if (at[1]++ == 0) {
+                    kratos.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D, 0.0F, 0.0F);
+                    kratos.setYBodyRot(0.0F);
+                    enemy[0] = doll(EntityType.HUSK, feet.offset(0, 0, thrown ? 8 : 2), 100.0F);
+                    kratos.setTarget(enemy[0]);
+                    if (thrown) {
+                        kratos.hurl(move, enemy[0]);
+                    } else {
+                        kratos.begin(move, 0.0F);
+                    }
+                    return false;
+                }
+                if (at[1] > 200) {
+                    throw new IllegalStateException(move + " does not end: " + kratos.move());
+                }
+                if (at[1] > 30 && kratos.move() == Move.NONE) {
+                    float lost = 100.0F - enemy[0].getHealth();
+                    said.append(' ').append(move).append('=').append(Math.round(lost));
+                    if (lost < 5.0F) {
+                        throw new IllegalStateException(move + " does nothing, " + kratos.position());
+                    }
+                    if (kratos.getY() < feet.getY() - 0.1D) {
+                        throw new IllegalStateException(move + " leaves him at " + kratos.position());
+                    }
+                    enemy[0].discard();
+                    at[0]++;
+                    at[1] = 0;
+                }
+                return false;
+            }, () -> "at " + at[0] + "/" + at[1] + " " + kratos.move() + said));
+        }
     }
 }
