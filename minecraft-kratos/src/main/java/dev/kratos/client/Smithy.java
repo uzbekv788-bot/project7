@@ -24,7 +24,6 @@ import java.util.List;
 
 /** Draws a blade, a chain link by link, and the fire. All of it in blocks, measured from the feet of whoever wields them. */
 final class Smithy {
-    static final ResourceLocation BLADE = new ResourceLocation(KratosMod.ID, "item/blade");
     static final ResourceLocation LINK = new ResourceLocation(KratosMod.ID, "item/chain_link");
     private static final RenderType RIBBON = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/fire_ribbon.png"));
     private static final RenderType HOT = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/fire_ribbon_hot.png"));
@@ -34,12 +33,10 @@ final class Smithy {
     private static final RenderType RIME = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/rime_ribbon.png"));
     private static final RenderType FROST_GLOW = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/frost_glow.png"));
     private static final RenderType FROST_RING = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/frost_ring.png"));
-    static final float BLADE_SIZE = 0.86F;
     /** From his hand to the head of the axe, as tools/leviathan.py has made it. */
     static final float AXE_HEAD = 18.7F / 16.0F;
-    /** The middle of the handle, and the ring at its end, on the model of the blade. */
-    private static final float GRIP = 2.9F / 16.0F;
-    private static final float RING_AT = 0.6F / 16.0F;
+    /** From his fist to the ring at the end of the handle, as tools/blades.py has made it. */
+    private static final float RING_AT = -3.55F / 16.0F;
     /** One link is fourteen sixteenths long before it is made smaller; the next one hangs in its eye. */
     private static final float LINK_SIZE = 0.100F;
     private static final float PITCH = LINK_SIZE * 8.4F / 16.0F;
@@ -69,14 +66,9 @@ final class Smithy {
         pose.pushPose();
         pose.translate(at.x, at.y, at.z);
         pose.mulPose(turn);
-        pose.scale(BLADE_SIZE * size, BLADE_SIZE * size, BLADE_SIZE * size);
-        pose.translate(-0.5F, -GRIP, -0.5F);
-        VertexConsumer out = buffers.getBuffer(Sheets.cutoutBlockSheet());
+        pose.scale(size, size, size);
         int light = light(origin, at);
-        light = LightTexture.pack(Math.max(LightTexture.block(light), (int) (4 + 9 * heat)), LightTexture.sky(light));
-        for (BakedQuad quad : quads(BLADE)) {
-            out.putBulkData(pose.last(), quad, 1.0F, 1.0F - 0.18F * heat, 1.0F - 0.34F * heat, light, OverlayTexture.NO_OVERLAY);
-        }
+        Chaos.render(pose, buffers, LightTexture.pack(Math.max(LightTexture.block(light), (int) (4 + 9 * heat)), LightTexture.sky(light)), heat);
         pose.popPose();
     }
 
@@ -92,7 +84,7 @@ final class Smithy {
 
     /** Where the chain is fastened to a blade that is held like that. */
     static Vector3f pommel(Vector3f at, Quaternionf turn) {
-        return new Vector3f(0.0F, (RING_AT - GRIP) * BLADE_SIZE, 0.0F).rotate(turn).add(at);
+        return new Vector3f(0.0F, RING_AT, 0.0F).rotate(turn).add(at);
     }
 
     /**

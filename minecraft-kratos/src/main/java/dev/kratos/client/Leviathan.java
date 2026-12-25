@@ -58,7 +58,7 @@ final class Leviathan {
     }
 
     /** The carving is finer than the points of the screen when he stands a few steps away: without smaller copies of the picture it would flicker. */
-    private static final class Fine extends SimpleTexture {
+    static final class Fine extends SimpleTexture {
         private static final int LEVELS = 3;
 
         Fine(ResourceLocation place) {

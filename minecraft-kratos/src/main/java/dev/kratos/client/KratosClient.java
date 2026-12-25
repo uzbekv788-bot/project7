@@ -20,7 +20,6 @@ public final class KratosClient {
 
     @SubscribeEvent
     public static void onModels(ModelEvent.RegisterAdditional event) {
-        event.register(Smithy.BLADE);
         event.register(Smithy.LINK);
     }
 
