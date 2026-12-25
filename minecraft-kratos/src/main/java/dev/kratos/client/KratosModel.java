@@ -59,7 +59,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
         float breath = Mth.sin(age * 0.075F);
 
         float[] pose = stand(walk, speed, Move.smooth(drawn), breath);
-        float busy = fight(kratos, now, pose);
+        float busy = motion.follow(fight(kratos, now, pose), 0.55F);
         float down = kneeling(kratos, now);
         if (down > 0.0F) {
             blend(pose, new float[]{30.0F + 2.0F * breath, 0, 0, pose[SPIN], 0, 8.1F, 0, -6.6F, 0, 6.4F, 0}, down);
