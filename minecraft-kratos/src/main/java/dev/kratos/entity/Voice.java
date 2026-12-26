@@ -11,8 +11,10 @@ public enum Voice {
     /** A short one with a light blow, a deeper one with a heavy blow, a roar with the greatest. */
     LIGHT(8, 1.0F),
     HEAVY(14, 1.2F),
-    RAGE(24, 1.6F),
+    RAGE(27, 1.6F),
     ROAR(36, 2.2F),
+    /** For seconds on end: when his rage breaks out, and now and then with the greatest of his blows. */
+    CRY(57, 2.8F),
     /** A leap, a throw, a chain on its way. */
     EFFORT(8, 0.9F),
     /** Somebody comes apart in his hands: what he shouts, and what one hears of the other. */
@@ -24,6 +26,11 @@ public enum Voice {
     PAIN(12, 1.1F),
 
     RETURNED("Zeus! Your son has returned! I bring the destruction of Olympus!", 141, 3.0F),
+    OATH("The hands of death could not defeat me, the Sisters of Fate could not hold me, and you will not see the end of this day! I will have my revenge!", 245, 2.2F),
+    FATE("The Sisters of Fate could not hold me, and you will not see the end of this day! I will have my revenge!", 185, 2.2F),
+    LIVED("I have lived as a warrior. I have died as a god.", 117, 1.4F),
+    SACRIFICE("Having suffered the ultimate sacrifice, I have been denied release.", 104, 1.4F),
+    DEFEAT("I will defeat Olympus! I will have my revenge!", 151, 2.4F),
     GATES("The gates of Hades have never held me.", 61, 1.4F),
     HANDS("The hands of death could not defeat me.", 46, 1.4F),
     REVENGE("I will have my revenge!", 48, 1.9F),
@@ -80,13 +87,15 @@ public enum Voice {
     /** Those who appear and disappear, or let others do the work for them. */
     static final List<Voice> TRICKSTER = List.of(TRICKS, SHOW, COWARD);
     static final List<Voice> SMALL_ENEMY = List.of(FLY, GAMES);
-    static final List<Voice> GREAT_ENEMY = List.of(REVENGE, SEE_ONLY, PREPARE, END_THIS, DENY);
+    static final List<Voice> GREAT_ENEMY = List.of(OATH, FATE, DEFEAT, SEE_ONLY, REVENGE, PREPARE, END_THIS, DENY);
+    /** Many of them at once. */
+    static final List<Voice> CROWD = List.of(FATE, DEFEAT, REVENGE, SEE_ONLY);
     static final List<Voice> VICTORY = List.of(FALL, SUFFER, HAD_TO_BE, CONCERN, FEARS, LEARN);
     static final List<Voice> GREAT_VICTORY = List.of(OVERESTIMATE, HAD_TO_BE);
     static final List<Voice> WITHER_DEAD = List.of(DEAD);
     static final List<Voice> DRAGON_DEAD = List.of(ENDS_NOW);
-    static final List<Voice> RISEN = List.of(GATES, HANDS, FINISHED);
-    static final List<Voice> THOUGHT = List.of(LOST, FEAR, WEAK, RUIN, VENGEANCE, TASKED);
+    static final List<Voice> RISEN = List.of(FATE, GATES, HANDS, FINISHED);
+    static final List<Voice> THOUGHT = List.of(LIVED, SACRIFICE, LOST, FEAR, WEAK, RUIN, VENGEANCE, TASKED);
 
     /** Whether the recordings are there. */
     public static final boolean RECORDED = Voice.class.getResource("/assets/kratos/sounds.json") != null;
@@ -107,9 +116,12 @@ public enum Voice {
     }
 
     /** What there is to say about this enemy. */
-    static List<Voice> about(net.minecraft.world.entity.LivingEntity enemy) {
+    static List<Voice> about(net.minecraft.world.entity.LivingEntity enemy, int many) {
         if (enemy.getMaxHealth() >= 80.0F) {
             return GREAT_ENEMY;
+        }
+        if (many >= 5) {
+            return CROWD;
         }
         if (enemy instanceof net.minecraft.world.entity.monster.EnderMan || enemy instanceof net.minecraft.world.entity.monster.SpellcasterIllager || enemy instanceof net.minecraft.world.entity.monster.Witch) {
             return TRICKSTER;
@@ -126,6 +138,6 @@ public enum Voice {
     }
 
     boolean isLouder() {
-        return this == RAGE || this == ROAR || this == TEAR || this == PAIN;
+        return this == RAGE || this == ROAR || this == CRY || this == TEAR || this == PAIN;
     }
 }

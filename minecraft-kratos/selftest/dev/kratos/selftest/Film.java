@@ -137,9 +137,24 @@ public final class Film {
             frames++;
             for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
                 if (entity instanceof KratosEntity kratos) {
+                    broken(kratos.move());
                     dev.kratos.client.Probe.write(System.getenv("FILM") + ".csv", kratos, minecraft.getFrameTime());
                 }
             }
+        }
+    }
+
+    private static dev.kratos.entity.Move doing = dev.kratos.entity.Move.NONE;
+    private static int begun;
+
+    /** A great move that does not come to its end takes its recording with it. */
+    private static void broken(dev.kratos.entity.Move move) {
+        if (move != doing) {
+            if (time - begun < doing.next - 1 && doing.axe() && move != dev.kratos.entity.Move.RECALL) {
+                sounds.printf(java.util.Locale.ROOT, "%.4f,stop:%s,0,1,0,0%n", frames / (double) FPS, doing.name().toLowerCase(java.util.Locale.ROOT));
+            }
+            doing = move;
+            begun = time;
         }
     }
 
@@ -373,10 +388,11 @@ public final class Film {
         double p = t / 420.0D;
         orbit(-30.0D + 55.0D * Math.sin(p * Math.PI * 2.0D), 1.75D + 0.55D * Math.cos(p * 3.1D), 1.85D, 1.72D);
         int at = 20;
-        for (dev.kratos.entity.Voice voice : dev.kratos.entity.Voice.values()) {
-            if (!voice.isWords()) {
-                continue;
-            }
+        java.util.List<dev.kratos.entity.Voice> some = java.util.Arrays.stream(dev.kratos.entity.Voice.values()).filter(dev.kratos.entity.Voice::isWords).toList();
+        if (System.getenv("FILM_WORDS") != null) { // only these, and also what is no word
+            some = java.util.Arrays.stream(System.getenv("FILM_WORDS").split(",")).map(dev.kratos.entity.Voice::valueOf).toList();
+        }
+        for (dev.kratos.entity.Voice voice : some) {
             if (t == at) {
                 kratos(minecraft, (level, kratos) -> kratos.throat().recite(voice));
             }

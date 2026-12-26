@@ -38,7 +38,13 @@ public final class KratosMod {
     /** Everything he says and shouts. */
     public static final java.util.Map<dev.kratos.entity.Voice, RegistryObject<net.minecraft.sounds.SoundEvent>> VOICES = new java.util.EnumMap<>(dev.kratos.entity.Voice.class);
 
+    /** And what his axe sounds like. */
+    public static final java.util.Map<dev.kratos.entity.Steel, RegistryObject<net.minecraft.sounds.SoundEvent>> STEEL = new java.util.EnumMap<>(dev.kratos.entity.Steel.class);
+
     static {
+        for (dev.kratos.entity.Steel steel : dev.kratos.entity.Steel.values()) {
+            STEEL.put(steel, SOUNDS.register(steel.key(), () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new net.minecraft.resources.ResourceLocation(ID, steel.key()))));
+        }
         for (dev.kratos.entity.Voice voice : dev.kratos.entity.Voice.values()) {
             VOICES.put(voice, SOUNDS.register(voice.key(), () -> net.minecraft.sounds.SoundEvent.createVariableRangeEvent(new net.minecraft.resources.ResourceLocation(ID, voice.key()))));
         }

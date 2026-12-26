@@ -102,6 +102,7 @@ public class KratosEntity extends TamableAnimal {
     public static final int RAGE_TICKS = 260;
     private int fury;
     private int rageLeft;
+    private int blowAt;
     /** For the client: since when he has been raging, or has not any more. */
     public int ragedAt = -100;
     private int moveTick;
@@ -134,6 +135,7 @@ public class KratosEntity extends TamableAnimal {
     private int calm;
     private int killsInARow;
     private final Throat throat = new Throat(this);
+    private final Edge edge = new Edge(this);
     /** The last one he has beaten was a great one. */
     private List<Voice> triumph;
     private int stoodUpAt = -10000;
@@ -379,13 +381,14 @@ public class KratosEntity extends TamableAnimal {
         int taken = Math.round((float) (Mth.clamp(fit, move.shortest(), 1.0D) - 0.5D) * 62.0F);
         int number = (entityData.get(MOVE) >>> 11) + 1 & 0x1FFFFF;
         entityData.set(MOVE, number << 11 | taken << Move.BITS | move.ordinal());
+        edge.turn(move, moveTick);
         moveTick = 0;
         struck.clear();
         calm = 0;
         if (!level().isClientSide) {
             switch (move) {
-                case SHOUT -> throat.shout(Voice.ROAR, 1.0F);
-                case HOOK, ZIP, THROW, ROLL -> throat.shout(Voice.EFFORT, 0.6F);
+                case SHOUT -> throat.shout(isRaging() ? Voice.RAGE : Voice.ROAR, 1.0F); // in his rage he is crying already
+                case HOOK, ZIP, THROW, ROLL -> throat.shout(Voice.EFFORT, 0.85F);
                 case RAM, CYCLONE, TARTARUS, HYPERION -> throat.shout(Voice.RAGE, 1.0F);
                 case HURL -> throat.shout(Voice.HEAVY, 1.0F);
                 default -> {
@@ -409,6 +412,9 @@ public class KratosEntity extends TamableAnimal {
     }
 
     private void noise(SoundEvent sound, float volume, float pitch) {
+        if (Edge.replaces(move(), sound)) {
+            return;
+        }
         level().playSound(null, getX(), getY() + 1.0D, getZ(), sound, getSoundSource(), volume, pitch * (0.94F + random.nextFloat() * 0.12F));
     }
 
@@ -466,6 +472,7 @@ public class KratosEntity extends TamableAnimal {
         int since = moveTick - move.release();
         LivingEntity target = hooked() instanceof LivingEntity living && living.isAlive() ? living : null;
         if (since == 0) {
+            edge.hurl(move);
             noise(SoundEvents.TRIDENT_THROW, 1.0F, move == Move.THROW ? 0.6F : 0.5F);
             noise(SoundEvents.PLAYER_ATTACK_SWEEP, 1.0F, 0.5F);
             if (move != Move.THROW) {
@@ -733,6 +740,7 @@ public class KratosEntity extends TamableAnimal {
             thorns(level, position(), IceOptions.RIME, 15, 2.6D, 4.4D, 0.85F, 180.0F);
             splinters(level, position().add(0.0D, 1.0D, 0.0D), 16, Vec3.ZERO, 0.30D);
             mist(level, position(), 22, 3.0D, 0.42D);
+            edge.slam(move, true, 2.0F);
             noise(SoundEvents.TRIDENT_RIPTIDE_3, 0.9F, 0.9F);
             noise(SoundEvents.GLASS_BREAK, 1.0F, 0.5F);
             for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(4.6D, 1.0D, 4.6D), this::mayHit)) {
@@ -1163,8 +1171,15 @@ public class KratosEntity extends TamableAnimal {
                 if (move.axe() && moveTick == strike.from() - 1) {
                     lunge(move);
                 }
+                if (moveTick == Math.max(1, strike.from() - 1)) {
+                    edge.swing(move, strike, i + 1 < move.strikes.length && move.strikes[i + 1].from() < 0);
+                }
                 if (moveTick == Math.max(1, strike.from() - 2)) {
-                    throat.shout(move.voice(i), move.loudness(i));
+                    if (move.voice(i) == Voice.CRY && move.loudness(i) > 0.0F) {
+                        throat.cry(false);
+                    } else {
+                        throat.shout(move.voice(i), move.loudness(i));
+                    }
                 }
                 if (moveTick == strike.from()) {
                     boolean heavy = strike.impact() >= 0 || strike.power() > 1.2F;
@@ -1203,6 +1218,7 @@ public class KratosEntity extends TamableAnimal {
     }
 
     private void stopMove() {
+        edge.turn(Move.NONE, moveTick);
         entityData.set(MOVE, ((entityData.get(MOVE) >>> 11) + 1 & 0x1FFFFF) << 11 | 31 << Move.BITS);
         moveTick = 0;
         ejectPassengers();
@@ -1298,7 +1314,8 @@ public class KratosEntity extends TamableAnimal {
         if (!enemy.hurt(damageSources().mobAttack(this), power)) {
             return;
         }
-        anger(11);
+        anger(tickCount == blowAt ? 4 : 11); // one blow through five of them is still one blow
+        blowAt = tickCount;
         if (isRaging()) {
             heal(1.0F);
         }
@@ -1469,6 +1486,7 @@ public class KratosEntity extends TamableAnimal {
         noise(SoundEvents.GLASS_BREAK, 1.0F, 0.5F);
         noise(SoundEvents.PLAYER_HURT_FREEZE, 1.0F, 0.6F);
         noise(SoundEvents.GENERIC_EXPLODE, 0.45F, blue ? 1.1F : 1.4F);
+        edge.slam(move(), blue, strength);
     }
 
     private void tickHook(ServerLevel level, Move move) {
@@ -1878,9 +1896,25 @@ public class KratosEntity extends TamableAnimal {
             return;
         }
         anger(1);
-        if (fury >= FULL && mayStrike() && distanceTo(enemy) < 9.0F && (enemiesWithin(10.0D).size() > 1 || enemy.getHealth() > 30.0F || getHealth() < getMaxHealth() * 0.5F)) {
-            enrage(level);
+        breaksOut();
+    }
+
+    /**
+     * Whether he has had enough: then it breaks out here and now. Whoever chooses his blows has to ask this first, for they follow so
+     * close upon each other that there is no moment left between them.
+     */
+    public boolean breaksOut() {
+        LivingEntity enemy = getTarget();
+        if (isRaging() || fury < FULL || enemy == null || !enemy.isAlive() || !mayStrike() || distanceTo(enemy) >= 9.0F || !(level() instanceof ServerLevel level)) {
+            return false;
         }
+        // Not over a single small one, and not before he has fought for ten seconds: unless it is going badly.
+        boolean trifle = enemiesWithin(10.0D).size() <= 1 && enemy.getHealth() <= 30.0F || fightingSince < 0 || tickCount - fightingSince < 200;
+        if (trifle && getHealth() >= getMaxHealth() * 0.5F) {
+            return false;
+        }
+        enrage(level);
+        return true;
     }
 
     /** It breaks out: he roars, and whoever stands too near is thrown back. */
@@ -1891,6 +1925,7 @@ public class KratosEntity extends TamableAnimal {
         bigRest = 0;
         gripRest = 0;
         throat.hush();
+        throat.cry(true);
         begin(Move.SHOUT, getYRot());
         noise(SoundEvents.BLAZE_SHOOT, 1.0F, 0.5F);
         noise(SoundEvents.GENERIC_EXPLODE, 0.6F, 0.7F);
@@ -1946,7 +1981,8 @@ public class KratosEntity extends TamableAnimal {
         if (getTarget() != null && getTarget().isAlive() || move() != Move.NONE) {
             if (getTarget() != null && fightingSince < 0) {
                 fightingSince = tickCount;
-                throat.remark(Voice.about(getTarget()), getTarget().getMaxHealth() >= 80.0F ? 1.0F : 0.6F);
+                int many = enemiesWithin(12.0D).size();
+                throat.remark(Voice.about(getTarget(), many), getTarget().getMaxHealth() >= 80.0F ? 1.0F : many >= 5 ? 0.75F : 0.6F);
             }
             calm = 0;
             return;
@@ -2184,6 +2220,8 @@ public class KratosEntity extends TamableAnimal {
             tag.putDouble("PostY", post.y);
             tag.putDouble("PostZ", post.z);
         }
+        tag.putInt("Fury", fury);
+        tag.putInt("RageLeft", rageLeft);
         tag.putInt("Generation", generation);
     }
 
@@ -2197,6 +2235,9 @@ public class KratosEntity extends TamableAnimal {
         entityData.set(LEVEL, Mth.clamp(tag.getInt("BladeLevel"), 1, MAX_LEVEL));
         entityData.set(STAY, tag.getBoolean("Stay"));
         post = isStaying() && tag.contains("PostX") ? new Vec3(tag.getDouble("PostX"), tag.getDouble("PostY"), tag.getDouble("PostZ")) : null;
+        fury = Mth.clamp(tag.getInt("Fury"), 0, FULL);
+        rageLeft = Mth.clamp(tag.getInt("RageLeft"), 0, RAGE_TICKS); // his rage goes with him, wherever he steps out of the fire
+        entityData.set(RAGING, rageLeft > 0);
         generation = tag.getInt("Generation");
     }
 

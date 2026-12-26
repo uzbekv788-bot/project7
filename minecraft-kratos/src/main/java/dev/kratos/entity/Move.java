@@ -516,15 +516,14 @@ public enum Move {
     /** What he shouts with that one of its strikes, and how likely it is that he does. */
     Voice voice(int strike) {
         float power = strikes[strike].power();
-        return power >= 2.0F || runic() && power >= 1.6F ? Voice.RAGE : power >= 1.25F || strikes[strike].impact() >= 0 ? Voice.HEAVY : Voice.LIGHT;
+        return power >= 1.95F ? Voice.CRY : power >= 1.6F ? Voice.RAGE : power >= 1.25F || strikes[strike].impact() >= 0 ? Voice.HEAVY : Voice.LIGHT;
     }
 
     float loudness(int strike) {
         if (strikes[strike].ahead() > 0.0D) {
             return 0.0F; // what the ground does is not his breath
         }
-        Voice voice = voice(strike);
-        return voice == Voice.LIGHT ? strike == 0 ? 0.55F : 0.18F : voice == Voice.HEAVY ? 0.8F : 1.0F;
+        return voice(strike) == Voice.LIGHT ? strike == 0 ? 0.85F : 0.5F : 1.0F;
     }
 
     public boolean bare() {

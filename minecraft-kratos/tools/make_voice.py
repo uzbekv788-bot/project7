@@ -1,7 +1,8 @@
 """Puts his recordings where the mod looks for them: python3 tools/make_voice.py <folder with the clips>
 
-The folder holds words/<name>.wav (one take each, names as in Voice.java) and shouts/<name>_<number>.wav (as many takes as there are).
-They go to voice/assets/kratos, which is not part of the repository. It checks that nothing is missing and that Voice.java knows how long they are.
+The folder holds words/<name>.wav (one take each, names as in Voice.java), shouts/<name>_<number>.wav (as many takes as there are) and
+axe/<name>_<number>.wav (names as in Steel.java).
+They go to voice/assets/kratos, which is not part of the repository. It checks that nothing is missing and that Voice.java and Steel.java know how long they are.
 """
 import json
 import os
@@ -47,7 +48,21 @@ for name, text, ticks, volume in re.findall(r'^    ([A-Z_]+)\((?:"([^"]+)", )?(\
         ogg(take, key + (str(i + 1) if len(takes) > 1 else ''))
         files.append({'name': 'kratos:' + key + (str(i + 1) if len(takes) > 1 else ''), 'attenuation_distance': 24})
     sounds['voice.' + key] = {'subtitle': 'subtitles.kratos.' + (key if text else {'flesh': 'flesh', 'stab': 'flesh', 'blast': 'blast'}.get(key, 'shout')), 'sounds': files}
+axe = os.path.join(source, 'axe')
+RUNES = 'HEL TEMPEST WRATH ANVIL HELHEIM THAMUR BITE FOG SKADI LANCE ASCENT RAKE ROAR STORM'.split()
+for name, ticks in re.findall(r'^    ([A-Z]+)\((\d+), [\d.]+F\)', open(JAVA.replace('Voice.java', 'Steel.java'), encoding='utf-8').read(), re.M):
+    key = name.lower()
+    takes = sorted(os.path.join(axe, f) for f in os.listdir(axe) if re.fullmatch(key + r'_\d+\.wav', f)) if os.path.isdir(axe) else []
+    if not takes:
+        trouble.append('nothing for ' + name)
+        continue
+    longest = max(seconds(t) for t in takes) * 20
+    if not int(ticks) - 8 < longest <= int(ticks) + 1:
+        trouble.append('%s lasts %.1f ticks and Steel.java says %s' % (name, longest, ticks))
+    for i, take in enumerate(takes):
+        ogg(take, 'axe_' + key + str(i + 1))
+    sounds['axe.' + key] = {'subtitle': 'subtitles.kratos.' + (key if name in RUNES else 'axe'), 'sounds': [{'name': 'kratos:axe_' + key + str(i + 1), 'attenuation_distance': 24} for i in range(len(takes))]}
 with open(os.path.join(OUT, 'sounds.json'), 'w', encoding='utf-8') as f:
     json.dump(sounds, f, indent=1)
-print(len(sounds), 'voices,', sum(len(s['sounds']) for s in sounds.values()), 'recordings')
+print(len(sounds), 'sounds,', sum(len(s['sounds']) for s in sounds.values()), 'recordings')
 print('\n'.join(trouble) or 'nothing is missing')

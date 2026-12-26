@@ -59,6 +59,9 @@ final class BladeGoal extends Goal {
     private int inARow;
     private int foughtAt = -10000;
     private int since;
+    /** When he has gone too far, he goes back until then, or until he is so near the owner again. */
+    private int homeward;
+    private static final double NEAR = 22.0D;
     private LivingEntity target;
     private Move[] combo = {};
     private int step;
@@ -76,6 +79,9 @@ final class BladeGoal extends Goal {
     @Override
     public boolean canUse() {
         target = kratos.getTarget();
+        if (kratos.tickCount < homeward && astray() > NEAR) {
+            return false;
+        }
         return target != null && target.isAlive() && !kratos.isKneeling() && !kratos.isFriend(target);
     }
 
@@ -90,13 +96,21 @@ final class BladeGoal extends Goal {
             kratos.setTarget(other);
             target = other;
         }
-        LivingEntity owner = kratos.getOwner();
-        boolean tooFar = kratos.isStaying() ? target.position().distanceTo(kratos.post()) > KratosEntity.WATCH + 4.0F : owner != null && owner.level() == kratos.level() && kratos.distanceTo(owner) > KratosEntity.SIGHT + 10.0F;
+        boolean tooFar = kratos.isStaying() ? target.position().distanceTo(kratos.post()) > KratosEntity.WATCH + 4.0F : astray() > KratosEntity.SIGHT + 1.0D && kratos.mayStrike();
+        if (tooFar && !kratos.isStaying()) {
+            homeward = kratos.tickCount + 100; // whoever wants to fight him has to come along
+        }
         if (tooFar || unseen > 200) {
             kratos.setTarget(null);
             return false;
         }
         return true;
+    }
+
+    /** How far he is from the owner, if he is with him at all. */
+    private double astray() {
+        LivingEntity owner = kratos.isStaying() ? null : kratos.getOwner();
+        return owner == null || owner.level() != kratos.level() ? 0.0D : kratos.distanceTo(owner);
     }
 
     /** How little he likes to go for this one: far away and behind him is bad, whoever is at the owner's throat or draws a bow comes first. */
@@ -115,6 +129,10 @@ final class BladeGoal extends Goal {
         }
         if (kratos.canSeize(enemy)) {
             trouble -= 1.0D;
+        }
+        LivingEntity owner = kratos.isStaying() ? null : kratos.getOwner();
+        if (owner != null && owner.level() == enemy.level()) { // his blows drive them away, and he must not go after them for ever
+            trouble += Math.max(0.0D, owner.distanceTo(enemy) - 14.0D) * 0.35D;
         }
         return trouble + (Math.abs(enemy.getY() - kratos.getY()) > 2.5D ? 3.0D : 0.0D) + (kratos.hasLineOfSight(enemy) ? 0.0D : 6.0D);
     }
@@ -166,6 +184,10 @@ final class BladeGoal extends Goal {
     @Override
     public void tick() {
         kratos.getLookControl().setLookAt(target, 25.0F, 30.0F);
+        if (kratos.breaksOut()) {
+            foughtAt = kratos.tickCount;
+            return;
+        }
         if (kratos.mayStrike()) {
             choose();
         }

@@ -55,27 +55,33 @@ public final class Check {
             level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, event.getServer());
             event.getServer().setDifficulty(net.minecraft.world.Difficulty.HARD, true);
             level.setDayTime(18000);
-            crowd();
-            hands();
-            ramStops();
-            zips();
-            aims();
-            parries();
-            both();
-            watches();
-            everybody();
-            lowTunnel();
-            axe();
-            runes();
-            chooses();
-            oneWeapon();
-            rage();
-            hook();
-            bigOnes();
-            kneels();
-            souls();
-            follows();
-            worlds();
+            if ("rage".equals(System.getenv("KCHECK_ONLY"))) { // the others take their time
+                for (int i = 0; i < 8; i++) {
+                    rage();
+                }
+            } else {
+                crowd();
+                hands();
+                ramStops();
+                zips();
+                aims();
+                parries();
+                both();
+                watches();
+                everybody();
+                lowTunnel();
+                axe();
+                runes();
+                chooses();
+                oneWeapon();
+                rage();
+                hook();
+                bigOnes();
+                kneels();
+                souls();
+                follows();
+                worlds();
+            }
         }
         if (++warm < 60) {
             return; // until the chunks he stands in are awake
@@ -691,7 +697,7 @@ public final class Check {
     /** It breaks out by itself in a long fight, nothing hurts him in it, it ends, and rock flies apart while a chest and planks stay. */
     private static void rage() {
         BlockPos feet = arena();
-        KratosEntity kratos = KratosStore.call(player(feet, "rage"));
+        KratosEntity kratos = KratosStore.call(player(feet, "rage" + slot));
         List<Mob> crowd = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
             double a = Math.PI * 2.0D * i / 5.0D;
@@ -703,8 +709,15 @@ public final class Check {
         }
         int[] from = {-1, -1};
         CASES.add(new Case("falls into a rage in a long fight, and nothing hurts him then", 2600, () -> {
+            if (kratos.isRemoved()) {
+                throw new IllegalStateException("he has gone too far from his owner, to " + kratos.position());
+            }
             if (from[0] < 0 && kratos.isRaging()) {
                 from[0] = time;
+            }
+            if (System.getenv("KCHECK_ONLY") != null && time % 100 == 0) {
+                KratosMod.LOG.info("KCHECK {} at {}: fury {} raging {} move {} axe {} target {} far {} crowd {} at {}", kratos.getId(), time, kratos.fury(), kratos.isRaging(), kratos.move(), kratos.hasAxe(), kratos.getTarget() == null ? null : kratos.getTarget().getId(),
+                        kratos.getTarget() == null ? -1 : kratos.distanceTo(kratos.getTarget()), crowd.stream().filter(LivingEntity::isAlive).count(), kratos.position());
             }
             if (from[0] >= 0 && kratos.isRaging()) {
                 float before = kratos.getHealth();
@@ -717,7 +730,7 @@ public final class Check {
                 from[1] = time;
                 KratosMod.LOG.info("KCHECK rage after {} ticks, for {} ticks", from[0] - 60, from[1] - from[0]);
                 crowd.forEach(net.minecraft.world.entity.Entity::discard);
-                if (from[0] < 260 || from[1] - from[0] < 200 || from[1] - from[0] > 300) {
+                if (from[0] < 260 || from[0] > 1300 || from[1] - from[0] < 200 || from[1] - from[0] > 300) {
                     throw new IllegalStateException("rage from " + from[0] + " to " + from[1]);
                 }
                 return true;
@@ -726,7 +739,7 @@ public final class Check {
         }, () -> "fury " + kratos.fury() + " raging " + kratos.isRaging() + " health " + kratos.getHealth()));
 
         BlockPos cave = arena();
-        KratosEntity miner = puppet(cave, "smash");
+        KratosEntity miner = puppet(cave, "smash" + slot);
         BlockPos rock = cave.offset(0, 1, 2);
         BlockPos chest = cave.offset(1, 1, 2);
         BlockPos planks = cave.offset(-1, 1, 2);

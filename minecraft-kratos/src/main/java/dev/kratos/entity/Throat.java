@@ -26,6 +26,8 @@ public final class Throat {
     private int shoutUntil;
     private int nextRemark = 100;
     private int nextPain;
+    private int nextCry;
+    private int nextLight;
     private Voice saying;
     private Voice shouting = Voice.LIGHT;
 
@@ -44,8 +46,14 @@ public final class Throat {
     /** Something that is no word: with a blow, in pain, in rage. The louder ones cut the others short. */
     boolean shout(Voice voice, float chance) {
         boolean busy = now() < shoutUntil;
-        if (isSpeaking() || busy && voice != Voice.ROAR && (!voice.isLouder() || shouting.isLouder()) || random.nextFloat() >= chance) {
+        if (isSpeaking() || busy && voice != Voice.ROAR && voice != Voice.CRY && (!voice.isLouder() || shouting.isLouder()) || random.nextFloat() >= chance) {
             return false;
+        }
+        if (voice == Voice.LIGHT) {
+            if (now() < nextLight) {
+                return false; // he does not bark
+            }
+            nextLight = now() + 13;
         }
         if (busy) {
             stop(shouting); // he has only one mouth
@@ -56,15 +64,30 @@ public final class Throat {
         return true;
     }
 
+    /** The long cry, but not again and again: in between it is a roar. */
+    void cry(boolean always) {
+        if (always || now() >= nextCry) {
+            if (shout(Voice.CRY, 1.0F)) {
+                nextCry = now() + 420 + random.nextInt(200);
+                return;
+            }
+        }
+        shout(Voice.RAGE, 1.0F);
+    }
+
     void pain(float amount) {
         if (now() >= nextPain && shout(Voice.PAIN, amount > 6.0F ? 1.0F : 0.55F)) {
             nextPain = now() + 30;
         }
     }
 
-    /** What he does not say with his mouth: flesh and bones. */
+    /** What he does not say with his mouth: flesh and bones. Several of them at the same moment are one. */
     void sound(Voice voice) {
-        play(voice);
+        Integer last = said.get(voice);
+        if (last == null || now() - last > 2) {
+            said.put(voice, now());
+            play(voice);
+        }
     }
 
     /** One of these, whichever he has not said for the longest time. An answer comes at once, whatever he was just saying. */
