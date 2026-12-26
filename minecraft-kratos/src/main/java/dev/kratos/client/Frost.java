@@ -23,11 +23,12 @@ public final class Frost {
     @SubscribeEvent
     public static void after(RenderLivingEvent.Post<?, ?> event) {
         LivingEntity entity = event.getEntity();
-        if (entity.getTicksFrozen() <= KratosEntity.ICE || entity.isDeadOrDying()) {
+        if (entity.getTicksFrozen() <= KratosEntity.ICE || entity.isDeadOrDying() || entity.getVehicle() instanceof KratosEntity || Knees.before(entity) != null) {
             return;
         }
         float wide = entity.getBbWidth() + 0.34F;
-        float high = entity.getBbHeight() + 0.12F;
+        // The great ones go on moving, so it only holds their feet.
+        float high = dev.kratos.entity.Doom.great(entity) ? 0.55F : entity.getBbHeight() + 0.12F;
         PoseStack pose = event.getPoseStack();
         pose.pushPose();
         pose.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-entity.yBodyRot));

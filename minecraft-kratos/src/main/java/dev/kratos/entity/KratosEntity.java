@@ -427,6 +427,8 @@ public class KratosEntity extends TamableAnimal {
             spare();
             return;
         }
+        doomed.clearFire();
+        doomed.setTicksFrozen(0);
         if (doomed.isPassenger()) {
             return;
         }
@@ -1300,7 +1302,7 @@ public class KratosEntity extends TamableAnimal {
 
     /** Turns somebody into ice for so many ticks, if there is anything in him that can freeze. */
     private void freeze(LivingEntity enemy, int ticks) {
-        if (!enemy.canFreeze() || !enemy.isAlive()) {
+        if (!enemy.canFreeze() || !enemy.isAlive() || enemy == doomed) {
             return;
         }
         enemy.clearFire();
