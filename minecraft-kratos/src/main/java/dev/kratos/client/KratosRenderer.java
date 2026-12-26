@@ -25,6 +25,36 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
 
     KratosRenderer(EntityRendererProvider.Context context) {
         super(context, new KratosModel(), 0.6F);
+        addLayer(new Fury(this));
+    }
+
+    /** How the rage beats in him at this moment, from 0 to 1. */
+    static float beat(KratosEntity kratos, float now) {
+        float since = now - kratos.ragedAt;
+        float on = kratos.isRaging() ? Move.smooth(since / 6.0F) : 1.0F - Move.smooth(since / 14.0F);
+        if (on <= 0.0F) {
+            return 0.0F;
+        }
+        float pulse = 0.5F + 0.5F * Mth.sin(now * 0.72F);
+        return on * (0.22F + 0.78F * pulse * pulse * (0.85F + 0.15F * Mth.sin(now * 3.1F)));
+    }
+
+    /** In his rage the red on his skin glows and beats like a heart, and so do his eyes. */
+    private static final class Fury extends net.minecraft.client.renderer.entity.layers.RenderLayer<KratosEntity, KratosModel> {
+        private static final ResourceLocation BURNING = new ResourceLocation(KratosMod.ID, "textures/entity/kratos_rage.png");
+
+        private Fury(KratosRenderer renderer) {
+            super(renderer);
+        }
+
+        @Override
+        public void render(PoseStack pose, MultiBufferSource buffers, int light, KratosEntity kratos, float walk, float speed, float partial, float age, float headYaw, float headPitch) {
+            float beat = beat(kratos, kratos.tickCount + partial);
+            if (beat > 0.01F && !kratos.isInvisible()) {
+                getParentModel().renderToBuffer(pose, buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityTranslucentEmissive(BURNING)), net.minecraft.client.renderer.LightTexture.FULL_BRIGHT,
+                        net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 1.0F, 0.55F + 0.9F * beat, 0.5F + 0.6F * beat, Math.min(1.0F, 0.15F + beat));
+            }
+        }
     }
 
     @Override
@@ -71,13 +101,17 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
                 out = blade.out();
                 swing(kratos, hand, now, blade, pose, buffers, origin, held, wrist);
             } else {
-                Smithy.blade(pose, buffers, origin, held.at, held.turn, 1.0F - 0.24F * (drawn < 0.5F ? 1.0F : Math.min(1.0F, away)), drawn < 0.5F ? 0.0F : 0.12F + 0.05F * Mth.sin(now * 0.3F + hand));
+                Smithy.blade(pose, buffers, origin, held.at, held.turn, 1.0F - 0.26F * (drawn < 0.5F ? 1.0F : Math.min(1.0F, away)), drawn < 0.5F ? 0.0F : 0.12F + 0.05F * Mth.sin(now * 0.3F + hand));
                 if (drawn >= 0.5F && away < 0.3F) {
                     hang(kratos, pose, buffers, origin, wrist, Smithy.pommel(held.at, held.turn), now, hand);
                 }
             }
             trail(kratos, hand, now, origin, pose, buffers);
             Smithy.wraps(pose, buffers, forearm, TURNS * (1.0F - 0.55F * Math.min(1.0F, out)), light);
+        }
+        float beat = beat(kratos, now);
+        if (beat > 0.01F) {
+            Smithy.glow(pose, buffers, new Vector3f(0.0F, 1.35F, 0.0F), entityRenderDispatcher.cameraOrientation(), 2.6F + 0.7F * beat, 0.10F + 0.32F * beat);
         }
         axe(kratos, now, partial, axe * (1.0F - away(kratos, now)) * Move.smooth((drawn - 0.4F) / 0.3F), figure, origin, pose, buffers);
         rings(kratos, now, origin, pose, buffers);
@@ -122,12 +156,13 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         return held(pose);
     }
 
-    /** Crossed on his back, the handles over his shoulders. */
+    /** Crossed over his belt, the handles at his hips; the axe has the upper part of the back, and there is some air between all three. */
     private static Held sheathed(Matrix4f body, int hand) {
         PoseStack pose = new PoseStack();
         pose.last().pose().set(body);
-        pose.translate(-hand * 5.3F / 16.0F, -4.6F / 16.0F, (3.75F + (hand > 0 ? 0.75F : 0.0F)) / 16.0F);
-        pose.mulPose(Axis.ZP.rotationDegrees(-hand * 37.0F));
+        pose.translate(-hand * 4.7F / 16.0F, 4.3F / 16.0F, (hand > 0 ? 4.55F : 3.65F) / 16.0F);
+        pose.mulPose(Axis.ZP.rotationDegrees(-hand * 52.0F));
+        pose.mulPose(Axis.XP.rotationDegrees(3.0F));
         pose.mulPose(Axis.YP.rotationDegrees(hand > 0 ? 0.0F : 180.0F));
         return held(pose);
     }
@@ -294,13 +329,14 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
 
     // ------------------------------------------------------------------ the Leviathan Axe
 
-    /** Upright on his back, on top of the blades. */
+    /** Slanting over his back, the head at the right shoulder and below his own, the end of the haft beyond the blades. */
     private static Held onBack(Matrix4f body) {
         PoseStack pose = new PoseStack();
         pose.last().pose().set(body);
-        pose.translate(-1.2F / 16.0F, 4.6F / 16.0F, 5.6F / 16.0F);
-        pose.mulPose(Axis.ZP.rotationDegrees(180.0F - 13.0F));
-        pose.translate(0.0F, -5.4F / 16.0F, 0.0F); // the head behind his shoulder, not above his own
+        pose.translate(-2.0F / 16.0F, 5.2F / 16.0F, 5.45F / 16.0F);
+        pose.mulPose(Axis.XP.rotationDegrees(9.0F)); // the head close to him, the end over the blades
+        pose.mulPose(Axis.ZP.rotationDegrees(180.0F - 33.0F));
+        pose.translate(0.0F, -4.8F / 16.0F, 0.0F);
         return held(pose);
     }
 
@@ -381,7 +417,7 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         }
         boolean blue = move.blue() || ice > 0.3F;
         float shine = (0.12F + (blue ? 0.40F : 0.10F) * firm + 0.5F * cold) * inHand;
-        Smithy.axe(pose, buffers, origin, at, turn, inHand < 0.01F ? 0.0F : Math.min(1.0F, (blue ? 0.45F : 0.15F) * inHand + 1.2F * cold), ice);
+        Smithy.axe(pose, buffers, origin, at, turn, 0.8F + 0.2F * inHand, inHand < 0.01F ? 0.0F : Math.min(1.0F, (blue ? 0.45F : 0.15F) * inHand + 1.2F * cold), ice);
         Vector3f head = new Vector3f(-0.24F, Smithy.AXE_HEAD, 0.0F).rotate(turn).add(at);
         if (shine > 0.02F && inHand > 0.0F) {
             Smithy.glow(pose, buffers, head, entityRenderDispatcher.cameraOrientation(), 1.1F + 1.5F * cold, Math.min(1.0F, shine), true);

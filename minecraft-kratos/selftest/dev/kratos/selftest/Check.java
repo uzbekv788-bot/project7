@@ -69,6 +69,7 @@ public final class Check {
             runes();
             chooses();
             oneWeapon();
+            rage();
             hook();
             bigOnes();
             kneels();
@@ -685,6 +686,75 @@ public final class Check {
             }
             return crowd.stream().noneMatch(LivingEntity::isAlive) && used.size() >= 2;
         }, () -> "used " + used + " left " + crowd.stream().filter(LivingEntity::isAlive).count() + " health " + kratos.getHealth()));
+    }
+
+    /** It breaks out by itself in a long fight, nothing hurts him in it, it ends, and rock flies apart while a chest and planks stay. */
+    private static void rage() {
+        BlockPos feet = arena();
+        KratosEntity kratos = KratosStore.call(player(feet, "rage"));
+        List<Mob> crowd = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            double a = Math.PI * 2.0D * i / 5.0D;
+            EntityType<? extends Mob> type = i % 2 == 0 ? EntityType.HUSK : EntityType.ZOMBIE;
+            Mob mob = mob(type, feet.offset((int) (Math.cos(a) * 7), 0, (int) (Math.sin(a) * 7)));
+            mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(900.0D);
+            mob.setHealth(900.0F);
+            crowd.add(mob);
+        }
+        int[] from = {-1, -1};
+        CASES.add(new Case("falls into a rage in a long fight, and nothing hurts him then", 2600, () -> {
+            if (from[0] < 0 && kratos.isRaging()) {
+                from[0] = time;
+            }
+            if (from[0] >= 0 && kratos.isRaging()) {
+                float before = kratos.getHealth();
+                boolean hurt = kratos.hurt(level.damageSources().generic(), 40.0F) | kratos.hurt(level.damageSources().mobAttack(crowd.get(0)), 40.0F) | kratos.hurt(level.damageSources().explosion(null, null), 40.0F);
+                if (hurt || kratos.getHealth() < before) {
+                    throw new IllegalStateException("hurt in his rage: " + before + " " + kratos.getHealth());
+                }
+            }
+            if (from[0] >= 0 && from[1] < 0 && !kratos.isRaging()) {
+                from[1] = time;
+                KratosMod.LOG.info("KCHECK rage after {} ticks, for {} ticks", from[0] - 60, from[1] - from[0]);
+                crowd.forEach(net.minecraft.world.entity.Entity::discard);
+                if (from[0] < 260 || from[1] - from[0] < 200 || from[1] - from[0] > 300) {
+                    throw new IllegalStateException("rage from " + from[0] + " to " + from[1]);
+                }
+                return true;
+            }
+            return false;
+        }, () -> "fury " + kratos.fury() + " raging " + kratos.isRaging() + " health " + kratos.getHealth()));
+
+        BlockPos cave = arena();
+        KratosEntity miner = puppet(cave, "smash");
+        BlockPos rock = cave.offset(0, 1, 2);
+        BlockPos chest = cave.offset(1, 1, 2);
+        BlockPos planks = cave.offset(-1, 1, 2);
+        int[] calm = {0};
+        CASES.add(new Case("in his rage rock flies apart, and what somebody has built stays", 200, () -> {
+            if (time == 70) {
+                level.setBlockAndUpdate(rock, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(chest, net.minecraft.world.level.block.Blocks.CHEST.defaultBlockState());
+                level.setBlockAndUpdate(planks, net.minecraft.world.level.block.Blocks.OAK_PLANKS.defaultBlockState());
+                miner.begin(Move.STAB, 0.0F);
+            }
+            if (time == 100) {
+                calm[0] = level.getBlockState(rock).isAir() ? -1 : 1;
+                miner.enrage(level);
+            }
+            if (time == 140) {
+                miner.begin(Move.STAB, 0.0F);
+            }
+            if (time == 165) {
+                boolean broken = level.getBlockState(rock).isAir();
+                boolean kept = level.getBlockState(chest).is(net.minecraft.world.level.block.Blocks.CHEST) && level.getBlockState(planks).is(net.minecraft.world.level.block.Blocks.OAK_PLANKS);
+                if (calm[0] != 1 || !broken || !kept) {
+                    throw new IllegalStateException("calm " + calm[0] + " broken " + broken + " kept " + kept);
+                }
+                return true;
+            }
+            return false;
+        }, () -> "calm " + calm[0]));
     }
 
     /** Four fights with some peace between them: each with one weapon only, not all with the same, and the combinations gone through to the end. */

@@ -99,6 +99,16 @@ def alpha(colour, solid=None):
 
 
 # ------------------------------------------------------------------------------------------------ shapes
+TATTOO, EYE = 254, 253  # how the painters mark what glows when he is in a rage: no eye sees the difference
+
+
+def glowing(painted, tattoo, eye=None):
+    painted[tattoo, 3] = TATTOO
+    if eye is not None:
+        painted[eye, 3] = EYE
+    return painted
+
+
 def ring_points(ring, n, angles=None):
     y, hw, hd, cx, cz, p = (tuple(ring) + (0, 0, 2.4)[len(ring) - 3:])[:6]
     if angles is None:
@@ -252,7 +262,7 @@ def skin_body(p, n, s, t, size):
     scar = front & (y > 0.9) & (y < 4.7)
     mix(colour, scar & (np.abs(x) < 0.16), tone(SKIN, np.full(len(p), 0.02)))
     mix(colour, scar & (np.abs(x) < 0.62) & (np.abs(x) >= 0.16) & (np.mod(y, 0.62) < 0.25), tone(BLACK, np.full(len(p), 0.55)))
-    return alpha(colour)
+    return glowing(alpha(colour), marked & ~worn)
 
 
 loft('body', [(-4.0, 1.9, 1.7, 0, 0.5), (-3.5, 3.3, 2.0, 0, 0.4), (-2.9, 4.7, 2.3, 0, 0.25, 2.5), (-2.0, 5.5, 2.6, 0, 0.1, 2.6), (-0.6, 5.55, 2.75, 0, 0, 2.7),
@@ -264,7 +274,8 @@ def neck(p, n, s, t, size):
     cords = [((-0.75, -4.2, -1.1), (0.28, 1.6, 0.8), 0.2), ((0.75, -4.2, -1.1), (0.28, 1.6, 0.8), 0.2), ((0, -4.4, -1.3), (0.3, 1.2, 0.7), -0.16)]
     shade = 0.60 + carve(p, n, cords, 1.2) - 0.16 * (p[:, 1] < -4.6)
     colour = tone(SKIN, shade)
-    return alpha(mix(colour, (n[:, 2] > 0.3) & (np.abs(p[:, 0] - 0.95) < 0.62), tone(RED, shade - 0.1)))
+    band = (n[:, 2] > 0.3) & (np.abs(p[:, 0] - 0.95) < 0.62)
+    return glowing(alpha(mix(colour, band, tone(RED, shade - 0.1))), band)
 
 
 loft('body', [(-6.0, 1.55, 1.55, 0, 0.75), (-4.6, 1.72, 1.65, 0, 0.6), (-3.2, 2.3, 1.95, 0, 0.45)], neck, n=14)
@@ -386,7 +397,7 @@ def skin_head(p, n, s, t, size):
     strip = front & (y > -5.70) & (y < -5.0) & (m < 0.17 + 0.16 * np.clip((y + 5.62) / 0.4, 0, 1) + rough)
     tip = front & (y > -5.18 - 0.30 * np.clip((m - 0.35) / 0.4, 0, 1) + rough) & (m < 0.86 + rough)
     mix(colour, strip | tip, tone(BLACK, 0.05 + 0.65 * rng.random(len(p)) * (np.sin(x * 30 + y * 6) > -0.2)))
-    return alpha(colour)
+    return glowing(alpha(colour), red & ragged & ~eye, eye)
 
 
 FRONT = [math.pi + math.copysign(math.pi * abs(u) ** 1.55, u) for u in np.linspace(-1, 1, 57)]  # most of the points where the face is
@@ -556,7 +567,9 @@ for name, side in (('right', -1), ('left', 1)):
             q = np.stack([around / 38.0, p[:, 1]], 1)
             hook = near(q, [(0.75, 0.9), (0.55, 2.4), (0.9, 3.9), (2.1, 4.35), (3.2, 3.5), (3.5, 2.0), (3.1, 0.9)]) < 0.42
             over = (p[:, 1] < 0.1) & (np.abs(p[:, 2] + 0.25 - 0.5 * p[:, 0]) < 0.95)
-            mix(colour, (hook | over) & (rng.random(len(p)) > 0.05), tone(RED, (shade - 0.25) * 1.05))
+            drawn = (hook | over) & (rng.random(len(p)) > 0.05)
+            mix(colour, drawn, tone(RED, (shade - 0.25) * 1.05))
+            return glowing(alpha(colour), drawn)
         return alpha(colour)
 
     bone(name + '_arm', 'torso', (6.1 * side, -9.0, 0.1))
@@ -773,6 +786,18 @@ STANCE = {'right_foot': (-0.02, 0, 0), 'left_foot': (-0.12, 0, 0), 'right_arm': 
 if __name__ == '__main__':
     os.makedirs(os.path.join(OUT, 'textures', 'entity'), exist_ok=True)
     picture = pack()
+    # What burns in his rage goes on a picture of its own.
+    sheet = np.asarray(picture).copy()
+    burning = np.zeros_like(sheet)
+    lit = sheet[..., :3].astype(float).max(-1) / 170.0
+    for mark, hot in ((TATTOO, (255, 46, 22)), (EYE, (255, 120, 40))):
+        there = sheet[..., 3] == mark
+        burning[there] = [(*hot, 255)]
+        burning[there, 3] = np.clip(150 + 105 * lit[there], 0, 255)
+    print((sheet[..., 3] == TATTOO).sum(), 'points of the tattoo,', (sheet[..., 3] == EYE).sum(), 'of the eyes')
+    Image.fromarray(burning, 'RGBA').save(os.path.join(OUT, 'textures', 'entity', 'kratos_rage.png'))
+    sheet[sheet[..., 3] > 250, 3] = 255
+    picture = Image.fromarray(sheet, 'RGBA')
     picture.save(os.path.join(OUT, 'textures', 'entity', 'kratos.png'))
     save_mesh(os.path.join(OUT, 'kratos_model.bin'))
     print(len(bones), 'bones,', len(quads), 'quads')

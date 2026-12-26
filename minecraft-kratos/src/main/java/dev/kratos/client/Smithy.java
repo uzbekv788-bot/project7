@@ -74,9 +74,15 @@ final class Smithy {
 
     /** The Leviathan Axe with the hand at that place. Its edge looks to -x of the turn, its haft along y. */
     static void axe(PoseStack pose, MultiBufferSource buffers, Vec3 origin, Vector3f at, Quaternionf turn, float cold, float ice) {
+        axe(pose, buffers, origin, at, turn, 1.0F, cold, ice);
+    }
+
+    /** It is smaller, too, while it hangs on his back. */
+    static void axe(PoseStack pose, MultiBufferSource buffers, Vec3 origin, Vector3f at, Quaternionf turn, float size, float cold, float ice) {
         pose.pushPose();
         pose.translate(at.x, at.y, at.z);
         pose.mulPose(turn);
+        pose.scale(size, size, size);
         int light = light(origin, at);
         Leviathan.render(pose, buffers, LightTexture.pack(Math.max(LightTexture.block(light), 4), LightTexture.sky(light)), cold, ice);
         pose.popPose();
