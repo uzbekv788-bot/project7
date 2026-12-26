@@ -23,6 +23,8 @@ final class Rig {
         final Bone parent;
         final List<Bone> children = new ArrayList<>();
         final List<float[]> quads = new ArrayList<>();
+        /** What moves the skin by itself, without a bone, or null. */
+        Skin skin;
         private final float px, py, pz, rx, ry, rz;
         /** The pose: turned by that, in radians, and moved by that, in pixels. */
         float x, y, z, dx, dy, dz;
@@ -72,6 +74,14 @@ final class Rig {
             }
             apply(pose);
         }
+    }
+
+    /** Moves the points of a surface before they are drawn: "p" is where one of them is, in pixels. */
+    interface Skin {
+        void move(Vector3f p);
+
+        /** Something that is drawn on top of it. */
+        void more(Matrix4f place, Matrix3f turn, VertexConsumer out, int light, int overlay, float r, float g, float b, float a);
     }
 
     private final Map<String, Bone> bones = new HashMap<>();
@@ -135,10 +145,17 @@ final class Rig {
         Vector3f n = new Vector3f();
         for (float[] quad : bone.quads) {
             for (int i = 0; i < 32; i += 8) {
-                p.set(quad[i] / 16.0F, quad[i + 1] / 16.0F, quad[i + 2] / 16.0F).mulPosition(place);
+                p.set(quad[i], quad[i + 1], quad[i + 2]);
+                if (bone.skin != null) {
+                    bone.skin.move(p);
+                }
+                p.div(16.0F).mulPosition(place);
                 n.set(quad[i + 5], quad[i + 6], quad[i + 7]).mul(turn);
                 out.vertex(p.x, p.y, p.z, r, g, b, a, quad[i + 3], quad[i + 4], overlay, light, n.x, n.y, n.z);
             }
+        }
+        if (bone.skin != null) {
+            bone.skin.more(place, turn, out, light, overlay, r, g, b, a);
         }
         for (Bone child : bone.children) {
             render(child, pose, out, light, overlay, r, g, b, a);

@@ -644,7 +644,12 @@ public class KratosEntity extends TamableAnimal {
         if (Edge.replaces(move(), sound)) {
             return;
         }
-        level().playSound(null, getX(), getY() + 1.0D, getZ(), sound, getSoundSource(), volume, pitch * (0.94F + random.nextFloat() * 0.12F));
+        level().playSound(null, getX(), getY() + 1.0D, getZ(), sound, getSoundSource(), volume * hush(), pitch * (0.94F + random.nextFloat() * 0.12F));
+    }
+
+    /** While he says something, his weapons are not so loud: one is to understand every word. */
+    float hush() {
+        return throat.isSpeaking() ? 0.45F : 1.0F;
     }
 
     /** Throws a blade at somebody and drags him here, or both blades, and goes there himself. */
@@ -2196,6 +2201,9 @@ public class KratosEntity extends TamableAnimal {
                 tickHeading();
                 tickMove(level);
                 tickDoom(level);
+        if (throat.isSpeaking() && getTarget() == null && getOwner() != null && getOwner().level() == level && distanceTo(getOwner()) < 16.0F) {
+            getLookControl().setLookAt(getOwner(), 14.0F, 30.0F); // he looks at the one he speaks to
+        }
                 tickRage(level);
                 tickCalm();
             }

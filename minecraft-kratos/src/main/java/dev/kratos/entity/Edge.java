@@ -125,7 +125,7 @@ final class Edge {
         if (Steel.RECORDED && !kratos.level().isClientSide) {
             // Bound to him, like his voice. The long ones keep their pitch: they have to fit the move.
             float pitch = steel.ordinal() >= Steel.DANCE.ordinal() || steel == Steel.RETURN ? 1.0F : 0.97F + kratos.getRandom().nextFloat() * 0.06F;
-            kratos.level().playSound(null, kratos, KratosMod.STEEL.get(steel).get(), SoundSource.NEUTRAL, steel.volume * loud, pitch);
+            kratos.level().playSound(null, kratos, KratosMod.STEEL.get(steel).get(), SoundSource.NEUTRAL, steel.volume * loud * kratos.hush(), pitch);
         }
     }
 }

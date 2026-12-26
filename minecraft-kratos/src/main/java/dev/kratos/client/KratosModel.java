@@ -32,6 +32,11 @@ final class KratosModel extends EntityModel<KratosEntity> {
     private static final double PIXELS = 16.0D / KratosEntity.SIZE;
     private float partial;
     final Grasp grasp = new Grasp();
+    private final Jaw jaw = new Jaw(rig.bone("skull").quads);
+
+    {
+        rig.bone("skull").skin = jaw;
+    }
 
     Rig.Bone arm(int hand) {
         return hand == Move.RIGHT_HAND ? rightArm : leftArm;
@@ -109,6 +114,8 @@ final class KratosModel extends EntityModel<KratosEntity> {
         boolean whirls = Math.abs(Mth.wrapDegrees(spin)) > 8.0F || Math.abs(turning) > 4.0F;
         float headX = down > 0.5F ? 0.5F : Mth.clamp(headPitch, -50.0F, 50.0F) * Mth.DEG_TO_RAD - torso.x * 0.9F;
         head.turn(motion.follow(headX, 0.7F), motion.follow(whirls ? -0.25F * Math.signum(turning) : Mth.clamp(look - torso.y, -1.25F, 1.25F), 0.7F), -torso.z);
+        jaw.open = Lips.open(kratos, now);
+        head.x -= 0.09F * jaw.open; // he throws his words at them
         grasp.solve(this, kratos, motion, now, yaw, drawn);
         cloth(motion, speed, age, turning, rising);
         super.young = false;

@@ -395,7 +395,18 @@ public final class Film {
     /** All he has to say, one after the other, while the camera walks round him. */
     private static void speak(Minecraft minecraft, int t) throws Exception {
         double p = t / 420.0D;
-        orbit(-30.0D + 55.0D * Math.sin(p * Math.PI * 2.0D), 1.75D + 0.55D * Math.cos(p * 3.1D), 1.85D, 1.72D);
+        orbit(-30.0D + 55.0D * Math.sin(p * Math.PI * 2.0D), (1.75D + 0.55D * Math.cos(p * 3.1D)) * Double.parseDouble(System.getenv().getOrDefault("FILM_NEAR", "1")), 1.85D, 1.72D);
+        if (System.getenv("FILM_FACE") != null) { // right before his face, wherever he looks
+            double far = Double.parseDouble(System.getenv("FILM_FACE"));
+            for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+                if (entity instanceof KratosEntity kratos) {
+                    Vec3 head = kratos.position().add(0.0D, 1.90D, 0.0D); // he turns to it by himself: it is his owner who looks at him
+                    double turn = Math.toRadians(20.0D * Math.sin(t / 60.0D));
+                    eye = head.add(-Math.sin(turn) * far, 0.04D, Math.cos(turn) * far);
+                    look = head;
+                }
+            }
+        }
         int at = 20;
         java.util.List<dev.kratos.entity.Voice> some = java.util.Arrays.stream(dev.kratos.entity.Voice.values()).filter(dev.kratos.entity.Voice::isWords).toList();
         if (System.getenv("FILM_WORDS") != null) { // only these, and also what is no word
