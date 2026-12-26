@@ -112,16 +112,18 @@ public final class HuntJob implements Job {
         walks++;
     }
 
+    private int ownMeat() {
+        return hands.count(ItemSense::isMeat) > OWN_MEAT * 2 ? OWN_MEAT : 0;
+    }
+
+    @Override
+    public java.util.Map<net.minecraft.world.item.Item, Integer> spoils() {
+        return hands.pack(ItemSense::isMeat, ownMeat());
+    }
+
     private boolean bring() {
         if (!(companion.owner() instanceof ServerPlayer owner)) {
-            java.util.Map<net.minecraft.world.item.Item, Integer> things = new java.util.HashMap<>();
-            for (int i = 0; i < companion.storage().getContainerSize(); i++) {
-                net.minecraft.world.item.ItemStack stack = companion.storage().getItem(i);
-                if (ItemSense.isMeat(stack)) {
-                    things.merge(stack.getItem(), stack.getCount(), Integer::sum);
-                }
-            }
-            if (!companion.bringAcross(things)) {
+            if (!companion.bringAcross(spoils())) {
                 companion.getNavigation().stop(); // waits until they are back in the game
             }
             return true;
@@ -133,8 +135,7 @@ public final class HuntJob implements Job {
             return true;
         }
         Crafter.cookMeat(companion);
-        int meat = hands.count(ItemSense::isMeat);
-        int given = Companions.handOver(companion, owner, ItemSense::isMeat, meat > OWN_MEAT * 2 ? meat - OWN_MEAT : meat);
+        int given = Companions.handOver(companion, owner, ItemSense::isMeat, hands.count(ItemSense::isMeat) - ownMeat());
         companion.say(given > 0 ? "hunt_brought" : "prospect_no_room", 0, given);
         companion.wit().say(Voice.HI);
         return false;

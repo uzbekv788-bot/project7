@@ -357,6 +357,9 @@ public final class Companions {
             boolean elsewhere = companion != null && companion.level() != player.level();
             if (elsewhere && companion.isAlive() && (companion.door() != null || (entry.following || companion.isDelivering()) && leaveFor(companion, player.serverLevel(), false))) {
                 companion.keepAwake(); // on his way to the portal
+            } else if (elsewhere && companion.isAlive() && companion.isDelivering() && !companion.isDowned()) {
+                companion.keepAwake();
+                bring(player, entry, false); // no portal he could walk to, and the owner is waiting for it
             } else if (elsewhere && companion.isWorking()) {
                 companion.keepAwake(); // does what he has been told, and comes after them when he is done
             } else if (companion == null && Order.byId(entry.snapshot.getInt("Order")).isTrip()) {
@@ -452,7 +455,7 @@ public final class Companions {
             boolean onFoot = !hurry && near != null && !near.isDowned() && near.level() == player.level() && near.distanceTo(player) < 48.0F;
             if (!hurry && near != null && near.level() != player.level() && near.isAlive()) {
                 near.wakeUp();
-                near.setOrder(Order.FOLLOW);
+                near.breakOff();
                 if (leaveFor(near, player.serverLevel(), false)) {
                     near.keepAwake();
                     near.say("through_portal", 0);
@@ -464,7 +467,7 @@ public final class Companions {
             if (companion != null) {
                 companion.wakeUp();
                 if (companion.order() != Order.FOLLOW) {
-                    companion.setOrder(Order.FOLLOW);
+                    companion.breakOff();
                 }
                 came++;
                 if (came == 1) {

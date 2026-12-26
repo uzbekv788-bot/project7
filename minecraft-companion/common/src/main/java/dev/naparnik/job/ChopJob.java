@@ -168,17 +168,21 @@ public final class ChopJob implements Job {
         base = null;
     }
 
+    /** He keeps some for pickaxes. */
+    private int ownLogs() {
+        int wood = hands.count(ItemSense::isLog);
+        return wood > OWN_LOGS * 2 ? OWN_LOGS : wood > 2 && Crafter.sticks(companion) - wood * 8 < 8 ? 2 : 0;
+    }
+
+    @Override
+    public java.util.Map<net.minecraft.world.item.Item, Integer> spoils() {
+        return hands.pack(ItemSense::isLog, ownLogs());
+    }
+
     /** Back to the owner with the wood. */
     private boolean bring() {
         if (!(companion.owner() instanceof ServerPlayer owner)) {
-            java.util.Map<net.minecraft.world.item.Item, Integer> things = new java.util.HashMap<>();
-            for (int i = 0; i < companion.storage().getContainerSize(); i++) {
-                net.minecraft.world.item.ItemStack stack = companion.storage().getItem(i);
-                if (ItemSense.isLog(stack)) {
-                    things.merge(stack.getItem(), stack.getCount(), Integer::sum);
-                }
-            }
-            if (!companion.bringAcross(things)) {
+            if (!companion.bringAcross(spoils())) {
                 companion.getNavigation().stop(); // waits until they are back in the game
             }
             return true;
@@ -189,9 +193,7 @@ public final class ChopJob implements Job {
             }
             return true;
         }
-        int wood = hands.count(ItemSense::isLog);
-        int own = wood > OWN_LOGS * 2 ? OWN_LOGS : wood > 2 && Crafter.sticks(companion) - wood * 8 < 8 ? 2 : 0; // for pickaxes
-        int given = Companions.handOver(companion, owner, ItemSense::isLog, wood - own);
+        int given = Companions.handOver(companion, owner, ItemSense::isLog, hands.count(ItemSense::isLog) - ownLogs());
         companion.say(given > 0 ? "chop_brought" : "prospect_no_room", 0, given);
         companion.wit().say(Voice.HI);
         return false;

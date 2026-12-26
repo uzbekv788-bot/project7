@@ -108,6 +108,12 @@ final class WorkGoal extends Goal {
         }
     }
 
+    /** What he has got for the owner on the errand he is on. */
+    java.util.Map<net.minecraft.world.item.Item, Integer> spoils() {
+        prepareJob(); // he may have been loaded only a moment ago
+        return job == null || jobHelp != null ? java.util.Map.of() : job.spoils();
+    }
+
     private void prepareJob() {
         Order order = companion.order();
         HelpKind help = order.isJob() ? null : companion.helpKind();

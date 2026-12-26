@@ -63,6 +63,8 @@ final class Play {
     private final Set<BlockPos> refused = new HashSet<>();
     private final Map<String, Integer> faults = new LinkedHashMap<>();
     private Step step;
+    /** The owner is in the other world. */
+    private boolean away;
     private int age;
     private int warmup;
     private int gone;
@@ -318,6 +320,36 @@ final class Play {
             then("the end", Action.STAY, Mood.STILL, 60, never);
             return;
         }
+        if (String.valueOf(System.getenv("PLAY_SCRIPT")).startsWith("nether-home")) { // they send him for pearls and go home to build, in the other world
+            boolean list = "nether-home-list".equals(System.getenv("PLAY_SCRIPT"));
+            boolean portals = name.endsWith("0"); // the other one has come here in a way he does not know
+            then("arrives", null, Mood.STILL, 100, never);
+            if (portals) {
+                when("the portal", Mood.STILL, 20, () -> {
+                    BlockPos gate = AdventureTest.portal(level, owner.blockPosition());
+                    owner.setPos(gate.getX() + 0.5D, gate.getY(), gate.getZ() + 0.5D);
+                    pat.teleportTo(gate.getX() + 0.5D, gate.getY(), gate.getZ() + 4.5D);
+                });
+            }
+            wants.put(OreKind.PEARLS, 16);
+            then("sends him for pearls", list ? Action.COLLECT : Action.PEARLS, Mood.STILL, 100, never);
+            when("goes home", Mood.STILL, 40, () -> {
+                away = true;
+                ServerLevel home = level.getServer().overworld();
+                BlockPos spot = home.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, new BlockPos(0, 0, 0).offset(home.getChunk(0, 0).getPos().getMiddleBlockX(), 0, 8));
+                if (portals) {
+                    AdventureTest.portal(home, spot);
+                    Companions.watch(owner);
+                }
+                AdventureTest.goThrough(owner, home, spot);
+            });
+            for (int i = 1; i <= Integer.parseInt(System.getenv().getOrDefault("PLAY_MINUTES", "20")); i++) {
+                then("builds at home, minute " + i, null, Mood.STILL, 1200, () -> owner.getInventory().countItem(Items.ENDER_PEARL) >= 8);
+            }
+            then("calls him", Action.CALL, Mood.STILL, 300, never);
+            when("what they have got", Mood.STILL, 40, () -> note("PEARLS owner " + owner.getInventory().countItem(Items.ENDER_PEARL) + ", he " + pat.hands().count(stack -> stack.is(Items.ENDER_PEARL)) + ", lines " + chat.size()));
+            return;
+        }
         if ("nether-beds".equals(System.getenv("PLAY_SCRIPT"))) {
             then("arrives", null, Mood.STILL, 100, never);
             when("gets wool, planks and a pickaxe", Mood.STILL, 20, () -> {
@@ -526,7 +558,7 @@ final class Play {
         if (pat.isRemoved()) {
             List<CompanionEntity> alive = Companions.loaded(owner);
             if (alive.isEmpty()) {
-                level.getChunkSource().move(owner);
+                owner.serverLevel().getChunkSource().move(owner);
                 if (gone % 20 == 10) {
                     Companions.stayTogether(owner);
                 }
@@ -553,6 +585,12 @@ final class Play {
             begin();
         }
         watch();
+        if (away) {
+            owner.serverLevel().getChunkSource().move(owner);
+            SelfTest.time = age;
+            AdventureTest.lookAfter(owner);
+            return false;
+        }
         fights();
         live();
         level.getChunkSource().move(owner); // a real player loads the world around them

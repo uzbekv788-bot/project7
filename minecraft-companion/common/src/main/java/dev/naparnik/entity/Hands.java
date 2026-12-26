@@ -334,6 +334,22 @@ public final class Hands {
         return -1;
     }
 
+    /** What he carries of this, but for so many that he keeps to himself. */
+    public java.util.Map<net.minecraft.world.item.Item, Integer> pack(Predicate<ItemStack> filter, int keep) {
+        java.util.Map<net.minecraft.world.item.Item, Integer> things = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < companion.storage().getContainerSize(); i++) {
+            ItemStack stack = companion.storage().getItem(i);
+            if (!stack.isEmpty() && filter.test(stack)) {
+                int kept = Math.min(keep, stack.getCount());
+                keep -= kept;
+                if (stack.getCount() > kept) {
+                    things.merge(stack.getItem(), stack.getCount() - kept, Integer::sum);
+                }
+            }
+        }
+        return things;
+    }
+
     public int count(Predicate<ItemStack> filter) {
         SimpleContainer storage = companion.storage();
         int total = 0;

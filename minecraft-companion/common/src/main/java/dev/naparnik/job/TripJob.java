@@ -105,6 +105,11 @@ abstract class TripJob implements Job {
         return companion.distanceTo(owner) > 32.0F && home.to(owner.blockPosition(), 24.0D) == Hands.Walk.MOVING;
     }
 
+    @Override
+    public final Map<Item, Integer> spoils() {
+        return parcel();
+    }
+
     private Map<Item, Integer> parcel() {
         Map<Item, Integer> things = new HashMap<>();
         for (int i = 0; i < companion.storage().getContainerSize(); i++) {

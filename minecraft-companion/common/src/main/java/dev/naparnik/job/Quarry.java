@@ -90,8 +90,8 @@ public final class Quarry {
             stones = hands.count(ItemSense::isFiller);
         }
         if (returning || stones < 2 && ground != null && companion.tickCount >= dryUntil && companion.onGround() && isOnABridge() && hands.canHarvest(Blocks.STONE.defaultBlockState())) {
-            if (!returning) {
-                companion.say("more_stones", 600);
+            if (!returning && !companion.isAlone()) { // nobody wants to read that at home, again and again
+                companion.say("more_stones", 6000);
             }
             Hands.Walk walk = bridge.isEmpty() ? hands.walkTo(ground, 1.0D) : hands.walkTo(bridge.getLast(), 2.5D);
             if (walk != Hands.Walk.MOVING && !bridge.isEmpty()) {

@@ -91,6 +91,9 @@ final class AdventureTest {
         staysAtWork();
         comesWhenCalled();
         goesBackToWork();
+        bringsWhatHeHas(false);
+        bringsWhatHeHas(true);
+        ownsUpToNothing();
     }
 
     private static ServerLevel netherWorld() {
@@ -98,7 +101,7 @@ final class AdventureTest {
     }
 
     /** Four blocks of a lit portal, and room in front of it. */
-    private static BlockPos portal(ServerLevel level, BlockPos feet) {
+    static BlockPos portal(ServerLevel level, BlockPos feet) {
         for (int cx = -2; cx <= 2; cx++) {
             for (int cz = -2; cz <= 2; cz++) {
                 level.getChunk((feet.getX() >> 4) + cx, (feet.getZ() >> 4) + cz);
@@ -120,7 +123,7 @@ final class AdventureTest {
 
     /** A player the server knows, so that he is looked for in every world. */
     @SuppressWarnings("unchecked")
-    private static ServerPlayer member(BlockPos feet, String name) {
+    static ServerPlayer member(BlockPos feet, String name) {
         ServerPlayer owner = SelfTest.player(feet, name);
         var list = SelfTest.level.getServer().getPlayerList();
         try {
@@ -140,7 +143,7 @@ final class AdventureTest {
         return owner;
     }
 
-    private static void goThrough(ServerPlayer owner, ServerLevel to, BlockPos exit) {
+    static void goThrough(ServerPlayer owner, ServerLevel to, BlockPos exit) {
         ServerLevel before = owner.serverLevel();
         before.removePlayerImmediately(owner, net.minecraft.world.entity.Entity.RemovalReason.CHANGED_DIMENSION);
         try {
@@ -167,7 +170,7 @@ final class AdventureTest {
     }
 
     /** What the server does for the players on its list. */
-    private static void lookAfter(ServerPlayer owner) {
+    static void lookAfter(ServerPlayer owner) {
         if (SelfTest.time % 5 == 0) {
             dev.naparnik.data.Companions.watch(owner);
         }
@@ -316,6 +319,59 @@ final class AdventureTest {
             }
             return now != null && now.level() == netherWorld() && now.distanceTo(owner) < 8.0F && now.order() == dev.naparnik.entity.Order.FOLLOW;
         }, () -> "vanished " + last[0] + " blocks from it, now " + dev.naparnik.data.Companions.loaded(owner).stream().map(SelfTest::describe).toList()));
+    }
+
+    /** Called back before he is done: he hands over what he has got until then, also if there is no portal he knows of. */
+    private static void bringsWhatHeHas(boolean otherWorld) {
+        BlockPos here = SelfTest.arena();
+        BlockPos there = new BlockPos(otherWorld ? 3900 : 4200, 70, 600);
+        if (otherWorld) {
+            portal(netherWorld(), there); // only for the room around it
+            for (int x = 0; x <= 1; x++) {
+                for (int y = 0; y <= 2; y++) {
+                    netherWorld().setBlock(there.offset(x, y, 0), AIR, 2 | 16);
+                }
+            }
+        }
+        ServerPlayer owner = member(here, otherWorld ? "calls from afar" : "calls him back");
+        CompanionEntity companion = SelfTest.hire(owner);
+        armUp(companion);
+        SelfTest.level.setDayTime(18000);
+        SelfTest.CASES.add(new SelfTest.Case(otherWorld ? "brings what he has got into the other world when he is called" : "hands over what he has got when he is called", 1200, () -> {
+            lookAfter(owner);
+            if (SelfTest.time == 30) {
+                companion.setOrder(Order.PEARLS);
+            }
+            if (SelfTest.time == 60) {
+                companion.storage().addItem(new ItemStack(Items.ENDER_PEARL, 7));
+                companion.teleportTo(here.getX() + 0.5D, here.getY(), here.getZ() + 20.5D);
+                if (otherWorld) {
+                    goThrough(owner, netherWorld(), there.offset(0, 0, 4));
+                }
+            }
+            if (SelfTest.time == 100) {
+                dev.naparnik.data.Companions.callAll(owner);
+            }
+            return SelfTest.time > 100 && owner.getInventory().countItem(Items.ENDER_PEARL) == 7 && SelfTest.TOLD.getOrDefault(owner, List.of()).contains("so_far");
+        }, () -> "told " + SelfTest.TOLD.get(owner) + " pearls " + owner.getInventory().countItem(Items.ENDER_PEARL) + " " + dev.naparnik.data.Companions.loaded(owner).stream().map(SelfTest::describe).toList()));
+    }
+
+    /** With empty hands he says so. */
+    private static void ownsUpToNothing() {
+        BlockPos here = SelfTest.arena();
+        ServerPlayer owner = member(here, "gets nothing");
+        CompanionEntity companion = SelfTest.hire(owner);
+        armUp(companion);
+        SelfTest.CASES.add(new SelfTest.Case("says so when he has got nothing yet", 400, () -> {
+            lookAfter(owner);
+            if (SelfTest.time == 30) { // at night, see above: he goes and looks for endermen
+                companion.setOrder(Order.PEARLS);
+            }
+            if (SelfTest.time == 50) {
+                dev.naparnik.data.Companions.callAll(owner);
+            }
+            return SelfTest.time > 50 && companion.order() == Order.FOLLOW && !companion.isDelivering() && SelfTest.TOLD.getOrDefault(owner, List.of()).contains("nothing_yet");
+        }, () -> SelfTest.describe(companion) + " told " + SelfTest.TOLD.get(owner)));
     }
 
     /** What he has got for the owner so far is not all of the list: he hands it over and goes back through the portal. */

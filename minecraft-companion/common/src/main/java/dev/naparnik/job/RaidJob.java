@@ -47,6 +47,8 @@ public final class RaidJob extends TripJob {
     /** He gives up after so many ticks without meeting anybody. */
     private static final int PATIENCE = 2400;
     private static final int LONG_WAIT = 2400;
+    /** So many stones he always wants to have in the forest. */
+    private static final int STONES = 24;
     /** Wood for the pickaxes he wears out on the way. */
     private static final int LOGS = 6;
 
@@ -56,6 +58,10 @@ public final class RaidJob extends TripJob {
     /** Where he has reached the warped forest. */
     @Nullable
     private BlockPos camp;
+    /** Solid ground in there he is on his way to, and what he did not get to. */
+    @Nullable
+    private BlockPos clearing;
+    private final Set<BlockPos> barred = new HashSet<>();
     @Nullable
     private Fortress fortress;
     /** Hundreds of blocks to the next fortress. */
@@ -191,9 +197,11 @@ public final class RaidJob extends TripJob {
             if (level.getDifficulty() == Difficulty.PEACEFUL) {
                 return !aside && giveUp("peaceful_world");
             }
-            boolean here = isPromising(companion, order) || !aside && lastGain > 0; // what he has got from the ones around here will do, if nobody has named a number
-            Hands.Walk walk = here ? Hands.Walk.ARRIVED : travel(companion.serverLevel(), Place.WARPED_FOREST);
-            if (walk == Hands.Walk.STUCK) {
+            // One that happens to pass by is no reason to forget the forest: he looks it in the eyes on his way. What he has got like
+            // that will do if the owner is waiting beside him.
+            boolean here = !aside && lastGain > 0 && !companion.isAlone();
+            Hands.Walk walk = here ? Hands.Walk.ARRIVED : toTheForest();
+            if (walk == Hands.Walk.STUCK && !isPromising(companion, order)) {
                 return !aside && giveUp(hands.canHarvest(Blocks.STONE.defaultBlockState()) ? "no_endermen" : "no_pickaxe");
             }
             if (walk == Hands.Walk.MOVING) {
@@ -213,6 +221,13 @@ public final class RaidJob extends TripJob {
             if (walk != Hands.Walk.ARRIVED) {
                 return walk == Hands.Walk.MOVING || !aside && giveUp(hands.canHarvest(Blocks.STONE.defaultBlockState()) ? "no_blazes" : "no_pickaxe");
             }
+        }
+        if (camp != null && (wood != null || !hands.canHarvest(Blocks.STONE.defaultBlockState())) && fetchesWood()) {
+            goal = null;
+            return true; // his pickaxes are gone, and he is standing among trees
+        }
+        if (camp != null && goal == null && companion.quarry().collect(STONES, 3 * STONES)) {
+            return true; // for the gaps between the trees
         }
         if (goal == null || companion.tickCount > goalUntil) {
             Mob game = isWatchingTheSky() ? null : nearest();
@@ -331,6 +346,52 @@ public final class RaidJob extends TripJob {
         }
     }
 
+    /** Not only to the edge of it, where there may be nothing but lava below: to where one can walk about on its ground. */
+    private Hands.Walk toTheForest() {
+        BlockPos feet = companion.blockPosition();
+        boolean inside = level.getBiome(feet).is(Biomes.WARPED_FOREST);
+        if (clearing == null && companion.tickCount % 40 == 0 && (inside || far != null && Math.hypot(far.getX() - feet.getX(), far.getZ() - feet.getZ()) < 48.0D)) {
+            clearing = clearings(inside ? feet : far.atY(feet.getY()), 40).stream().min(Comparator.comparingDouble(pos -> Math.sqrt(pos.distSqr(feet)) + 1.5D * Math.abs(pos.getY() - feet.getY()))).orElse(null);
+            if (clearing != null) {
+                companion.stopMakingWay();
+            }
+        }
+        if (clearing == null) {
+            return travel(companion.serverLevel(), Place.WARPED_FOREST);
+        }
+        if (companion.quarry().collect(STONES, 3 * STONES)) {
+            return Hands.Walk.MOVING;
+        }
+        Hands.Walk walk = trek.to(clearing, 3.0D);
+        if (walk == Hands.Walk.STUCK) {
+            barred.add(clearing);
+            clearing = null;
+            return barred.size() < 5 ? Hands.Walk.MOVING : Hands.Walk.STUCK;
+        }
+        return walk;
+    }
+
+    /** Where one can stand on the ground of the warped forest. */
+    private List<BlockPos> clearings(BlockPos center, int range) {
+        List<BlockPos> found = new ArrayList<>();
+        for (int x = -range; x <= range; x += 3) {
+            for (int z = -range; z <= range; z += 3) {
+                BlockPos column = center.offset(x, 0, z);
+                if (!BlockSense.isReady(level, column)) {
+                    continue;
+                }
+                for (int y = 33; y < 118; y++) { // all the storeys of the Nether: it may lie far below him
+                    BlockPos pos = column.atY(y);
+                    if (level.getBlockState(pos.below()).is(Blocks.WARPED_NYLIUM) && BlockSense.isOpen(level, pos) && BlockSense.isOpen(level, pos.above()) && !barred.contains(pos)
+                            && level.getBiome(pos).is(Biomes.WARPED_FOREST)) {
+                        found.add(pos);
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
     private Hands.Walk travel(ServerLevel world, Place place) {
         if (fetchesWood()) {
             return Hands.Walk.MOVING;
@@ -446,7 +507,7 @@ public final class RaidJob extends TripJob {
         if (drop == null || companion.isStorageFull()) {
             return false;
         }
-        if (++collecting > 400 || trek.to(drop.blockPosition(), 1.0D) == Hands.Walk.STUCK) {
+        if (++collecting > 400 || companion.isInLava() || trek.to(drop.blockPosition(), 1.0D) == Hands.Walk.STUCK) {
             hopeless.add(drop.getId());
             collecting = 0;
         }
@@ -464,10 +525,15 @@ public final class RaidJob extends TripJob {
                 || order == Order.PEARLS && level.getBiome(companion.blockPosition()).is(Biomes.WARPED_FOREST);
     }
 
+    /** In the forest there are always others: it is not worth climbing down into the caves below it. */
+    private boolean isOnThisStorey(Mob mob) {
+        return camp == null || Math.abs(mob.getY() - companion.getY()) < 10.0D || companion.hasLineOfSight(mob);
+    }
+
     @Nullable
     private Mob nearest() {
         return level.getEntitiesOfClass(Mob.class, companion.getBoundingBox().inflate(SIGHT, 32.0D, SIGHT),
-                        mob -> order == Order.PEARLS ? mob instanceof EnderMan && mob.isAlive() && !companion.isFriend(mob) : companion.isGame(mob)).stream()
+                        mob -> order == Order.PEARLS ? mob instanceof EnderMan && mob.isAlive() && !companion.isFriend(mob) && isOnThisStorey(mob) : companion.isGame(mob)).stream()
                 // Whoever is down in some cave below his feet is a long way off.
                 .min(Comparator.comparingDouble(mob -> companion.distanceTo(mob) + (companion.hasLineOfSight(mob) ? 0.0D : 4.0D * Math.abs(mob.getY() - companion.getY())))).orElse(null);
     }
@@ -492,7 +558,7 @@ public final class RaidJob extends TripJob {
             }
             return waited < LONG_WAIT;
         }
-        if (order == Order.PEARLS && level.dimension() == Level.OVERWORLD && level.isDay() || companion.tickCount - lastLuck > (lastGain > 0 ? PATIENCE / 2 : PATIENCE)) {
+        if (order == Order.PEARLS && level.dimension() == Level.OVERWORLD && level.isDay() || companion.tickCount - lastLuck > (lastGain > 0 ? PATIENCE / 2 : PATIENCE) * (companion.isAlone() ? 2 : 1)) {
             return false;
         }
         goal = somewhereElse();
@@ -522,12 +588,16 @@ public final class RaidJob extends TripJob {
     @Nullable
     private BlockPos somewhereElse() {
         BlockPos feet = companion.blockPosition();
-        boolean forest = order == Order.PEARLS && level.dimension() == Level.NETHER;
+        if (order == Order.PEARLS && level.dimension() == Level.NETHER) {
+            List<BlockPos> ground = clearings(feet, 42);
+            ground.removeIf(pos -> pos.closerThan(feet, 14.0D) || isTooFarOut(pos));
+            return !ground.isEmpty() ? ground.get(companion.getRandom().nextInt(ground.size())) : camp != null && !camp.closerThan(feet, 12.0D) ? camp : null;
+        }
         for (int i = 0; i < 24; i++) {
             double angle = companion.getRandom().nextDouble() * Math.PI * 2.0D;
             double far = 20.0D + companion.getRandom().nextInt(24);
             BlockPos column = feet.offset((int) (Math.cos(angle) * far), 0, (int) (Math.sin(angle) * far));
-            if (!BlockSense.isReady(level, column) || isTooFarOut(column) || forest && i < 18 && !level.getBiome(column).is(Biomes.WARPED_FOREST)) {
+            if (!BlockSense.isReady(level, column) || isTooFarOut(column)) {
                 continue;
             }
             for (int off = 0; off <= 14; off++) {

@@ -2039,7 +2039,7 @@ public final class SelfTest {
         for (int i = 0; i < Integer.parseInt(System.getenv().getOrDefault("PLAYERS", "2")); i++) {
             var forest = nether ? null : level.findClosestBiome3d(biome -> biome.is(net.minecraft.tags.BiomeTags.IS_FOREST), new BlockPos(i * 1500, 64, 0), 3000, 32, 64);
             BlockPos feet = nether ? netherLand(new BlockPos(i * 1500, 64, 0)) : dryLand(forest == null ? new BlockPos(i * 1500, 64, 0) : forest.getFirst());
-            ServerPlayer owner = player(feet, "gamer" + i);
+            ServerPlayer owner = String.valueOf(System.getenv("PLAY_SCRIPT")).startsWith("nether-home") ? AdventureTest.member(feet, "gamer" + i) : player(feet, "gamer" + i);
             owner.setOnGround(true);
             CompanionEntity companion = hire(owner);
             companion.storage().addItem(new ItemStack(Items.IRON_PICKAXE));
@@ -2090,7 +2090,11 @@ public final class SelfTest {
         return level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, from);
     }
 
+    /** The keys of everything somebody has been told. */
+    static final Map<ServerPlayer, List<String>> TOLD = new HashMap<>();
+
     static void heard(ServerPlayer player, net.minecraft.network.chat.Component message) {
+        TOLD.computeIfAbsent(player, who -> new ArrayList<>()).add(message.toString().replaceAll("(?s).*key='naparnik\\.say\\.([a-z_]+)[^']*'.*", "$1"));
         Play play = PLAYS.get(player);
         if (play != null) {
             play.heard(message);

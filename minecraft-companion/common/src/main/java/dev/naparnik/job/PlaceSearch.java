@@ -18,6 +18,8 @@ import net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStr
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
 
+import net.minecraft.world.level.NoiseColumn;
+
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -137,14 +139,50 @@ final class PlaceSearch {
             int step = ring == 0 ? 0 : along % (2 * ring) - ring + 1;
             int x = switch (leg) { case 0 -> ring; case 1 -> -step; case 2 -> -ring; default -> step; };
             int z = switch (leg) { case 0 -> step; case 1 -> ring; case 2 -> -step; default -> -ring; };
-            for (int height = 72; height >= 40; height -= 16) {
-                BlockPos pos = new BlockPos(from.getX() + (ring == 0 ? 0 : x) * BIOME_STEP, height, from.getZ() + (ring == 0 ? 0 : z) * BIOME_STEP);
-                if (source.getNoiseBiome(QuartPos.fromBlock(pos.getX()), QuartPos.fromBlock(height), QuartPos.fromBlock(pos.getZ()), sampler).is(Biomes.WARPED_FOREST)) {
-                    found = pos;
-                    return true;
-                }
+            int blockX = from.getX() + (ring == 0 ? 0 : x) * BIOME_STEP;
+            int blockZ = from.getZ() + (ring == 0 ? 0 : z) * BIOME_STEP;
+            if (!isForest(source, blockX, blockZ)) {
+                continue;
+            }
+            if (barren == null) {
+                barren = new BlockPos(blockX, 72, blockZ);
+            }
+            BlockPos ground = ground(blockX, blockZ);
+            int around = 0;
+            for (int side4 = 0; side4 < 4 && ground != null; side4++) {
+                int nextX = blockX + (side4 == 0 ? 14 : side4 == 1 ? -14 : 0);
+                int nextZ = blockZ + (side4 == 2 ? 14 : side4 == 3 ? -14 : 0);
+                around += isForest(source, nextX, nextZ) && ground(nextX, nextZ) != null ? 1 : 0;
+            }
+            if (around >= 3) {
+                found = ground;
+                return true;
             }
         }
+        found = barren; // better than nothing
         return true;
+    }
+
+    /** The first forest of all, though there is only a sea of lava under it. */
+    @Nullable
+    private BlockPos barren;
+
+    private boolean isForest(BiomeSource source, int x, int z) {
+        return source.getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(64), QuartPos.fromBlock(z), sampler).is(Biomes.WARPED_FOREST);
+    }
+
+    /** Where one could stand there: the game knows the shape of the land before it makes it. */
+    @Nullable
+    private BlockPos ground(int x, int z) {
+        NoiseColumn column = level.getChunkSource().getGenerator().getBaseColumn(x, z, level, level.getChunkSource().randomState());
+        BlockPos best = null;
+        for (int y = 33; y < 112; y++) {
+            boolean floor = !column.getBlock(y - 1).isAir() && column.getBlock(y - 1).getFluidState().isEmpty();
+            if (floor && column.getBlock(y).isAir() && column.getBlock(y + 1).isAir() && column.getBlock(y + 2).isAir()
+                    && (best == null || Math.abs(y - from.getY()) < Math.abs(best.getY() - from.getY()))) {
+                best = new BlockPos(x, y, z);
+            }
+        }
+        return best;
     }
 }

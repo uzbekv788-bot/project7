@@ -46,6 +46,7 @@ final class ListTest {
         BlockPos b = feet.offset(26, 6, 26);
         SelfTest.level.getServer().getCommands().performPrefixedCommand(SelfTest.level.getServer().createCommandSourceStack().withLevel(SelfTest.level).withSuppressedOutput(),
                 "fillbiome " + a.getX() + " " + a.getY() + " " + a.getZ() + " " + b.getX() + " " + b.getY() + " " + b.getZ() + " minecraft:warped_forest");
+        SelfTest.fill(feet.offset(-22, -1, -22), feet.offset(22, -1, 22), Blocks.WARPED_NYLIUM.defaultBlockState());
         ServerPlayer owner = AdventureTest.golden(feet, "homebody");
         owner.setOnGround(true);
         CompanionEntity companion = SelfTest.hire(owner);

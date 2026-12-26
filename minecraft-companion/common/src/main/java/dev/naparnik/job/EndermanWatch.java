@@ -34,13 +34,13 @@ final class EndermanWatch {
             return;
         }
         RandomSource random = companion.getRandom();
-        delay = 60 + random.nextInt(80);
+        delay = 40 + random.nextInt(60);
         if (level.getDifficulty() == Difficulty.PEACEFUL || !level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)
                 || level.hasNearbyAlivePlayer(companion.getX(), companion.getY(), companion.getZ(), PLAYERS)) {
             return;
         }
         CompanionEntity.keepLoaded(level, companion.chunkPosition(), AWAKE);
-        if (level.getEntitiesOfClass(EnderMan.class, companion.getBoundingBox().inflate(48.0D), EnderMan::isAlive).size() >= CROWD) {
+        if (level.getEntitiesOfClass(EnderMan.class, companion.getBoundingBox().inflate(48.0D, 14.0D, 48.0D), EnderMan::isAlive).size() >= CROWD) {
             return;
         }
         for (int i = 0; i < 12; i++) {

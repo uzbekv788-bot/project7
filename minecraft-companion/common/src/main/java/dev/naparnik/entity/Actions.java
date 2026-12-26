@@ -142,7 +142,11 @@ public final class Actions {
     }
 
     private static void order(CompanionEntity companion, Order order, String phrase) {
-        companion.setOrder(order);
+        if (order == Order.FOLLOW) {
+            companion.breakOff();
+        } else {
+            companion.setOrder(order);
+        }
         companion.say(phrase, 0);
         companion.wit().answer(switch (order) {
             case FOLLOW -> Voice.NO_PROBLEM;

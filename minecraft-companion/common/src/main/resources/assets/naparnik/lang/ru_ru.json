@@ -255,6 +255,8 @@
   "naparnik.say.creeper.1": "Крипер рядом! Отойди!",
   "naparnik.say.through_portal.0": "Иду к тебе через портал! Торопишься, позови ещё раз.",
   "naparnik.say.bring_across.0": "Набрал! Несу тебе через портал.",
+  "naparnik.say.so_far.0": "Держи, вот что я успел добыть: %s",
+  "naparnik.say.nothing_yet.0": "Прости, пока ничего не добыл. Отправь меня снова, и я продолжу.",
   "naparnik.say.back_to_work.0": "Возвращаюсь в портал, копать дальше.",
   "naparnik.say.called.0": "Я тут!",
   "naparnik.say.called.1": "Уже бегу!",

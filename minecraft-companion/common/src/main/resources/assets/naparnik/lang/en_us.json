@@ -255,6 +255,8 @@
   "naparnik.say.creeper.1": "Creeper nearby! Step back!",
   "naparnik.say.through_portal.0": "Coming to you through the portal! In a hurry? Call me again.",
   "naparnik.say.bring_across.0": "Got it! I'm bringing it to you through the portal.",
+  "naparnik.say.so_far.0": "Here, that's what I've got so far: %s",
+  "naparnik.say.nothing_yet.0": "Sorry, I haven't got any of it yet. Send me again and I'll carry on.",
   "naparnik.say.back_to_work.0": "Back through the portal, there is more to dig.",
   "naparnik.say.called.0": "Here I am!",
   "naparnik.say.called.1": "Coming!",

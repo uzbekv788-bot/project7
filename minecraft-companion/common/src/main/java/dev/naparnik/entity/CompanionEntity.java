@@ -114,6 +114,10 @@ public class CompanionEntity extends PlatformCompanion {
     /** What he has got for the owner, who is in another world. */
     private final java.util.Map<Item, Integer> parcel = new java.util.LinkedHashMap<>();
     private boolean delivering;
+    /** The owner has called him back before he was done. */
+    private boolean brokenOff;
+    /** Set while the superclass is still being built: no initial value here. */
+    private WorkGoal work;
     /** The world to go on working in once he has delivered it. */
     private String workplace = "";
     /** What he wants to do there. */
@@ -240,7 +244,8 @@ public class CompanionEntity extends PlatformCompanion {
         goalSelector.addGoal(3, new CallOwnerGoal(this));
         goalSelector.addGoal(4, new PickupGoal(this));
         goalSelector.addGoal(5, new LeadHomeGoal(this));
-        goalSelector.addGoal(5, new WorkGoal(this));
+        work = new WorkGoal(this);
+        goalSelector.addGoal(5, work);
         goalSelector.addGoal(6, new FollowOwnerGoal(this));
         goalSelector.addGoal(7, new ExploreGoal(this));
         goalSelector.addGoal(8, new FidgetGoal(this));
@@ -482,6 +487,7 @@ public class CompanionEntity extends PlatformCompanion {
         goingBack = false;
         parcel.clear();
         delivering = false;
+        brokenOff = false;
         anchor = blockPosition();
         targetY = Integer.MIN_VALUE;
         errand = null;
@@ -895,16 +901,34 @@ public class CompanionEntity extends PlatformCompanion {
         if (owner == null || owner.level() == level() || delivering) {
             return delivering;
         }
-        if (!Companions.leaveFor(this, owner.serverLevel(), false)) {
-            return false;
+        boolean onFoot = Companions.leaveFor(this, owner.serverLevel(), false);
+        carry(things);
+        if (onFoot) {
+            say("bring_across", 0);
         }
-        delivering = true;
+        return true; // if there is no portal he could walk to, he is fetched, see Companions.stayTogether
+    }
+
+    private void carry(Map<Item, Integer> things) {
         parcel.clear();
         parcel.putAll(things);
+        delivering = true;
         workplace = level().dimension().location().toString();
-        say("bring_across", 0);
         Companions.track(this);
-        return true;
+    }
+
+    /** The owner wants him back right now: he comes with whatever he has got until then, or says that it is nothing. */
+    public void breakOff() {
+        boolean errand = order().isTrip() && order() != Order.GUIDE;
+        Map<Item, Integer> things = delivering ? new java.util.LinkedHashMap<>(parcel) : errand ? work.spoils() : Map.of();
+        boolean hunting = order() == Order.PEARLS || order() == Order.RODS || order() == Order.POWDER || order() == Order.PROSPECT;
+        setOrder(Order.FOLLOW);
+        if (!things.isEmpty()) {
+            carry(things);
+            brokenOff = true;
+        } else if (hunting) {
+            say("nothing_yet", 0);
+        }
     }
 
     /** Just out of a portal. */
@@ -921,6 +945,8 @@ public class CompanionEntity extends PlatformCompanion {
             return;
         }
         delivering = false;
+        String phrase = brokenOff ? "so_far" : "prospect_brought";
+        brokenOff = false;
         net.minecraft.network.chat.MutableComponent list = Component.empty();
         parcel.forEach((item, count) -> {
             int given = Companions.handOver(this, owner, stack -> stack.is(item), count);
@@ -930,7 +956,7 @@ public class CompanionEntity extends PlatformCompanion {
             }
         });
         parcel.clear();
-        say(list.getSiblings().isEmpty() ? "prospect_no_room" : "prospect_brought", 0, list);
+        say(list.getSiblings().isEmpty() ? "prospect_no_room" : phrase, 0, list);
         wit.say(Voice.HI);
         boolean more = order() == Order.PROSPECT && (errand == null || errand.isEndless() || !errand.isComplete(hands));
         if (order() == Order.PROSPECT && errand != null && !errand.isEndless() && !more) {
@@ -1841,6 +1867,7 @@ public class CompanionEntity extends PlatformCompanion {
             }
         }
         if (delivering) {
+            tag.putBoolean("BrokenOff", brokenOff);
             CompoundTag things = new CompoundTag();
             parcel.forEach((item, count) -> things.putInt(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString(), count));
             tag.put("Parcel", things);
@@ -1916,6 +1943,7 @@ public class CompanionEntity extends PlatformCompanion {
         place = dev.naparnik.job.Place.byName(tag.getString("Place"));
         destination = place == null || !tag.contains("Destination") ? null : BlockPos.of(tag.getLong("Destination"));
         delivering = tag.contains("Parcel");
+        brokenOff = tag.getBoolean("BrokenOff");
         parcel.clear();
         if (delivering) {
             CompoundTag things = tag.getCompound("Parcel");

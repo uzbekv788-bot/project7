@@ -1237,6 +1237,11 @@ public final class ProspectJob implements Job {
         return ItemSense.isMined(stack) || stack.is(Items.GUNPOWDER) || stack.is(Items.BLAZE_ROD) || stack.is(Items.ENDER_PEARL);
     }
 
+    @Override
+    public Map<Item, Integer> spoils() {
+        return parcel();
+    }
+
     private Map<Item, Integer> parcel() {
         Map<Item, Integer> things = new LinkedHashMap<>();
         int coal = OreList.carried(OreKind.COAL, hands);
