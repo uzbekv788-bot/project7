@@ -448,10 +448,33 @@ public final class Film {
             {Move.SUNDER, Move.RIME, Move.WINTERWHEEL},
     };
 
+    /** FILM_SET=sword: with the Blade of Olympus. FILM_SET=blades: with the Blades of Chaos. */
+    private static final Move[][] SWORDS = {
+            {Move.SEVER, Move.REND, Move.GYRE, Move.VERDICT},
+            {Move.REND, Move.SEVER, Move.SOAR, Move.DOWNFALL},
+    };
+    private static final Move[][] BLADES = {
+            {Move.STAB, Move.WHIRL, Move.WHEEL, Move.RING, Move.WHEELS, Move.RINGS},
+            {Move.HAMMER, Move.HAMMER_LEFT, Move.SKYFALL},
+            {Move.RISE, Move.WHEEL, Move.PLUME},
+            {Move.FLURRY},
+            {Move.CYCLONE},
+    };
+
+    private static Move[][] combos() {
+        return switch (System.getenv().getOrDefault("FILM_SET", "axe")) {
+            case "sword" -> SWORDS;
+            case "blades" -> BLADES;
+            default -> COMBOS;
+        };
+    }
+
     /** The combinations his owner has played, seen from behind as in the game. FILM_DOLLS=0: nobody there; FILM_YAW: from another side. */
     private static void axeCombos(Minecraft minecraft, int t) throws Exception {
+        Move[][] ALL = combos();
+        boolean sword = ALL == SWORDS;
         int first = Integer.parseInt(System.getenv().getOrDefault("FILM_FROM", "0"));
-        int last = Math.min(COMBOS.length, Integer.parseInt(System.getenv().getOrDefault("FILM_TO", "99")));
+        int last = Math.min(ALL.length, Integer.parseInt(System.getenv().getOrDefault("FILM_TO", "99")));
         boolean dolls = !System.getenv().getOrDefault("FILM_DOLLS", "1").equals("0");
         double side = Double.parseDouble(System.getenv().getOrDefault("FILM_YAW", "194"));
         int at = 12;
@@ -466,6 +489,9 @@ public final class Film {
                     DOLLS.clear();
                     kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 0.5D, 180.0F, 0.0F);
                     kratos.setTarget(null);
+                    if (sword) {
+                        kratos.enrage(level);
+                    }
                     if (dolls) {
                         doll(level, EntityType.ZOMBIE, 0.0D, -2.2D, 60.0F);
                         doll(level, EntityType.HUSK, 1.7D, -2.6D, 42.0F);
@@ -474,8 +500,8 @@ public final class Film {
                     }
                 });
             }
-            int begins = at + 6;
-            for (Move move : COMBOS[i]) {
+            int begins = at + (sword ? 25 : 6);
+            for (Move move : ALL[i]) {
                 if (t == begins) {
                     KratosMod.LOG.info("FILM {} from {}", move, t);
                     kratos(minecraft, (level, kratos) -> {

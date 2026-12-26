@@ -9,7 +9,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 
 /**
- * Lets one hear the axe, on the server. A great move has a recording of its own, which breaks off if the move does; with all others each
+ * Lets one hear the axe and the blades, on the server. A great move has a recording of its own, which breaks off if the move does; with all others each
  * blow sounds for itself.
  */
 final class Edge {
@@ -18,9 +18,13 @@ final class Edge {
             SoundEvents.TRIDENT_THROW, SoundEvents.TRIDENT_RETURN, SoundEvents.TRIDENT_THUNDER, SoundEvents.TRIDENT_RIPTIDE_2, SoundEvents.TRIDENT_RIPTIDE_3, SoundEvents.GENERIC_EXPLODE,
             SoundEvents.ELYTRA_FLYING, SoundEvents.PLAYER_BREATH, SoundEvents.ARMOR_EQUIP_NETHERITE);
 
+    /** The same for fire and chains. */
+    private static final Set<SoundEvent> BURNING = Set.of(SoundEvents.CHAIN_PLACE, SoundEvents.PLAYER_ATTACK_SWEEP, SoundEvents.GENERIC_EXPLODE, SoundEvents.TRIDENT_THROW);
+
     private final KratosEntity kratos;
     private Move ringing = Move.NONE;
     private int nextSlam;
+    private int nextLash;
 
     Edge(KratosEntity kratos) {
         this.kratos = kratos;
@@ -28,7 +32,7 @@ final class Edge {
 
     /** Whether a noise of the game's own is not to be heard with this move. */
     static boolean replaces(Move move, SoundEvent sound) {
-        return Steel.RECORDED && move.axe() && INSTEAD.contains(sound);
+        return Steel.RECORDED && (move.fist() ? INSTEAD.contains(sound) : (move.strikes.length > 0 || move.chained()) && BURNING.contains(sound));
     }
 
     /**
@@ -47,6 +51,10 @@ final class Edge {
             play(steel, 1.0F);
         } else if (next == Move.RECALL) {
             play(Steel.RETURN, 1.0F);
+        } else if (next == Move.SUMMON) {
+            play(Steel.SUMMON, 1.0F);
+        } else if (next.chained()) {
+            play(Steel.LASH, 1.0F);
         }
     }
 
@@ -55,6 +63,9 @@ final class Edge {
 
     /** At every tick of a move: the blows that fall in a moment. Several into the ground in a row are one. */
     void tick(Move move, int tick) {
+        if (Steel.RECORDED && !move.axe()) {
+            burn(move, tick);
+        }
         if (!Steel.RECORDED || !move.axe() || Steel.of(move) != null) {
             return;
         }
@@ -70,6 +81,19 @@ final class Edge {
         for (Move.Strike strike : move.strikes) {
             if (strike.from() > 0 && tick == Math.max(1, strike.from() - 1) && !buries(move, strike)) {
                 play(strike.power() >= 1.4F ? Steel.HEAVE : Steel.SWING, 1.0F);
+            }
+        }
+    }
+
+    /** The blades: a whoosh of fire for every blow, but not for each of two that fall at once. */
+    private void burn(Move move, int tick) {
+        for (Move.Strike strike : move.strikes) {
+            if (strike.impact() >= 0 && tick == Math.max(1, strike.impact() - 1) && kratos.tickCount >= nextSlam) {
+                nextSlam = kratos.tickCount + 12;
+                play(move.sword() ? Steel.GLORY : Steel.CRASH, 1.0F);
+            } else if (strike.from() > 0 && tick == Math.max(1, strike.from() - 1) && kratos.tickCount >= nextLash) {
+                nextLash = kratos.tickCount + 3;
+                play(move.sword() ? Steel.SWORD : strike.power() >= 1.2F ? Steel.LASH : Steel.BLADE, 1.0F);
             }
         }
     }

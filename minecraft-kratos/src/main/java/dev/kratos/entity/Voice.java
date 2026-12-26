@@ -9,14 +9,14 @@ import java.util.Locale;
  */
 public enum Voice {
     /** A short one with a light blow, a deeper one with a heavy blow, a roar with the greatest. */
-    LIGHT(8, 1.0F),
-    HEAVY(14, 1.2F),
+    LIGHT(10, 1.0F),
+    HEAVY(17, 1.2F),
     RAGE(27, 1.6F),
     ROAR(36, 2.2F),
     /** For seconds on end: when his rage breaks out, and now and then with the greatest of his blows. */
     CRY(39, 2.8F),
     /** A leap, a throw, a chain on its way. */
-    EFFORT(8, 0.9F),
+    EFFORT(10, 0.9F),
     /** Somebody comes apart in his hands: what he shouts, and what one hears of the other. */
     TEAR(37, 1.6F),
     FLESH(16, 1.3F),

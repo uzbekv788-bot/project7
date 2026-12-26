@@ -61,7 +61,7 @@ for name, ticks in re.findall(r'^    ([A-Z]+)\((\d+), [\d.]+F\)', open(JAVA.repl
         trouble.append('%s lasts %.1f ticks and Steel.java says %s' % (name, longest, ticks))
     for i, take in enumerate(takes):
         ogg(take, 'axe_' + key + str(i + 1))
-    sounds['axe.' + key] = {'subtitle': 'subtitles.kratos.' + (key if name in RUNES else 'axe'), 'sounds': [{'name': 'kratos:axe_' + key + str(i + 1), 'attenuation_distance': 24} for i in range(len(takes))]}
+    sounds['axe.' + key] = {'subtitle': 'subtitles.kratos.' + (key if name in RUNES else 'blades' if name in ('BLADE', 'LASH', 'CRASH') else 'olympus' if name in ('SWORD', 'GLORY', 'SUMMON') else 'axe'), 'sounds': [{'name': 'kratos:axe_' + key + str(i + 1), 'attenuation_distance': 24} for i in range(len(takes))]}
 with open(os.path.join(OUT, 'sounds.json'), 'w', encoding='utf-8') as f:
     json.dump(sounds, f, indent=1)
 print(len(sounds), 'sounds,', sum(len(s['sounds']) for s in sounds.values()), 'recordings')

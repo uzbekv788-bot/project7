@@ -82,6 +82,8 @@ public class KratosEntity extends TamableAnimal {
     public static final double SHOULDER = 1.55D * SIZE;
     /** From his shoulder to the head of the axe. */
     public static final double AXE_REACH = 2.6D;
+    /** Which move it is, how short he takes the chains (five bits), and how many there have been. */
+    private static final int SHIFT = Move.BITS + 5;
     public static final double THROW_RANGE = 22.0D;
     /** More than snow alone can do: whoever has so many ticks of frost in him is a block of ice. */
     public static final int ICE = 200;
@@ -99,7 +101,7 @@ public class KratosEntity extends TamableAnimal {
     /** So much of it boils over. */
     public static final int FULL = 1000;
     /** So long he is in a rage. */
-    public static final int RAGE_TICKS = 260;
+    public static final int RAGE_TICKS = 300;
     private int fury;
     private int rageLeft;
     private int blowAt;
@@ -317,6 +319,11 @@ public class KratosEntity extends TamableAnimal {
         return entityData.get(DRAWN);
     }
 
+    /** The rage has burnt out: he ends the blow he has begun, and that is that. */
+    public boolean isSpent() {
+        return rageLeft <= 0;
+    }
+
     public boolean isRaging() {
         return entityData.get(RAGING);
     }
@@ -363,7 +370,7 @@ public class KratosEntity extends TamableAnimal {
         if (move.runic()) {
             runicRest = move.ticks + 70;
         }
-        if (move.axe() != hasAxe() && (move.axe() || move.strikes.length > 0 || move.chained())) {
+        if (!move.sword() && move.axe() != hasAxe() && (move.axe() || move.strikes.length > 0 || move.chained())) {
             entityData.set(AXE, move.axe());
         }
         if (!isDrawn()) {
@@ -375,12 +382,12 @@ public class KratosEntity extends TamableAnimal {
             turning = 0.0F;
         }
         goal = move == Move.SHOUT ? heading : yaw;
-        leap = getTarget() == null || move == Move.ROLL ? move.leap() : Mth.clamp(distanceTo(getTarget()) - (move == Move.SKYFALL ? 2.6D : move.axe() ? 2.0D : 4.7D), 0.0D, move.leap());
+        leap = getTarget() == null || move == Move.ROLL ? move.leap() : Mth.clamp(distanceTo(getTarget()) - (move == Move.SKYFALL ? 2.6D : move.fist() ? 2.0D : 4.7D), 0.0D, move.leap());
         // The blade is to come down on the enemy, not behind him.
         double fit = getTarget() == null ? 1.0D : (distanceTo(getTarget()) - leap - 0.45D) / (1.1D * (reach() - BLADE));
         int taken = Math.round((float) (Mth.clamp(fit, move.shortest(), 1.0D) - 0.5D) * 62.0F);
-        int number = (entityData.get(MOVE) >>> 11) + 1 & 0x1FFFFF;
-        entityData.set(MOVE, number << 11 | taken << Move.BITS | move.ordinal());
+        int number = (entityData.get(MOVE) >>> SHIFT) + 1 & 0xFFFFF;
+        entityData.set(MOVE, number << SHIFT | taken << Move.BITS | move.ordinal());
         edge.turn(move, moveTick);
         moveTick = 0;
         struck.clear();
@@ -1203,7 +1210,7 @@ public class KratosEntity extends TamableAnimal {
             edge.tick(move, moveTick);
             for (int i = 0; i < move.strikes.length; i++) {
                 Move.Strike strike = move.strikes[i];
-                if (move.axe() && moveTick == strike.from() - 1) {
+                if (move.fist() && moveTick == strike.from() - 1) {
                     lunge(move);
                 }
                 if (moveTick == Math.max(1, strike.from() - 2)) {
@@ -1219,7 +1226,7 @@ public class KratosEntity extends TamableAnimal {
                         smash(level, move);
                     }
                     noise(SoundEvents.PLAYER_ATTACK_SWEEP, heavy ? 1.0F : 0.8F, heavy ? 0.45F : 0.68F);
-                    noise(move.axe() ? SoundEvents.PLAYER_HURT_FREEZE : SoundEvents.FIRECHARGE_USE, heavy ? 0.5F : 0.22F, heavy ? 0.55F : 0.85F);
+                    noise(move.fist() ? SoundEvents.PLAYER_HURT_FREEZE : SoundEvents.FIRECHARGE_USE, heavy ? 0.5F : 0.22F, heavy ? 0.55F : 0.85F);
                 }
                 if (moveTick >= strike.from() && moveTick <= strike.to()) {
                     cut(move, strike, i);
@@ -1241,7 +1248,7 @@ public class KratosEntity extends TamableAnimal {
         if (target == null || move.leap() > 0.0D || !onGround() || move == Move.THAMUR) {
             return;
         }
-        double far = distanceTo(target) - target.getBbWidth() / 2.0D - 1.35D;
+        double far = distanceTo(target) - target.getBbWidth() / 2.0D - (move.sword() ? 2.1D : 1.35D);
         Vec3 way = target.position().subtract(position()).multiply(1.0D, 0.0D, 1.0D).normalize();
         if (far > 0.15D && far < 3.0D && floorAhead(way, far)) {
             setDeltaMovement(way.x * Math.min(0.55D, far * 0.36D), getDeltaMovement().y, way.z * Math.min(0.55D, far * 0.36D));
@@ -1251,7 +1258,7 @@ public class KratosEntity extends TamableAnimal {
 
     private void stopMove() {
         edge.turn(Move.NONE, moveTick);
-        entityData.set(MOVE, ((entityData.get(MOVE) >>> 11) + 1 & 0x1FFFFF) << 11 | 31 << Move.BITS);
+        entityData.set(MOVE, ((entityData.get(MOVE) >>> SHIFT) + 1 & 0xFFFFF) << SHIFT | 31 << Move.BITS);
         moveTick = 0;
         ejectPassengers();
     }
@@ -1288,17 +1295,17 @@ public class KratosEntity extends TamableAnimal {
         for (int hand = -1; hand <= 1; hand += 2) {
             for (int i = 0; i < 6; i++) {
                 float tick = moveTick - 1 + (i + 0.5F) / 6.0F;
-                if (move.axe() ? hand < 0 && !fists : move.path(hand, tick).z < 0.16D) {
+                if (move.fist() ? hand < 0 && !fists : move.path(hand, tick).z < 0.16D) {
                     continue;
                 }
                 float yaw = Mth.lerp((i + 0.5F) / 6.0F, headingBefore, heading);
-                Vec3 tip = move.axe() ? shoulder.add(edge(move, hand, tick, yaw, fists)) : position().add(tip(move, hand, tick, yaw));
+                Vec3 tip = move.fist() ? shoulder.add(edge(move, hand, tick, yaw, fists)) : position().add(tip(move, hand, tick, yaw));
                 for (LivingEntity enemy : level().getEntitiesOfClass(LivingEntity.class, new AABB(shoulder, tip).inflate(1.0D), this::mayHit)) {
                     AABB body = enemy.getBoundingBox().inflate(0.4D, 0.5D, 0.4D);
                     int key = enemy.getId() * 16 + number;
                     if (!struck.contains(key) && (body.contains(shoulder) || body.clip(shoulder, tip).isPresent()) && hasLineOfSight(enemy)) {
                         struck.add(key);
-                        sweep = move.axe() && !fists ? edge(move, hand, tick + 0.25F, yaw, false).subtract(edge(move, hand, tick - 0.25F, yaw, false)).normalize() : null;
+                        sweep = move.fist() && !fists ? edge(move, hand, tick + 0.25F, yaw, false).subtract(edge(move, hand, tick - 0.25F, yaw, false)).normalize() : null;
                         strike(enemy, strike);
                         sweep = null;
                     }
@@ -1328,8 +1335,12 @@ public class KratosEntity extends TamableAnimal {
     private void strike(LivingEntity enemy, Move.Strike strike) {
         enemy.invulnerableTime = 0;
         float power = power() * strike.power();
-        boolean cold = move().axe();
-        if (cold) {
+        boolean sword = move().sword();
+        boolean cold = move().fist();
+        if (sword) { // nothing that dies like others do stands up to that; the great ones feel it as well
+            power = enemy.getMaxHealth() <= 100.0F ? Math.max(power, enemy.getMaxHealth() * 4.0F + 40.0F) : power * 2.5F;
+            enemy.setTicksFrozen(0);
+        } else if (cold) {
             power *= enemy.fireImmune() ? 1.6F : 1.0F; // those who are at home in the fire hate it
             if (enemy.canFreeze() && enemy.getTicksFrozen() < ICE) {
                 enemy.setTicksFrozen(Math.min(ICE, enemy.getTicksFrozen() + 70));
@@ -1377,10 +1388,14 @@ public class KratosEntity extends TamableAnimal {
                 }
             }
             if (cold) {
-                splinters(level, spot, move().blue() ? 5 : 2, sweep == null ? Vec3.ZERO : sweep.scale(0.2D), 0.11D);
+                splinters(level, spot, sword ? 1 : move().blue() ? 5 : 2, sweep == null ? Vec3.ZERO : sweep.scale(0.2D), 0.11D);
                 level.sendParticles(KratosMod.MIST.get(), spot.x, spot.y, spot.z, 0, away.x, 0.2D, away.z, 0.10D);
-                if (move().blue()) {
-                    ice(level, IceOptions.FLASH, spot, Vec3.ZERO, 1.0F, 0.0F, 0.0F, 0);
+                if (sword) {
+                    level.sendParticles(ParticleTypes.FLAME, spot.x, spot.y, spot.z, 7, 0.2D, 0.3D, 0.2D, 0.07D);
+                    level.sendParticles(KratosMod.LICK.get(), spot.x, spot.y, spot.z, 6, 0.25D, 0.35D, 0.25D, 0.05D);
+                }
+                if (sword || move().blue()) {
+                    ice(level, IceOptions.FLASH, spot, Vec3.ZERO, sword ? 1.5F : 1.0F, 0.0F, 0.0F, 0);
                 }
                 if (enemy.isDeadOrDying()) {
                     slice(level, enemy);
@@ -1442,6 +1457,10 @@ public class KratosEntity extends TamableAnimal {
             return; // not through walls
         }
         double wide = 1.7D + strike.power() * 0.75D + 0.2D * bladeLevel();
+        if (move.sword()) {
+            glory(level, spot, wide + 0.8D, strike);
+            return;
+        }
         if (move.axe()) {
             glacier(level, spot, wide, strike.power());
             if (strike.lifts()) {
@@ -1482,11 +1501,40 @@ public class KratosEntity extends TamableAnimal {
                 level.sendParticles(KratosMod.LICK.get(), spot.x + Math.cos(turn) * 0.6D, spot.y + 0.2D, spot.z + Math.sin(turn) * 0.6D, 0, Math.cos(turn), 0.15D + 0.3D * random.nextDouble(), Math.sin(turn), 0.16D + 0.08D * random.nextDouble());
             }
         }
-        if (strike.ahead() < 3.5D) {
+        if (strike.ahead() < 3.5D && !Steel.RECORDED) {
             throat.sound(Voice.BLAST); // the others of a row follow so close that one hears a single one
         }
         noise(SoundEvents.GENERIC_EXPLODE, (0.35F + 0.2F * strike.power()) * (Voice.RECORDED ? 0.4F : 1.0F), 1.3F);
         noise(SoundEvents.BLAZE_SHOOT, 0.7F, 0.6F);
+    }
+
+    /** Where the great sword comes down the ground bursts into white light, and whoever stands there with it. */
+    private void glory(ServerLevel level, Vec3 spot, double wide, Move.Strike strike) {
+        for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(spot, spot).inflate(wide, 2.4D, wide), this::mayHit)) {
+            sweep = enemy.position().subtract(spot).multiply(1.0D, 0.0D, 1.0D).normalize().add(0.0D, 0.5D, 0.0D);
+            strike(enemy, strike);
+            sweep = null;
+        }
+        Vec3 low = spot.add(0.0D, 0.12D, 0.0D);
+        ice(level, IceOptions.FLASH, spot.add(0.0D, 0.7D, 0.0D), Vec3.ZERO, 4.6F, 0.0F, 0.0F, 0);
+        for (int i = 0; i < 3; i++) {
+            ice(level, IceOptions.RING, low, Vec3.ZERO, 2.6F + 1.7F * i, 90.0F, 0.0F, 2 * i);
+        }
+        for (int i = 0; i < 30; i++) { // sparks of it, to all sides and up
+            double turn = Math.PI * 2.0D * random.nextDouble();
+            double up = random.nextDouble();
+            double fast = 0.25D + 0.45D * random.nextDouble();
+            level.sendParticles(ParticleTypes.FLAME, low.x, low.y + 0.2D, low.z, 0, Math.cos(turn) * (1.0D - 0.5D * up), up, Math.sin(turn) * (1.0D - 0.5D * up), fast);
+        }
+        for (int i = 0; i < 24; i++) {
+            double turn = Math.PI * 2.0D * i / 24.0D;
+            level.sendParticles(KratosMod.LICK.get(), low.x + Math.cos(turn) * 0.8D, low.y, low.z + Math.sin(turn) * 0.8D, 0, Math.cos(turn), 0.25D + 0.4D * random.nextDouble(), Math.sin(turn), 0.20D + 0.10D * random.nextDouble());
+        }
+        net.minecraft.world.level.block.state.BlockState ground = level.getBlockState(net.minecraft.core.BlockPos.containing(spot.x, spot.y - 0.3D, spot.z));
+        if (!ground.isAir()) {
+            level.sendParticles(new net.minecraft.core.particles.BlockParticleOption(ParticleTypes.BLOCK, ground), low.x, low.y, low.z, 70, 1.3D, 0.2D, 1.3D, 0.3D);
+        }
+        mist(level, low, 14, 1.6D, 0.22D);
     }
 
     /** The ground freezes round the axe, and spikes of ice shoot out of it. */
@@ -1903,7 +1951,7 @@ public class KratosEntity extends TamableAnimal {
     private void tickRage(ServerLevel level) {
         LivingEntity enemy = getTarget();
         if (isRaging()) {
-            fury = FULL * rageLeft / RAGE_TICKS;
+            fury = FULL * Math.max(0, rageLeft) / RAGE_TICKS;
             clearFire();
             for (net.minecraft.world.effect.MobEffectInstance effect : List.copyOf(getActiveEffects())) {
                 if (!effect.getEffect().isBeneficial()) {
@@ -1913,7 +1961,7 @@ public class KratosEntity extends TamableAnimal {
             if (tickCount % 5 == 0 && getHealth() < getMaxHealth()) {
                 heal(2.0F);
             }
-            if (--rageLeft <= 0 || rageLeft < RAGE_TICKS - 100 && calm > 50) {
+            if ((--rageLeft <= 0 || rageLeft < RAGE_TICKS - 100 && calm > 50) && !move().sword()) { // the blow he has begun he ends
                 rageLeft = 0;
                 fury = 0;
                 entityData.set(RAGING, false);
@@ -1957,7 +2005,9 @@ public class KratosEntity extends TamableAnimal {
         gripRest = 0;
         throat.hush();
         throat.cry(true);
-        begin(Move.SHOUT, getYRot());
+        begin(Move.SUMMON, getYRot());
+        ice(level, IceOptions.FLASH, position().add(0.0D, 1.2D, 0.0D), Vec3.ZERO, 4.0F, 0.0F, 0.0F, 7);
+        ice(level, IceOptions.RING, position().add(0.0D, 0.15D, 0.0D), Vec3.ZERO, 4.4F, 90.0F, 0.0F, 7);
         noise(SoundEvents.BLAZE_SHOOT, 1.0F, 0.5F);
         noise(SoundEvents.GENERIC_EXPLODE, 0.6F, 0.7F);
         level.sendParticles(KratosMod.BLAZE.get(), getX(), getY() + 0.6D, getZ(), 7, 0.7D, 0.3D, 0.7D, 0.05D);
@@ -2032,7 +2082,7 @@ public class KratosEntity extends TamableAnimal {
             throat.remark(Voice.THOUGHT, 0.25F);
         }
         if (calm == 8 && killsInARow >= 4) {
-            begin(Move.SHOUT, getYRot());
+            begin(isRaging() ? Move.SUMMON : Move.SHOUT, getYRot()); // in triumph, with what he has in his hands
             killsInARow = 0;
             return;
         }
@@ -2449,6 +2499,13 @@ public class KratosEntity extends TamableAnimal {
             if (hooked() != null && hookBackAt < 0 && tickCount - clientStart >= hookFlight()) {
                 Vec3 at = hooked().getBoundingBox().getCenter();
                 level().addParticle(KratosMod.LICK.get(), at.x, at.y, at.z, 0.0D, 0.03D, 0.0D);
+            }
+            return;
+        }
+        if (clientMove.sword() || isRaging() && tickCount - ragedAt > 8) { // it smokes with the light of the sky
+            Vec3 way = blade(1, tickCount).way.scale(clientMove.sword() ? 1.4D + 2.0D * random.nextDouble() : 0.9D);
+            if (random.nextInt(clientMove.sword() ? 3 : 7) == 0) {
+                level().addParticle(new IceOptions(IceOptions.FLASH, 0.18F + 0.24F * random.nextFloat(), 0.0F, 0.0F, 0), getX() + way.x, getY() + SHOULDER + way.y, getZ() + way.z, 0.0D, 0.0D, 0.0D);
             }
             return;
         }

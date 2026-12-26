@@ -273,7 +273,34 @@ public enum Move {
     HOOK(70, 1, "0 30 -8 0; 70 30 -8 0", "0 -100 -20 0; 70 -110 -20 0", "0 28 40 0 0 0 4.5 0 -7 0 6 0; 3 34 -40 0 0 0 5.4 0 -8 0 9 0; 70 34 -40 0 0 0 5.4 0 -8 0 9 0"),
     /** Both blades up, in triumph. */
     SHOUT(34, 26, "0 60 -10 .04; 4 80 10 .22; 8 62 48 .42; 11 46 62 .46; 16 40 60 .44; 21 46 62 .44; 25 70 34 .22; 29 70 0 .04; 34 60 -6 0", null,
-            "0 24 0 0 0 0 4 0 -6 0 5 0; 5 6 0 0 0 0 2.4 0 -5 0 5 0; 10 -20 0 0 0 0 .2 0 -5 0 5 0; 21 -18 0 0 0 0 .3 0 -5 0 5 0; 27 10 0 0 0 0 2.6 0 -6 0 5 0; 34 28 0 0 0 0 4.5 0 -7 0 6 0");
+            "0 24 0 0 0 0 4 0 -6 0 5 0; 5 6 0 0 0 0 2.4 0 -5 0 5 0; 10 -20 0 0 0 0 .2 0 -5 0 5 0; 21 -18 0 0 0 0 .3 0 -5 0 5 0; 27 10 0 0 0 0 2.6 0 -6 0 5 0; 34 28 0 0 0 0 4.5 0 -7 0 6 0"),
+
+    // ---------------------------------------------------------------- the Blade of Olympus, while he rages
+    /** The blades cross, it grows bright, and the great sword is in his hand. */
+    SUMMON(24, 17, "0 40 -10 -.5; 4 -34 24 -.65; 7 20 -46 -.85; 9.5 58 0 -1; 12.5 40 60 -1; 17 34 76 -1; 24 46 34 -.75",
+            "0 -60 -20 -.3; 4 34 24 -.65; 8 -50 -30 -.7; 13 -86 -34 -.85; 18 -90 -40 -.8; 24 -110 -20 0",
+            "0 28 10 0 0 0 4.5 0 -7 0 6 0; 4 42 -6 0 0 0 7.6 0 -7 0 7 0; 8 32 26 3 0 0 6 0 -8 0 8 0; 12 -4 16 0 0 0 2.2 0 -8 0 8 0; 17 -11 8 0 0 0 1.6 0 -8 0 8 0; 24 24 10 0 0 0 4.2 0 -7 0 7 0"),
+    /** From above his right shoulder down to the left, with a long step. */
+    SEVER(14, 9, "0 40 40 -.8; 2.4 98 46 -.9; 4 72 26 -1; 5 20 4 -1; 6 -42 -12 -1; 7.5 -88 -18 -1; 10 -98 -16 -.9; 14 -84 -8 -.8",
+            "0 -60 -20 -.4; 2.5 -36 14 -.65; 6 -112 12 -.75; 14 -104 -8 -.5",
+            "0 28 10 0 0 0 4.5 0 -7 0 6 0; 2.4 18 52 4 8 0 3.8 0 -7 0 4 1.8; 5 32 2 0 -4 0 5.6 0 -8 0 9 0; 7 40 -46 -5 -14 0 6.8 0 -10 0 11 0; 10 36 -48 -5 -12 0 6.2 0 -10 0 11 0; 14 28 -30 -3 0 0 5 0 -7 0 8 0", s(3, 7, 1.4F)),
+    /** And back again, from below and out to the right. */
+    REND(14, 9, "0 -80 -8 -.85; 2.4 -114 -22 -.9; 4 -72 -14 -1; 5 -10 2 -1; 6 52 22 -1; 7.5 102 40 -1; 10 112 42 -.9; 14 80 34 -.8",
+            "0 -100 -10 -.5; 3 -70 -14 -.6; 6.5 -118 20 -.75; 14 -106 -8 -.5",
+            "0 30 -30 -3 0 0 5 0 -7 0 7 0; 2.4 40 -58 -5 -10 0 7 0 -8 0 9 0; 5 26 0 0 2 0 5 0 -6 .9 8 0; 7 14 50 5 14 0 3.8 0 -8 0 8 0; 10 12 52 5 14 0 3.8 0 -9 0 8 0; 14 24 26 2 0 0 4.4 0 -7 0 6 0", s(3, 7, 1.4F)),
+    /** Out of his knees straight up to the sky, and whoever it meets goes with it. */
+    SOAR(19, 13, "0 60 20 -.7; 3.2 46 -58 -.9; 4.7 22 -50 -1; 6 8 -10 -1; 7.2 2 50 -1; 8.6 -4 106 -1; 11.5 -6 120 -.9; 19 40 60 -.75", "0 -70 -20 -.4; 9 -96 -30 -.7; 19 -110 -20 0",
+            "0 28 10 0 0 0 4.5 0 -7 0 6 0; 3.2 50 28 4 0 0 9 0 -8 0 8 0; 6 22 -8 0 0 0 4 0 -8 0 8 0; 8.6 -14 -26 -3 0 0 .8 1.4 -7 1.4 6 .8; 11.5 -13 -22 -3 0 0 .8 .4 -7 .2 6 0; 15 8 -6 0 0 0 2.6 0 -7 0 6 0; 19 26 6 0 0 0 4.4 0 -7 0 6 0", launch(4, 8, 1.7F)),
+    /** Twice round himself with it, low, and nobody within its reach stays on his feet. */
+    GYRE(25, 18, "0 60 10 -.8; 2.6 108 6 -.95; 4 64 4 -1; 5.5 -50 0 -1; 7 -190 -2 -1; 8.5 -330 2 -1; 10 -460 8 -1; 12 -580 4 -1; 14.5 -636 0 -.95; 18 -652 -4 -.9; 25 -668 14 -.75",
+            "0 -60 -10 -.4; 2.6 -30 0 -.6; 5.5 -170 4 -.75; 8.5 -440 4 -.75; 12 -690 4 -.7; 18 -810 -10 -.6; 25 -830 -20 0",
+            "0 28 10 0 0 0 4.5 0 -7 0 6 0; 2.6 26 56 5 12 0 5.4 0 -8 0 7 0; 4 30 34 3 -8 0 6 0 -7 0 7 0; 5.5 24 6 0 -72 0 5 0 -5 1.0 5 0; 7 24 -8 0 -192 0 5 0 -4 0 4 1.2; 8.5 24 -14 0 -322 0 5 0 -4 1.2 4 0; 10 26 -22 -3 -446 0 5.4 0 -5 0 5 1.0; 12 34 -34 -5 -566 0 6.8 0 -7 0 8 0; 14.5 40 -38 -5 -640 0 7.4 0 -9 0 10 0; 18 32 -16 -2 -708 0 5.6 0 -8 0 8 0; 25 28 6 0 -720 0 4.5 0 -7 0 6 0", push(4, 8, 1.5F), push(9, 13, 1.7F)),
+    /** Both hands, all the way over his head, and the ground bursts white in front of him. */
+    VERDICT(36, 25, "0 40 10 -.7; 4 24 70 -.9; 7 6 128 -1; 9.6 2 152 -1; 11 0 104 -1; 12 0 34 -1; 13 0 -26 -1; 14 0 -40 -1; 21 2 -38 -1; 27 20 -22 -.9; 36 40 10 -.7", null,
+            "0 28 10 0 0 0 4.5 0 -7 0 6 0; 4 20 22 2 0 0 3 0 -7 0 6 0; 7 -14 14 0 0 0 1.2 0 -8 0 6 1.4; 9.6 -26 6 0 0 0 1 .8 -8 .8 7 2.4; 11 8 0 0 0 0 3 .4 -9 0 9 .8; 13 60 0 0 0 0 9 0 -10 0 11 0; 14.5 66 0 0 0 0 10.4 0 -10 0 11 0; 21 58 0 0 0 0 9 0 -10 0 11 0; 28 42 6 0 0 0 6.4 0 -8 0 8 0; 36 28 6 0 0 0 4.5 0 -7 0 6 0", s(10, 14, 2.0F), wave(2.2F, 13, 2.7D)),
+    /** Up into the air with it, over his shoulder, and down upon them like the wrath of the gods. */
+    DOWNFALL(48, 37, "0 40 10 -.7; 4 66 -24 -.9; 7 44 60 -.9; 10 12 128 -1; 14 3 150 -1; 15.6 0 96 -1; 16.6 0 14 -1; 17.4 0 -36 -1; 25 2 -36 -1; 32 20 -22 -.9; 48 40 10 -.7", null,
+            "0 40 0 0 0 0 7.5 0 -6 0 5 0; 4 46 20 2 0 0 9.4 0 -7 0 7 0; 6.5 6 12 0 0 0 1 8 -5 4 1 2; 9.5 -30 4 0 0 0 1.4 15 -7 6 1 5; 13 -36 0 0 0 0 1.6 16 -7 7 3 6; 15.6 14 0 0 0 0 3.6 8 -8 3 8 4; 17.4 62 0 0 0 0 9 0 -10 0 11 0; 20 68 0 0 0 0 10.6 0 -10 0 11 0; 27 58 0 0 0 0 8.8 0 -10 0 11 0; 36 40 4 0 0 0 6.2 0 -9 0 9 0; 48 28 6 0 0 0 4.5 0 -7 0 6 0", s(14, 18, 2.2F), wave(2.8F, 17, 2.7D));
 
     /** What two of them have in common. */
     private static final class Blows {
@@ -285,7 +312,7 @@ public enum Move {
     public static final int RIGHT_HAND = 1;
     public static final int LEFT_HAND = -1;
     /** Every move fits into so many bits. */
-    static final int BITS = 6;
+    static final int BITS = 7;
 
     /**
      * Between two ticks the blades bite. What else they do to whoever they hit, when it shakes the ground (-1: not at all), and
@@ -408,7 +435,7 @@ public enum Move {
     /** It strikes all round, so it does not matter which way he looks. */
     public boolean round() {
         return switch (this) {
-            case RING, RINGS, CYCLONE, TEMPEST, THAMUR, WHIRLWIND, MAELSTROM, RIME, WINTERWHEEL, FROSTWHEEL, DANCE -> true;
+            case RING, RINGS, CYCLONE, TEMPEST, THAMUR, WHIRLWIND, MAELSTROM, RIME, WINTERWHEEL, FROSTWHEEL, DANCE, GYRE -> true;
             default -> false;
         };
     }
@@ -418,9 +445,19 @@ public enum Move {
         return ordinal() >= REAP.ordinal() && ordinal() <= RECALL.ordinal() || runic();
     }
 
-    /** How much further than the axe the cold of it cuts. */
+    /** The one with the Blade of Olympus. */
+    public boolean sword() {
+        return ordinal() >= SUMMON.ordinal() && ordinal() <= DOWNFALL.ordinal();
+    }
+
+    /** What he strikes with is in his fist and not on a chain. */
+    public boolean fist() {
+        return axe() || sword();
+    }
+
+    /** How much further than the axe the cold of it cuts, or the great sword. */
     public double far() {
-        return this == FROSTWHEEL ? 1.75D : this == WINTERWHEEL ? 1.6D : 1.0D;
+        return sword() ? 1.4D : this == FROSTWHEEL ? 1.75D : this == WINTERWHEEL ? 1.6D : 1.0D;
     }
 
     /** Between these ticks something is so, with a soft beginning and a soft end. */
@@ -433,6 +470,8 @@ public enum Move {
         return switch (this) {
             case CLEAVE -> span(tick, 1.5F, 9.0F, 2.5F);
             case DANCE -> Math.max(span(tick, 0.5F, 3.6F, 1.6F), span(tick, 48.5F, 51.6F, 1.8F));
+            case VERDICT -> span(tick, 3.0F, 24.0F, 3.0F);
+            case DOWNFALL -> span(tick, 3.0F, 30.0F, 3.0F);
             case UPSWEEP -> span(tick, 0.5F, 7.0F, 2.0F);
             case ICEFALL -> span(tick, 2.0F, 21.0F, 3.0F);
             case HAMMERFALL, DOOMFALL -> span(tick, -5.0F, 23.0F, 3.0F);
@@ -458,6 +497,8 @@ public enum Move {
     public float over(float tick) {
         return switch (this) {
             case HAMMERFALL, DOOMFALL -> span(tick, 5.0F, 12.6F, 2.0F);
+            case VERDICT -> span(tick, 5.0F, 11.6F, 2.0F);
+            case DOWNFALL -> span(tick, 7.0F, 15.6F, 2.0F);
             case SUNDER -> span(tick, 4.5F, 9.8F, 1.8F);
             case CLEAVE -> span(tick, 1.0F, 3.6F, 1.6F);
             case FROSTFALL -> span(tick, 13.0F, 14.2F, 1.2F);
@@ -578,7 +619,7 @@ public enum Move {
 
     /** The heavy ones burn yellow, the light ones red. */
     public float heat() {
-        if (axe()) {
+        if (fist()) {
             return 0.0F;
         }
         return switch (this) {
@@ -590,7 +631,7 @@ public enum Move {
 
     /** Whether he is in the air for a part of it, and how far it carries him (in blocks). */
     public double leap() {
-        return this == TARTARUS ? 3.4D : this == HYPERION ? 5.2D : this == SKYFALL ? 1.2D : this == ROLL ? 3.8D : this == ANVIL ? 3.4D : this == STORM ? 9.0D : 0.0D;
+        return this == TARTARUS ? 3.4D : this == HYPERION ? 5.2D : this == SKYFALL ? 1.2D : this == ROLL ? 3.8D : this == ANVIL ? 3.4D : this == STORM ? 9.0D : this == DOWNFALL ? 6.0D : 0.0D;
     }
 
     public static float smooth(float x) {

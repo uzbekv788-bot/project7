@@ -19,7 +19,10 @@ import java.util.List;
  */
 final class Grasp {
     /** From his fist to the point of the haft, and to the head (tools/leviathan.py prints both). */
-    static final float LOW = 6.5F / 16.0F, HEAD = 18.7F / 16.0F;
+    private static final float LOW = 6.5F / 16.0F, HEAD = 18.7F / 16.0F;
+    private float low = LOW, head = HEAD;
+    /** The head of the axe stands off to one side so far. */
+    private float wide = 0.42F;
     /** Where the left hand is on the haft, and where it goes if that is too far away. */
     private static final float BELOW = -0.24F, ABOVE = 0.34F;
 
@@ -41,7 +44,11 @@ final class Grasp {
 
     void solve(KratosModel model, KratosEntity kratos, Motion motion, float now, float yaw, float drawn) {
         held = false;
-        float inHand = KratosRenderer.axeShare(kratos, now) * (1.0F - KratosRenderer.away(kratos, now)) * Move.smooth((drawn - 0.4F) / 0.3F);
+        float sword = KratosRenderer.swordShare(kratos, now);
+        low = sword > 0.5F ? Olympus.END : LOW;
+        head = sword > 0.5F ? Olympus.TIP : HEAD;
+        wide = sword > 0.5F ? 0.14F : 0.42F;
+        float inHand = Math.max(sword, KratosRenderer.axeShare(kratos, now)) * (1.0F - KratosRenderer.away(kratos, now)) * Move.smooth((drawn - 0.4F) / 0.3F);
         Move move = kratos.clientMove;
         float since = now - kratos.clientStart;
         if (inHand <= 0.0F || gone(move, since, kratos)) {
@@ -57,7 +64,7 @@ final class Grasp {
         at.set(rest.at());
         turn.set(rest.turn());
         // The way of the blow. The one before counts until the new one has got hold of him.
-        Move shown = move.axe() ? move : kratos.lastMove.axe() ? kratos.lastMove : null;
+        Move shown = move.fist() ? move : kratos.lastMove.fist() ? kratos.lastMove : null;
         firm = 0.0F;
         float across = 0.0F;
         if (shown != null) {
@@ -72,7 +79,7 @@ final class Grasp {
             }
             if (haft.lengthSquared() > 1.0E-4F && firm > 0.0F) {
                 haft.normalize();
-                Vector3f edge = KratosRenderer.plane(shown, kratos.headingAt(now), now - (move.axe() ? kratos.clientStart : kratos.lastStart)).cross(haft);
+                Vector3f edge = KratosRenderer.plane(shown, kratos.headingAt(now), now - (move.fist() ? kratos.clientStart : kratos.lastStart)).cross(haft);
                 Quaternionf aimed = KratosRenderer.turned(haft, edge);
                 if (move == Move.THAMUR) { // across, from one fist to the other
                     Vector3f to = new Vector3f(at).sub(KratosRenderer.fist(KratosRenderer.at(figure, model.forearm(Move.LEFT_HAND))).at());
@@ -95,7 +102,7 @@ final class Grasp {
             Vector3f way = new Vector3f(0.0F, 1.0F, 0.0F).rotate(turn);
             Vector3f shoulder = model.leftArm.pivot().div(16.0F).mulPosition(KratosRenderer.at(figure, model.leftArm.parent));
             float far = new Vector3f(way).mul(BELOW).add(at).distance(shoulder);
-            float where = Mth.lerp(Move.smooth((far - 0.76F) / 0.16F), BELOW, ABOVE);
+            float where = sword > 0.5F ? -0.13F : Mth.lerp(Move.smooth((far - 0.76F) / 0.16F), BELOW, ABOVE);
             model.reach(figure, new Vector3f(way).mul(where).add(at), Math.min(1.0F, both));
         }
         motion.remember(now, kratos.getPosition(1.0F).add(kratos.getPosition(0.0F).subtract(kratos.getPosition(1.0F)).scale(1.0D - Mth.frac(now))), at, turn);
@@ -130,19 +137,19 @@ final class Grasp {
         Vector3f edge = new Vector3f(-1.0F, 0.0F, 0.0F).rotate(turn);
         for (int round = 0; round < 5; round++) {
             for (Limb limb : limbs) {
-                push(way, limb, new Vector3f(way).mul(-LOW).add(at), new Vector3f(way).mul(HEAD).add(at), 0.03F);
+                push(way, limb, new Vector3f(way).mul(-low).add(at), new Vector3f(way).mul(head).add(at), 0.03F);
                 // The blade itself, that stands off to one side.
-                push(way, limb, new Vector3f(way).mul(HEAD - 0.30F).add(new Vector3f(edge).mul(0.20F)).add(at), new Vector3f(way).mul(HEAD).add(new Vector3f(edge).mul(0.42F)).add(at), 0.02F);
+                push(way, limb, new Vector3f(way).mul(head - 0.30F).add(new Vector3f(edge).mul(wide * 0.5F)).add(at), new Vector3f(way).mul(head).add(new Vector3f(edge).mul(wide)).add(at), 0.02F);
             }
             // Not through the ground either; only the edge may bite into it.
-            float low = at.y + way.y * HEAD + Math.min(0.0F, edge.y * 0.42F);
-            if (low < -0.10F) {
-                way.y += (-0.10F - low) / HEAD;
+            float down = at.y + way.y * head + Math.min(0.0F, edge.y * wide);
+            if (down < -0.10F) {
+                way.y += (-0.10F - down) / head;
                 way.normalize();
             }
-            float end = at.y - way.y * LOW;
+            float end = at.y - way.y * low;
             if (end < 0.05F) {
-                way.y -= (0.05F - end) / LOW;
+                way.y -= (0.05F - end) / low;
                 way.normalize();
             }
         }

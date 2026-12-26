@@ -77,6 +77,7 @@ public final class Check {
                 onlyTheAxe();
                 rage();
                 flies(Move.DANCE);
+                olympus();
                 flies(Move.ROAR);
                 hook();
                 bigOnes();
@@ -694,6 +695,57 @@ public final class Check {
         }, () -> "used " + used + " left " + crowd.stream().filter(LivingEntity::isAlive).count() + " health " + kratos.getHealth()));
     }
 
+    /** In his rage he has the Blade of Olympus in his hand and nothing else, one blow is enough, and afterwards it is gone. */
+    private static void olympus() {
+        BlockPos feet = arena();
+        KratosEntity kratos = KratosStore.call(player(feet, "olympus"));
+        List<Mob> crowd = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            double a = Math.PI * 2.0D * i / 6.0D;
+            EntityType<? extends Mob> type = i % 2 == 0 ? EntityType.HUSK : EntityType.ZOMBIE;
+            Mob mob = mob(type, feet.offset((int) (Math.cos(a) * 6), 0, (int) (Math.sin(a) * 6)));
+            mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(90.0D);
+            mob.setHealth(90.0F);
+            crowd.add(mob);
+        }
+        java.util.Set<Move> used = java.util.EnumSet.noneOf(Move.class);
+        int[] slow = {0};
+        float[] health = {90.0F, 90.0F, 90.0F, 90.0F, 90.0F, 90.0F};
+        CASES.add(new Case("in his rage he cuts everybody down with the Blade of Olympus", 700, () -> {
+            if (time == 20) {
+                kratos.enrage(level);
+            }
+            if ((time == 100 || time == 180) && kratos.isRaging()) { // the next ones come, before he has cooled down
+                for (int i = 0; i < 6; i++) {
+                    double a = Math.PI * 2.0D * i / 6.0D + time;
+                    crowd.get(i).discard();
+                    Mob mob = mob(EntityType.HUSK, feet.offset((int) (Math.cos(a) * 5), 0, (int) (Math.sin(a) * 5)));
+                    mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(90.0D);
+                    mob.setHealth(90.0F);
+                    crowd.set(i, mob);
+                    health[i] = 90.0F;
+                }
+            }
+            if (time > 22 && kratos.isRaging()) {
+                used.add(kratos.move());
+                for (int i = 0; i < 6; i++) {
+                    Mob mob = crowd.get(i);
+                    slow[0] += time > 26 && mob.isAlive() && mob.getHealth() < health[i] - 4.0F ? 1 : 0; // hurt by a blow (and not by the fire on him), and still standing
+                    health[i] = mob.getHealth();
+                }
+            }
+            if (time > 40 && !kratos.isRaging()) {
+                used.remove(Move.NONE);
+                if (crowd.stream().anyMatch(LivingEntity::isAlive) || slow[0] > 0 || used.size() < 4 || used.stream().anyMatch(move -> !move.sword()) || kratos.move().sword()) {
+                    throw new IllegalStateException("used " + used + " still standing after a blow " + slow[0] + " alive " + crowd.stream().filter(LivingEntity::isAlive).count() + " now " + kratos.move());
+                }
+                KratosMod.LOG.info("KCHECK with the Blade of Olympus: {}", used);
+                return true;
+            }
+            return false;
+        }, () -> "used " + used + " alive " + crowd.stream().filter(LivingEntity::isAlive).count() + " raging " + kratos.isRaging() + " " + kratos.position()));
+    }
+
     /** Whoever the axe goes through while it circles is hurt by it, every time it passes, near him and further away. */
     private static void flies(Move move) {
         BlockPos feet = arena();
@@ -765,7 +817,7 @@ public final class Check {
                 KratosMod.LOG.info("KCHECK rage after {} ticks, for {} ticks", from[0] - 60, from[1] - from[0]);
                 crowd.forEach(net.minecraft.world.entity.Entity::discard);
                 // Ten seconds of fight before it, and the crowd may well have seen him a moment before the sixty ticks are over.
-                if (from[0] < 250 || from[0] > 1300 || from[1] - from[0] < 200 || from[1] - from[0] > 300) {
+                if (from[0] < 250 || from[0] > 1300 || from[1] - from[0] < 200 || from[1] - from[0] > 360) {
                     throw new IllegalStateException("rage from " + from[0] + " to " + from[1]);
                 }
                 return true;
@@ -837,7 +889,7 @@ public final class Check {
                 crowd.forEach(net.minecraft.world.entity.Entity::discard); // only the one up there is left
                 kratos.setTarget(above);
             }
-            if (!seen.isEmpty() && (!kratos.hasAxe() || move.chained() || !move.axe() && move.strikes.length > 0)) {
+            if (!seen.isEmpty() && (!kratos.hasAxe() || move.chained() || !move.fist() && move.strikes.length > 0)) {
                 throw new IllegalStateException("at " + time + " " + move + ", axe " + kratos.hasAxe() + ", after " + seen);
             }
             return time > 1000 && seen.size() >= 4;
@@ -853,7 +905,7 @@ public final class Check {
         int[] peace = {80};
         CASES.add(new Case("fights each fight with one weapon and ends his combinations", 4200, () -> {
             Move move = kratos.move();
-            if (move != Move.NONE && (move.strikes.length > 0 || move == Move.DANCE || move == Move.THROW) && move.grabs() < 0) {
+            if (move != Move.NONE && !move.sword() && (move.strikes.length > 0 || move == Move.DANCE || move == Move.THROW) && move.grabs() < 0) {
                 now.add(move.axe() ? "axe" : "blades");
             }
             if (crowd.stream().anyMatch(LivingEntity::isAlive)) {

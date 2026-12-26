@@ -49,6 +49,14 @@ final class BladeGoal extends Goal {
             {Move.MAELSTROM, Move.WHIRLWIND, Move.ICEFALL},
     };
 
+    /** With the Blade of Olympus, while he rages. */
+    private static final Move[][] SWORD = {
+            {Move.SEVER, Move.REND, Move.GYRE, Move.VERDICT},
+            {Move.REND, Move.SEVER, Move.SOAR, Move.VERDICT},
+            {Move.SEVER, Move.REND, Move.SOAR, Move.GYRE},
+            {Move.GYRE, Move.VERDICT},
+    };
+
     private final KratosEntity kratos;
     /** So long without an enemy, and the next one is another fight. */
     private static final int PEACE = 140;
@@ -58,6 +66,7 @@ final class BladeGoal extends Goal {
     private int foughtAt = -10000;
     /** When he has gone too far, he goes back until then, or until he is so near the owner again. */
     private int homeward;
+    private int nextFall;
     private static final double NEAR = 22.0D;
     private LivingEntity target;
     private Move[] combo = {};
@@ -172,7 +181,7 @@ final class BladeGoal extends Goal {
 
     /** He is in the middle of a combination: that comes first. */
     private boolean busy() {
-        return step > 0 && step < combo.length && combo[0].axe() == axe;
+        return step > 0 && step < combo.length && (kratos.isRaging() ? combo[0].sword() : combo[0].axe() == axe && !combo[0].sword());
     }
 
     @Override
@@ -200,14 +209,20 @@ final class BladeGoal extends Goal {
         Move move = kratos.move();
         if (move != Move.NONE && !kratos.mayStrike()) {
             // In the middle of it: he steps into the light swings, as long as he is not too close already.
-            if (move.heat() < 1.0F && move != Move.THAMUR && move != Move.WRATH && (move.strikes.length > 0 || move == Move.DANCE) && gap > (move.axe() ? 1.5D : 2.6D) && (kratos.aside(target) < 50.0F || move.round())) {
-                kratos.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), move.axe() ? 0.8D : 0.45D);
+            if (move.heat() < 1.0F && move != Move.THAMUR && move != Move.WRATH && (move.strikes.length > 0 || move == Move.DANCE) && gap > (move.sword() ? 2.0D : move.axe() ? 1.5D : 2.6D) && (kratos.aside(target) < 50.0F || move.round())) {
+                kratos.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), move.sword() ? 1.1D : move.axe() ? 0.8D : 0.45D);
             }
             return;
         }
         if (++idle > (busy() ? 70 : 25)) {
             combo = new Move[0];
             step = 0;
+        }
+        if (kratos.isRaging()) {
+            if (!kratos.isSpent()) {
+                sword(gap, high, seen);
+            }
+            return;
         }
         if (target instanceof Creeper creeper && creeper.getSwellDir() > 0 && gap < 3.5D && kratos.roll(kratos.yawTo(target) + 180.0F)) {
             return; // let it burst alone
@@ -247,6 +262,27 @@ final class BladeGoal extends Goal {
             return;
         }
         come(gap);
+    }
+
+    /** In his rage: whoever is near is cut down, and to the others he leaps. */
+    private void sword(double gap, double high, boolean seen) {
+        if (seen && gap < 3.4D && Math.abs(high) < 2.6D) {
+            kratos.getNavigation().stop();
+            if (!busy()) {
+                combo = kratos.enemiesWithin(4.5D).size() >= 4 ? SWORD[SWORD.length - 1] : SWORD[kratos.getRandom().nextInt(SWORD.length)];
+                step = 0;
+            }
+            Move next = combo[step++];
+            begin(next);
+        } else if (seen && gap > 3.8D && gap < 9.0D && Math.abs(high) < 2.0D && kratos.onGround() && kratos.tickCount >= nextFall) {
+            kratos.getNavigation().stop();
+            nextFall = kratos.tickCount + 100; // in between he runs at them
+            step = combo.length;
+            begin(Move.DOWNFALL);
+        } else {
+            come(gap);
+            kratos.getNavigation().setSpeedModifier(1.7D);
+        }
     }
 
     private void come(double gap) {
@@ -416,7 +452,7 @@ final class BladeGoal extends Goal {
             begin(Move.RING); // out of the turn, and with the next blow he is face to face with him
             return;
         }
-        if (step >= combo.length || combo[0].axe()) {
+        if (step >= combo.length || combo[0].fist()) {
             Move[][] some = target.getHealth() > 45.0F || kratos.getRandom().nextInt(5) >= 3 ? HEAVY : LIGHT;
             combo = some[kratos.getRandom().nextInt(some.length)];
             step = 0;

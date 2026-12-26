@@ -83,8 +83,9 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         Vec3 origin = kratos.getPosition(partial);
         float drawn = KratosModel.drawn(kratos, now);
         boolean hooks = kratos.clientMove.chained();
-        float axe = axeShare(kratos, now);
-        float away = Math.max(away(kratos, now), axe);
+        float sword = swordShare(kratos, now);
+        float axe = axeShare(kratos, now) * (1.0F - sword);
+        float away = Math.max(away(kratos, now), Math.max(axe, sword));
         for (int hand = -1; hand <= 1; hand += 2) {
             Matrix4f forearm = at(figure, model.forearm(hand));
             Held held = drawn < 0.5F ? sheathed(at(figure, model.body), hand) : fist(forearm);
@@ -114,7 +115,34 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             Smithy.glow(pose, buffers, new Vector3f(0.0F, 1.35F, 0.0F), entityRenderDispatcher.cameraOrientation(), 2.6F + 0.7F * beat, 0.10F + 0.32F * beat);
         }
         axe(kratos, now, partial, axe * (1.0F - away(kratos, now)) * Move.smooth((drawn - 0.4F) / 0.3F), figure, origin, pose, buffers);
+        sword(kratos, now, sword, origin, pose, buffers);
         rings(kratos, now, origin, pose, buffers);
+    }
+
+    /** How much of the Blade of Olympus is there: it comes out of the light when he breaks out in rage, and goes with it. */
+    static float swordShare(KratosEntity kratos, float now) {
+        float since = now - kratos.ragedAt;
+        return kratos.isRaging() ? Move.smooth((since - 6.0F) / 3.0F) : 1.0F - Move.smooth(since / 7.0F);
+    }
+
+    private void sword(KratosEntity kratos, float now, float share, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
+        if (share <= 0.01F || !model.grasp.held) {
+            return;
+        }
+        Move move = kratos.clientMove;
+        Vector3f at = model.grasp.at;
+        Quaternionf turn = model.grasp.turn;
+        if (model.grasp.firm > 0.0F) {
+            trail(kratos, move, now, origin, pose, buffers);
+        }
+        float blow = strength(kratos, now);
+        float young = kratos.isRaging() ? 1.0F - Move.smooth((now - kratos.ragedAt - 9.0F) / 14.0F) : 1.0F;
+        float bright = Math.max(blow, young);
+        Smithy.sword(pose, buffers, origin, at, turn, 0.25F + 0.75F * share, bright);
+        for (int i = 0; i < 4; i++) { // the light stands round the whole blade
+            Vector3f spot = new Vector3f(0.0F, Mth.lerp(i / 3.0F, Olympus.ROOT, Olympus.TIP - 0.25F) * share, 0.0F).rotate(turn).add(at);
+            Smithy.glow(pose, buffers, spot, entityRenderDispatcher.cameraOrientation(), 0.95F + 0.5F * bright + 0.08F * Mth.sin(now * 0.5F + i * 1.9F), share * (0.20F + 0.45F * bright), true);
+        }
     }
 
     /** 1 while he fights with the axe, 0 while he fights with the blades, and in between for a moment. */
@@ -415,7 +443,7 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         boolean held = model.grasp.held;
         Vector3f at = held ? new Vector3f(back.at).lerp(model.grasp.at, inHand) : back.at;
         Quaternionf turn = held ? new Quaternionf(back.turn).slerp(model.grasp.turn, inHand) : back.turn;
-        float firm = held ? model.grasp.firm : 0.0F;
+        float firm = held && inHand > 0.5F ? model.grasp.firm : 0.0F;
         float ice = Math.max(move.ice(since), since < 3.0F ? kratos.lastMove.ice(now - kratos.lastStart) * (1.0F - Move.smooth(since / 3.0F)) : 0.0F) * inHand;
         float cold = Math.max(charge(move, since), 0.8F * ice);
         if (firm > 0.0F) {
@@ -724,7 +752,8 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
     /** The cold the edge has left in the air: white powder after a plain blow, blue light after a great one. */
     private static void trail(KratosEntity kratos, Move move, float now, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
         java.util.List<Motion.Past> past = new java.util.ArrayList<>(Motion.of(kratos).past);
-        boolean blue = move.blue();
+        boolean sword = move.sword() || swordShare(kratos, now) > 0.5F;
+        boolean blue = move.blue() || sword;
         float life = move == Move.TEMPEST ? 9.0F : blue ? 7.0F : 5.5F;
         Vector3f lastIn = null;
         Vector3f lastOut = null;
@@ -747,8 +776,8 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
                 float strength = strength(kratos, time) * (1.0F - age * age);
                 Quaternionf turn = new Quaternionf(a.turn()).slerp(b.turn(), part);
                 Vector3f fist = a.fist(b, part).subtract(origin).toVector3f();
-                Vector3f in = new Vector3f(-0.06F, Smithy.AXE_HEAD - 0.42F, 0.0F).rotate(turn).add(fist);
-                Vector3f out = new Vector3f(-0.40F, Smithy.AXE_HEAD + 0.14F, 0.0F).rotate(turn).add(fist);
+                Vector3f in = (sword ? new Vector3f(0.0F, 0.95F, 0.0F) : new Vector3f(-0.06F, Smithy.AXE_HEAD - 0.42F, 0.0F)).rotate(turn).add(fist);
+                Vector3f out = (sword ? new Vector3f(0.0F, Olympus.TIP + 0.05F, 0.0F) : new Vector3f(-0.40F, Smithy.AXE_HEAD + 0.14F, 0.0F)).rotate(turn).add(fist);
                 if (lastIn != null && Math.min(strength, lastStrength) > 0.02F) {
                     Smithy.frost(pose, buffers, lastIn, lastOut, lastAge, in, out, age, Math.min(strength, lastStrength), blue);
                 }
@@ -765,7 +794,7 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         boolean now = time >= kratos.clientStart;
         Move move = now ? kratos.clientMove : kratos.lastMove;
         float tick = time - (now ? kratos.clientStart : kratos.lastStart);
-        if (!move.axe()) {
+        if (!move.fist()) {
             return 0.0F;
         }
         float strength = 0.0F;
@@ -778,12 +807,36 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
     }
 
     /** The ground burns where the blades have come down. */
-    private static void rings(KratosEntity kratos, float now, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
+    private void rings(KratosEntity kratos, float now, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
         ring(kratos, kratos.clientMove, kratos.clientStart, now, origin, pose, buffers);
         ring(kratos, kratos.lastMove, kratos.lastStart, now, origin, pose, buffers);
     }
 
-    private static void ring(KratosEntity kratos, Move move, int start, float now, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
+    /** Where the Blade of Olympus has struck the ground: everything is white for a moment, and rays shoot out of it. */
+    private void light(Vector3f spot, float since, int seed, PoseStack pose, MultiBufferSource buffers) {
+        float fade = 1.0F - Move.smooth((since - 1.5F) / 9.0F);
+        Quaternionf camera = entityRenderDispatcher.cameraOrientation();
+        Vector3f middle = new Vector3f(spot).add(0.0F, 0.55F, 0.0F);
+        for (int i = 0; i < 3; i++) {
+            Smithy.glow(pose, buffers, middle, camera, (2.4F + 2.0F * i) * (0.7F + 0.5F * Move.smooth(since / 5.0F)), fade * (1.0F - 0.22F * i), true);
+        }
+        float grown = 1.0F - (float) Math.pow(1.0F - Math.min(1.0F, (since + 0.6F) / 6.0F), 3.0D);
+        for (int i = 0; i < 15; i++) {
+            float turn = i * 2.399F + seed;
+            float up = 0.12F + 0.95F * Mth.frac(i * 0.618F + seed * 0.37F);
+            Vector3f way = new Vector3f(Mth.cos(turn), up, Mth.sin(turn)).normalize();
+            Vector3f side = new Vector3f(way).cross(new Vector3f(0.0F, 0.0F, 1.0F).rotate(camera)).normalize();
+            float far = (2.4F + 2.6F * Mth.frac(i * 0.38F + 0.2F)) * grown;
+            Vector3f from = new Vector3f(way).mul(far * 0.25F * Math.min(1.0F, since / 6.0F)).add(middle);
+            Vector3f to = new Vector3f(way).mul(far).add(middle);
+            Vector3f wide = side.mul(0.16F);
+            Vector3f half = new Vector3f(from).lerp(to, 0.35F);
+            Smithy.frost(pose, buffers, from, from, 0.0F, new Vector3f(half).sub(wide), new Vector3f(half).add(wide), 0.15F, fade, true);
+            Smithy.frost(pose, buffers, new Vector3f(half).sub(wide), new Vector3f(half).add(wide), 0.15F, to, to, 0.8F, fade, true);
+        }
+    }
+
+    private void ring(KratosEntity kratos, Move move, int start, float now, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
         for (Move.Strike strike : move.strikes) {
             float since = now - start - strike.impact();
             if (strike.impact() < 0 || since < 0.0F || since > 14.0F) {
@@ -791,10 +844,13 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             }
             Vector3f spot = kratos.impact(move, strike, start).add(kratos.been(start + strike.impact())).subtract(origin).toVector3f();
             float p = since / 14.0F;
+            if (move.sword()) {
+                light(spot, since, start, pose, buffers);
+            }
             for (int i = 0; i < 3; i++) {
                 float late = Mth.clamp(p * 1.25F - i * 0.12F, 0.0F, 1.0F);
                 if (late > 0.0F) {
-                    Smithy.ring(pose, buffers, new Vector3f(spot.x, spot.y + 0.05F + 0.03F * i, spot.z), 0.8F + (1.2F + 1.3F * strike.power()) * (1.0F - (1.0F - late) * (1.0F - late)), i * 1.7F + start, (1.0F - late) * (1.0F - 0.2F * i) * (move.axe() && !move.blue() ? 0.3F : 1.0F), move.axe());
+                    Smithy.ring(pose, buffers, new Vector3f(spot.x, spot.y + 0.05F + 0.03F * i, spot.z), 0.8F + (1.2F + 1.3F * strike.power()) * (1.0F - (1.0F - late) * (1.0F - late)), i * 1.7F + start, (1.0F - late) * (1.0F - 0.2F * i) * (move.axe() && !move.blue() ? 0.3F : 1.0F), move.fist());
                 }
             }
         }

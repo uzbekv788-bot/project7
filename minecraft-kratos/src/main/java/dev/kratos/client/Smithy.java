@@ -88,6 +88,17 @@ final class Smithy {
         pose.popPose();
     }
 
+    /** The Blade of Olympus with the hand at that place: its edges look to both sides of x, its blade along y. */
+    static void sword(PoseStack pose, MultiBufferSource buffers, Vec3 origin, Vector3f at, Quaternionf turn, float size, float bright) {
+        pose.pushPose();
+        pose.translate(at.x, at.y, at.z);
+        pose.mulPose(turn);
+        pose.scale(size, size, size);
+        int light = light(origin, at);
+        Olympus.render(pose, buffers, LightTexture.pack(Math.max(LightTexture.block(light), 9), LightTexture.sky(light)), bright);
+        pose.popPose();
+    }
+
     /** Where the chain is fastened to a blade that is held like that. */
     static Vector3f pommel(Vector3f at, Quaternionf turn) {
         return new Vector3f(0.0F, RING_AT, 0.0F).rotate(turn).add(at);
