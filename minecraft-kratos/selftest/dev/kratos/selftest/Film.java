@@ -654,8 +654,10 @@ public final class Film {
         mob.goalSelector.removeAllGoals(goal -> true);
         mob.targetSelector.removeAllGoals(goal -> true);
         mob.setPersistenceRequired();
-        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(60.0D);
-        mob.setHealth(health);
+        // FILM_TOUGH: so many hearts more, to see what happens to somebody who lives through it all.
+        float tough = Float.parseFloat(System.getenv().getOrDefault("FILM_TOUGH", "0")) * 2.0F;
+        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(60.0D + tough);
+        mob.setHealth(health + tough);
         level.addFreshEntity(mob);
         DOLLS.add(mob);
         return mob;

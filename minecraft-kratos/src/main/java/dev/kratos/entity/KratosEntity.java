@@ -604,21 +604,24 @@ public class KratosEntity extends TamableAnimal {
         }
         Vec3 at = orbit(flight, moveTick, orbitYaw);
         Vec3 way = orbit(flight, moveTick + 0.6F, orbitYaw).subtract(orbit(flight, moveTick, orbitYaw)).normalize();
-        for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(3.4D, 1.2D, 3.4D), this::mayHit)) {
+        Move.Strike blow = move == Move.ROAR ? ORBIT_BLUE : flight == move.flights()[2] ? ORBIT_LAST : ORBIT_WHITE;
+        for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(4.6D, 1.4D, 4.6D), this::mayHit)) {
             Vec3 to = enemy.position().subtract(position()).multiply(1.0D, 0.0D, 1.0D);
-            double far = to.length() - enemy.getBbWidth() / 2.0D;
-            double off = Math.acos(Mth.clamp(to.normalize().dot(at.multiply(1.0D, 0.0D, 1.0D).normalize()), -1.0D, 1.0D));
-            if (far < 3.0D && (off < 0.65D || far < 0.4D) && chill.getOrDefault(enemy.getId(), 0) <= tickCount) {
-                chill.put(enemy.getId(), tickCount + 7);
+            Vec3 out = to.normalize();
+            double hold = 1.0D - enemy.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
+            Vec3 speed = enemy.getDeltaMovement();
+            if (chill.getOrDefault(enemy.getId(), 0) <= tickCount && meets(enemy, flight)) {
+                chill.put(enemy.getId(), tickCount + 6); // it passes again after ten
                 sweep = way;
-                strike(enemy, move == Move.ROAR ? ORBIT_BLUE : ORBIT_WHITE);
+                strike(enemy, blow);
                 sweep = null;
-                // It drags them along, and nobody gets out.
-                Vec3 speed = enemy.getDeltaMovement();
-                double hold = 1.0D - enemy.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
-                enemy.setDeltaMovement(way.x * 0.20D * hold - to.normalize().x * Math.max(0.0D, to.length() - 2.0D) * 0.16D, Math.min(0.16D, speed.y), way.z * 0.20D * hold - to.normalize().z * Math.max(0.0D, to.length() - 2.0D) * 0.16D);
-                enemy.hurtMarked = true;
+                splinters(level, enemy.getBoundingBox().getCenter(), 4, way.scale(0.22D), 0.12D);
+                speed = new Vec3(way.x * 0.20D * hold, Math.min(0.16D, enemy.getDeltaMovement().y), way.z * 0.20D * hold); // it drags them along
             }
+            // And nobody gets out of its way: the whirl of it draws them to where it passes, from without and from within.
+            double off = Mth.clamp((flight.far() - to.length()) * 0.10D, -0.12D, 0.08D) * hold;
+            enemy.setDeltaMovement(speed.x + out.x * off, speed.y, speed.z + out.z * off);
+            enemy.hurtMarked = true;
         }
         Vec3 spot = position().add(at);
         level.sendParticles(ParticleTypes.SNOWFLAKE, spot.x, spot.y, spot.z, 2, 0.1D, 0.1D, 0.1D, 0.02D);
@@ -632,6 +635,24 @@ public class KratosEntity extends TamableAnimal {
         }
     }
 
+    /** From its middle to the end of its head, turning. */
+    private static final double DISC = 0.80D;
+
+    /** Whether the flying axe has touched him in this tick: along the way it has really taken, not somewhere round him. */
+    private boolean meets(LivingEntity enemy, Move.Flight flight) {
+        net.minecraft.world.phys.AABB box = enemy.getBoundingBox();
+        for (int i = 0; i < 8; i++) {
+            Vec3 at = position().add(orbit(flight, moveTick - 0.5F + (i + 0.5F) / 8.0F, orbitYaw));
+            double x = Math.max(0.0D, Math.max(box.minX - at.x, at.x - box.maxX));
+            double z = Math.max(0.0D, Math.max(box.minZ - at.z, at.z - box.maxZ));
+            if (x * x + z * z < DISC * DISC && at.y > box.minY - 0.5D && at.y < box.maxY + 0.9D) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static final Move.Strike ORBIT_LAST = new Move.Strike(0, 0, 1.2F, false, false, -1, 0.0D);
     private static final Move.Strike ORBIT_BLUE = new Move.Strike(0, 0, 1.0F, false, false, -1, 0.0D);
     private static final Move.Strike ORBIT_WHITE = new Move.Strike(0, 0, 0.8F, false, false, -1, 0.0D);
 

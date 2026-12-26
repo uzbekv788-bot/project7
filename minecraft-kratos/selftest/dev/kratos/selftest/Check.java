@@ -76,6 +76,8 @@ public final class Check {
                 oneWeapon();
                 onlyTheAxe();
                 rage();
+                flies(Move.DANCE);
+                flies(Move.ROAR);
                 hook();
                 bigOnes();
                 kneels();
@@ -690,6 +692,40 @@ public final class Check {
             }
             return crowd.stream().noneMatch(LivingEntity::isAlive) && used.size() >= 2;
         }, () -> "used " + used + " left " + crowd.stream().filter(LivingEntity::isAlive).count() + " health " + kratos.getHealth()));
+    }
+
+    /** Whoever the axe goes through while it circles is hurt by it, every time it passes, near him and further away. */
+    private static void flies(Move move) {
+        BlockPos feet = arena();
+        KratosEntity kratos = puppet(feet, "flies" + move);
+        Mob[] all = {doll(EntityType.ZOMBIE, feet.offset(0, 0, 2), 400.0F), doll(EntityType.HUSK, feet.offset(-3, 0, 0), 400.0F),
+                doll(EntityType.ZOMBIE, feet.offset(2, 0, -3), 400.0F), doll(EntityType.SPIDER, feet.offset(4, 0, 1), 400.0F)};
+        int flights = move.flights().length;
+        int[][] hits = new int[all.length][flights];
+        float[] health = new float[all.length];
+        CASES.add(new Case("the flying axe hurts whom it touches: " + move, 160, () -> {
+            if (time == 20) {
+                kratos.begin(move, 0.0F);
+            }
+            for (int i = 0; i < all.length; i++) {
+                Move.Flight flight = kratos.move() == move ? move.aloft(kratos.moveTick()) : null;
+                if (flight != null && all[i].getHealth() < health[i]) {
+                    hits[i][java.util.Arrays.asList(move.flights()).indexOf(flight)]++;
+                }
+                health[i] = all[i].getHealth();
+            }
+            if (time > 25 && kratos.move() != move) {
+                for (int[] each : hits) {
+                    int first = java.util.Arrays.stream(each).sum() - each[flights - 1];
+                    if (each[flights - 1] < 2 || flights > 1 && first < 1) {
+                        throw new IllegalStateException("hits " + java.util.Arrays.deepToString(hits));
+                    }
+                }
+                KratosMod.LOG.info("KCHECK hits of the flying axe in {}: {}", move, java.util.Arrays.deepToString(hits));
+                return true;
+            }
+            return false;
+        }, () -> "hits " + java.util.Arrays.deepToString(hits) + " move " + kratos.move() + " " + kratos.moveTick()));
     }
 
     /** It breaks out by itself in a long fight, nothing hurts him in it, it ends, and rock flies apart while a chest and planks stay. */
