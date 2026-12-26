@@ -647,6 +647,15 @@ public class KratosEntity extends TamableAnimal {
         level().playSound(null, getX(), getY() + 1.0D, getZ(), sound, getSoundSource(), volume * hush(), pitch * (0.94F + random.nextFloat() * 0.12F));
     }
 
+    /** After all his other wishes, so that this one counts. */
+    @Override
+    protected void customServerAiStep() {
+        super.customServerAiStep();
+        if (throat.isSpeaking() && getTarget() == null && getOwner() != null && getOwner().level() == level() && distanceTo(getOwner()) < 16.0F) {
+            getLookControl().setLookAt(getOwner(), 14.0F, 30.0F); // he looks at the one he speaks to, and nowhere else until he has finished
+        }
+    }
+
     /** While he says something, his weapons are not so loud: one is to understand every word. */
     float hush() {
         return throat.isSpeaking() ? 0.45F : 1.0F;
@@ -2201,9 +2210,6 @@ public class KratosEntity extends TamableAnimal {
                 tickHeading();
                 tickMove(level);
                 tickDoom(level);
-        if (throat.isSpeaking() && getTarget() == null && getOwner() != null && getOwner().level() == level && distanceTo(getOwner()) < 16.0F) {
-            getLookControl().setLookAt(getOwner(), 14.0F, 30.0F); // he looks at the one he speaks to
-        }
                 tickRage(level);
                 tickCalm();
             }
