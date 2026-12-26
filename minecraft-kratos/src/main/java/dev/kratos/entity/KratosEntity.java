@@ -388,8 +388,7 @@ public class KratosEntity extends TamableAnimal {
         if (!level().isClientSide) {
             switch (move) {
                 case SHOUT -> throat.shout(isRaging() ? Voice.RAGE : Voice.ROAR, 1.0F); // in his rage he is crying already
-                case THROW -> throat.shout(Voice.EFFORT, Edge.breathes(move) ? 0.0F : 0.85F);
-                case HOOK, ZIP, ROLL -> throat.shout(Voice.EFFORT, 0.85F);
+                case HOOK, ZIP, THROW, ROLL -> throat.shout(Voice.EFFORT, 0.85F);
                 case RAM, CYCLONE, TARTARUS, HYPERION -> throat.shout(Voice.RAGE, 1.0F);
                 case HURL -> throat.shout(Voice.HEAVY, 1.0F);
                 default -> {
@@ -1177,7 +1176,7 @@ public class KratosEntity extends TamableAnimal {
                 if (move.axe() && moveTick == strike.from() - 1) {
                     lunge(move);
                 }
-                if (moveTick == Math.max(1, strike.from() - 2) && !Edge.breathes(move)) {
+                if (moveTick == Math.max(1, strike.from() - 2)) {
                     if (move.voice(i) == Voice.CRY && move.loudness(i) > 0.0F) {
                         throat.cry(false);
                     } else {

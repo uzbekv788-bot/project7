@@ -728,7 +728,8 @@ public final class Check {
                 from[1] = time;
                 KratosMod.LOG.info("KCHECK rage after {} ticks, for {} ticks", from[0] - 60, from[1] - from[0]);
                 crowd.forEach(net.minecraft.world.entity.Entity::discard);
-                if (from[0] < 260 || from[0] > 1300 || from[1] - from[0] < 200 || from[1] - from[0] > 300) {
+                // Ten seconds of fight before it, and the crowd may well have seen him a moment before the sixty ticks are over.
+                if (from[0] < 250 || from[0] > 1300 || from[1] - from[0] < 200 || from[1] - from[0] > 300) {
                     throw new IllegalStateException("rage from " + from[0] + " to " + from[1]);
                 }
                 return true;

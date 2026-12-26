@@ -91,11 +91,6 @@ final class Edge {
         }
     }
 
-    /** With the axe he is heard in its own recordings: he does not need his other shouts then. */
-    static boolean breathes(Move move) {
-        return Steel.RECORDED && move.axe();
-    }
-
     void hurl(Move move) {
         if (Steel.of(move) == null) {
             play(Steel.HURL, 1.0F);

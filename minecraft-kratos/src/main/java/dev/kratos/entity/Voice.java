@@ -27,6 +27,7 @@ public enum Voice {
 
     RETURNED("Zeus! Your son has returned! I bring the destruction of Olympus!", 141, 3.0F),
     OATH("The hands of death could not defeat me, the Sisters of Fate could not hold me, and you will not see the end of this day! I will have my revenge!", 245, 2.2F),
+    ATHENA("Athena! You will suffer for this!", 74, 2.2F),
     LIVED("I have lived as a warrior. I have died as a god.", 117, 1.4F),
     SACRIFICE("Having suffered the ultimate sacrifice, I have been denied release.", 104, 1.4F),
     DEFEAT("I will defeat Olympus!", 38, 2.0F),
@@ -84,14 +85,14 @@ public enum Voice {
     /** Those who appear and disappear, or let others do the work for them. */
     static final List<Voice> TRICKSTER = List.of(TRICKS, SHOW, COWARD);
     static final List<Voice> SMALL_ENEMY = List.of(FLY, GAMES);
-    static final List<Voice> GREAT_ENEMY = List.of(OATH, DEFEAT, SEE_ONLY, PREPARE, END_THIS, DENY);
+    static final List<Voice> GREAT_ENEMY = List.of(OATH, ATHENA, DEFEAT, SEE_ONLY, PREPARE, END_THIS, DENY);
     /** Many of them at once. */
     static final List<Voice> CROWD = List.of(OATH, DEFEAT, SEE_ONLY);
     static final List<Voice> VICTORY = List.of(FALL, SUFFER, HAD_TO_BE, CONCERN, FEARS, LEARN);
     static final List<Voice> GREAT_VICTORY = List.of(OVERESTIMATE, HAD_TO_BE);
     static final List<Voice> WITHER_DEAD = List.of(DEAD);
     static final List<Voice> DRAGON_DEAD = List.of(ENDS_NOW);
-    static final List<Voice> RISEN = List.of(GATES, FINISHED);
+    static final List<Voice> RISEN = List.of(ATHENA, GATES, FINISHED);
     static final List<Voice> THOUGHT = List.of(LIVED, SACRIFICE, LOST, FEAR, WEAK, RUIN, VENGEANCE, TASKED);
 
     /** Whether the recordings are there. */
