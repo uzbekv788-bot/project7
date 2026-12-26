@@ -46,7 +46,7 @@ for name, text, ticks, volume in re.findall(r'^    ([A-Z_]+)\((?:"([^"]+)", )?(\
     for i, take in enumerate(takes):
         ogg(take, key + (str(i + 1) if len(takes) > 1 else ''))
         files.append({'name': 'kratos:' + key + (str(i + 1) if len(takes) > 1 else ''), 'attenuation_distance': 24})
-    sounds['voice.' + key] = {'subtitle': 'subtitles.kratos.' + (key if text else 'shout' if key != 'flesh' else 'flesh'), 'sounds': files}
+    sounds['voice.' + key] = {'subtitle': 'subtitles.kratos.' + (key if text else {'flesh': 'flesh', 'stab': 'flesh', 'blast': 'blast'}.get(key, 'shout')), 'sounds': files}
 with open(os.path.join(OUT, 'sounds.json'), 'w', encoding='utf-8') as f:
     json.dump(sounds, f, indent=1)
 print(len(sounds), 'voices,', sum(len(s['sounds']) for s in sounds.values()), 'recordings')

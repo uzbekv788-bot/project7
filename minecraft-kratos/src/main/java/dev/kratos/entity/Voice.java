@@ -16,8 +16,11 @@ public enum Voice {
     /** A leap, a throw, a chain on its way. */
     EFFORT(8, 0.9F),
     /** Somebody comes apart in his hands: what he shouts, and what one hears of the other. */
-    TEAR(26, 1.6F),
+    TEAR(37, 1.6F),
     FLESH(16, 1.3F),
+    /** A blade goes into somebody he holds; and the ground bursts where the blades come down. */
+    STAB(17, 1.3F),
+    BLAST(28, 2.0F),
     PAIN(12, 1.1F),
 
     RETURNED("Zeus! Your son has returned! I bring the destruction of Olympus!", 141, 3.0F),

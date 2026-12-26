@@ -1404,7 +1404,10 @@ public class KratosEntity extends TamableAnimal {
                 level.sendParticles(KratosMod.LICK.get(), spot.x + Math.cos(turn) * 0.6D, spot.y + 0.2D, spot.z + Math.sin(turn) * 0.6D, 0, Math.cos(turn), 0.15D + 0.3D * random.nextDouble(), Math.sin(turn), 0.16D + 0.08D * random.nextDouble());
             }
         }
-        noise(SoundEvents.GENERIC_EXPLODE, 0.35F + 0.2F * strike.power(), 1.3F);
+        if (strike.ahead() < 3.5D) {
+            throat.sound(Voice.BLAST); // the others of a row follow so close that one hears a single one
+        }
+        noise(SoundEvents.GENERIC_EXPLODE, (0.35F + 0.2F * strike.power()) * (Voice.RECORDED ? 0.4F : 1.0F), 1.3F);
         noise(SoundEvents.BLAZE_SHOOT, 0.7F, 0.6F);
     }
 
@@ -1553,6 +1556,7 @@ public class KratosEntity extends TamableAnimal {
             }
             held = victim;
             held.clearFire();
+            throat.sound(Voice.STAB);
             noise(SoundEvents.PLAYER_ATTACK_STRONG, 1.0F, 0.5F);
         }
         if (held instanceof Mob mob) {
