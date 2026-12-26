@@ -34,7 +34,7 @@ final class Grasp {
     /** What is not in his hand: it flies, or sticks in somebody. */
     static boolean gone(Move move, float since, KratosEntity kratos) {
         if (move.orbits()) {
-            return since > move.release() && since < move.catches();
+            return move.aloft(since) != null;
         }
         return move.release() > 0 && since > move.release() || move.catches() > 0 && since < move.catches();
     }
@@ -64,7 +64,12 @@ final class Grasp {
             KratosEntity.Blade hold = kratos.blade(Move.RIGHT_HAND, now);
             firm = Move.smooth(hold.grip() * 2.2F) * inHand;
             // The head is heavy: it comes after the hand.
-            Vector3f haft = hold.way().toVector3f().lerp(kratos.blade(Move.RIGHT_HAND, now - 1.1F).way().toVector3f(), 0.5F);
+            Vector3f before = kratos.blade(Move.RIGHT_HAND, now - 1.1F).way().toVector3f();
+            float whirl = Move.smooth((0.45F - before.dot(hold.way().toVector3f())) / 0.45F);
+            Vector3f haft = hold.way().toVector3f().lerp(before, 0.5F);
+            if (whirl > 0.0F && at.x * at.x + at.z * at.z > 0.04F) { // so fast that there is no middle between the two any more: it is flung straight outwards
+                haft.lerp(new Vector3f(at.x, 0.0F, at.z).normalize().add(0.0F, (float) hold.way().y, 0.0F).normalize(), whirl);
+            }
             if (haft.lengthSquared() > 1.0E-4F && firm > 0.0F) {
                 haft.normalize();
                 Vector3f edge = KratosRenderer.plane(shown, kratos.headingAt(now), now - (move.axe() ? kratos.clientStart : kratos.lastStart)).cross(haft);

@@ -381,8 +381,14 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         float since = now - kratos.clientStart;
         float yaw = kratos.headingAt(now);
         Vector3f fist = fist(at(figure, model.forearm(Move.RIGHT_HAND))).at;
-        if (move.orbits() && since > move.release() && since < move.catches()) {
-            circle(move, since - move.release(), move.catches() - since, kratos.headingAt(kratos.clientStart + move.release()), fist, pose, buffers, origin);
+        Move.Flight flight = move.aloft(since);
+        if (flight != null) {
+            float faced = kratos.headingAt(kratos.clientStart + move.release());
+            if (move == Move.ROAR) {
+                circle(move, flight, since, faced, fist, pose, buffers, origin);
+            } else {
+                disc(kratos, flight, since, faced, fist, pose, buffers, origin);
+            }
             return;
         }
         if ((move.release() > 0 || move.catches() > 0) && !move.orbits()) {
@@ -432,10 +438,11 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
     }
 
     /** It leaves his hand, goes round him, and comes home. */
-    private void circle(Move move, float since, float left, float yaw, Vector3f hand, PoseStack pose, MultiBufferSource buffers, Vec3 origin) {
-        float part = Move.smooth(since / 3.5F) * Move.smooth(left / 4.0F);
-        Vector3f at = new Vector3f(hand).lerp(KratosEntity.orbit(move, since, yaw).toVector3f(), part);
-        Vector3f way = KratosEntity.orbit(move, since + 0.4F, yaw).subtract(KratosEntity.orbit(move, since - 0.4F, yaw)).toVector3f().normalize();
+    private void circle(Move move, Move.Flight flight, float tick, float yaw, Vector3f hand, PoseStack pose, MultiBufferSource buffers, Vec3 origin) {
+        float since = tick - flight.from();
+        float part = Move.smooth(since / 3.5F) * Move.smooth((flight.to() - tick) / 4.0F);
+        Vector3f at = new Vector3f(hand).lerp(KratosEntity.orbit(flight, tick, yaw).toVector3f(), part);
+        Vector3f way = KratosEntity.orbit(flight, tick + 0.4F, yaw).subtract(KratosEntity.orbit(flight, tick, yaw)).toVector3f().normalize();
         float angle = -since * 1.55F;
         Vector3f side = new Vector3f(way).cross(0.0F, 1.0F, 0.0F).normalize();
         Vector3f haft = new Vector3f(way).mul(Mth.cos(angle)).add(new Vector3f(side).mul(Mth.sin(angle))).normalize();
@@ -450,7 +457,7 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             Vector3f lastIn = null;
             Vector3f lastOut = null;
             for (int i = 0; i <= pieces; i++) {
-                Vector3f past = new Vector3f(hand).lerp(KratosEntity.orbit(move, Math.max(0.0F, since - 8.6F * i / pieces), yaw).toVector3f(), part);
+                Vector3f past = new Vector3f(hand).lerp(KratosEntity.orbit(flight, Math.max(flight.from(), tick - 8.6F * i / pieces), yaw).toVector3f(), part);
                 float flat = band == 0 ? 0.62F : 0.10F;
                 float high = band == 0 ? 0.03F : band == 1 ? 0.26F : 0.44F;
                 Vector3f out = new Vector3f(past.x, 0.0F, past.z).normalize();
@@ -462,6 +469,82 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
                 lastIn = a;
                 lastOut = b;
             }
+        }
+    }
+
+    /** How the haft lies in the air: it turns over and over in a plane that leans a little, and comes out of his hand and back into it as he holds it. */
+    private static Vector3f haft(KratosEntity kratos, Move.Flight flight, float tick, float yaw) {
+        double turn = Math.toRadians(yaw + flight.angle(tick) + flight.spin(tick));
+        float out = 1.0F - Move.smooth((tick - flight.from()) / 1.5F);
+        float home = Move.smooth((tick - flight.to() + 1.4F) / 1.4F);
+        float up = 0.24F * (float) Math.sin(turn + 0.8D);
+        if (out > 0.0F || home > 0.0F) {
+            Vec3 held = kratos.blade(Move.RIGHT_HAND, kratos.clientStart + (out > 0.0F ? flight.from() : flight.to())).way();
+            up = Mth.lerp(Math.max(out, home), up, (float) (held.y / Math.max(0.3D, held.horizontalDistance())));
+        }
+        return new Vector3f((float) -Math.sin(turn), up, (float) Math.cos(turn)).normalize();
+    }
+
+    private static final float BALANCE = Smithy.AXE_HEAD * 0.55F;
+
+    /** Where the middle of the flying axe is; in the end it is his hand that comes to meet it. */
+    private static Vector3f middle(KratosEntity kratos, Move.Flight flight, float tick, float yaw, Vector3f hand, Vector3f haft) {
+        Vector3f at = KratosEntity.orbit(flight, tick, yaw).toVector3f();
+        float out = 1.0F - Move.smooth((tick - flight.from()) / 5.0F);
+        if (out > 0.0F) { // as high as it was when he let go
+            float time = kratos.clientStart + flight.from();
+            at.y = Mth.lerp(out, at.y, shoulder(kratos, time) + 1.3F * (float) kratos.blade(Move.RIGHT_HAND, time).way().y);
+        }
+        float home = Move.smooth((tick - flight.to() + 3.0F) / 3.0F);
+        return home > 0.0F ? at.lerp(new Vector3f(haft).mul(BALANCE).add(hand), home) : at;
+    }
+
+    /** Thrown so that it goes round him, turning like a disc: what one sees of it is the way its head takes, loop after loop. */
+    private void disc(KratosEntity kratos, Move.Flight flight, float tick, float yaw, Vector3f hand, PoseStack pose, MultiBufferSource buffers, Vec3 origin) {
+        float sign = Math.signum(flight.ends() - flight.begins());
+        Vector3f haft = haft(kratos, flight, tick, yaw);
+        Vector3f middle = middle(kratos, flight, tick, yaw, hand, haft);
+        Vector3f edge = new Vector3f(-haft.z, 0.0F, haft.x).mul(sign);
+        Smithy.axe(pose, buffers, origin, new Vector3f(middle).sub(new Vector3f(haft).mul(BALANCE)), turned(haft, edge), 1.0F, 0.35F, 0.0F);
+        Smithy.glow(pose, buffers, new Vector3f(haft).mul(0.5F).add(middle), entityRenderDispatcher.cameraOrientation(), 1.2F, 0.3F, true);
+        float life = 4.6F;
+        int pieces = 72;
+        Vector3f lastIn = null;
+        Vector3f lastOut = null;
+        Vector3f lastLow = null;
+        Vector3f lastHigh = null;
+        for (int i = 0; i <= pieces; i++) {
+            float age = (float) i / pieces;
+            float then = tick - life * age;
+            Vector3f in;
+            Vector3f out;
+            if (then >= flight.from()) {
+                Vector3f way = haft(kratos, flight, then, yaw);
+                Vector3f was = middle(kratos, flight, then, yaw, hand, way);
+                in = new Vector3f(way).mul(0.20F).add(was);
+                out = new Vector3f(way).mul(0.70F).add(was);
+            } else { // still in his hand
+                float time = kratos.clientStart + then;
+                Vector3f way = kratos.blade(Move.RIGHT_HAND, time).way().toVector3f();
+                Vector3f from = kratos.been(time).subtract(origin).toVector3f().add(0.0F, shoulder(kratos, time), 0.0F);
+                in = new Vector3f(way).mul(1.30F).add(from);
+                out = new Vector3f(way).mul(1.95F).add(from);
+            }
+            if (lastIn != null) {
+                Smithy.frost(pose, buffers, lastIn, lastOut, (i - 1.0F) / pieces, in, out, age, 1.0F - age * age, false);
+            }
+            // The cold hangs in the air above and below it as well, or it could not be seen from the side.
+            Vector3f rim = new Vector3f(in).lerp(out, 0.72F);
+            float thick = 0.10F + 0.10F * age;
+            Vector3f low = new Vector3f(rim).sub(0.0F, thick, 0.0F);
+            Vector3f high = rim.add(0.0F, thick, 0.0F);
+            if (lastLow != null) {
+                Smithy.frost(pose, buffers, lastLow, lastHigh, (i - 1.0F) / pieces, low, high, age, 0.75F * (1.0F - age * age), false);
+            }
+            lastLow = low;
+            lastHigh = high;
+            lastIn = in;
+            lastOut = out;
         }
     }
 

@@ -15,7 +15,7 @@ public enum Steel {
     RETURN(20, 1.1F),
 
     // One recording for the whole of the move of the same name, from its first tick to its last.
-    DANCE(92, 1.1F),
+    DANCE(98, 1.1F),
     AWAKEN(22, 1.1F),
     HEL(56, 1.7F),
     TEMPEST(84, 1.6F),

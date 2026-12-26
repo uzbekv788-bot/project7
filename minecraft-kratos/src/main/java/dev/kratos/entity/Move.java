@@ -182,10 +182,14 @@ public enum Move {
             "0 -10 -16 -.6; 4 -80 20 -.7; 8 60 10 -.7; 11 -30 -10 -.6; 13.3 -10 60 -.9; 14.1 -8 118 -.75; 16.3 -5 -40 -1; 27 -5 -38 -1; 42 -110 -20 0",
             "0 18 40 2 4 0 4 0 -8 0 7 0; 2.2 26 -46 -4 -28 0 6 0 6 0 -6 0; 4 6 -34 -3 -10 0 2.6 0 6 0 -6 0; 5.6 -4 8 0 8 0 1.2 0 5 0 -5 0; 7.6 6 54 -5 46 0 2.6 0 4 0 -5 0; 10 12 60 -6 52 0 3.6 0 4 0 -5 0; 11.5 30 38 0 28 0 6.4 0 6 0 -6 0; 12.6 22 4 0 4 0 5 0 8 0 -6 0; 13.3 4 0 0 0 0 1.6 .8 8 1.2 -4 1.2; 14.1 -12 0 0 0 0 .8 3.0 6 4.4 -3 3.4; 14.9 6 0 0 0 0 2 2.4 7 3.4 -4 2.6; 15.6 36 0 0 0 0 6.6 0 9 0 -7 0; 16.3 62 0 0 0 0 10.2 0 10 0 -9 0; 18 70 0 0 0 0 11 0 10 0 -9 0; 27 60 0 0 0 0 10 0 10 0 -9 0; 33 40 0 0 0 0 7 0 2 0 -2 0; 42 28 0 0 0 0 4.5 0 -7 0 6 0",
             launch(10, 13, 1.7F), s(15, 17, 2.1F), frost(1.6F, 12, 2.0D), frost(2.6F, 16, 2.2D), frost(2.2F, 17, 4.2D), frost(2.0F, 18, 6.2D), frost(1.8F, 19, 8.2D)),
-    /** He lets go of it, and it dances round him; his hands show it the way. */
-    DANCE(98, 90, "0 40 -10 -.5; 3 -66 18 -.85; 5 -98 8 -.9; 7 0 4 -1; 8.5 62 8 -1; 12 70 16 -.7; 17 -30 24 -.75; 23 60 10 -.75; 29 -34 26 -.75; 35 66 6 -.75; 41 -30 28 -.75; 47 62 10 -.75; 53 -36 24 -.75; 59 66 8 -.75; 65 -30 28 -.75; 71 60 12 -.75; 77 -20 20 -.75; 83 84 14 -1; 86 104 6 -.9; 98 30 -14 -.25",
-            "0 -60 -20 -.3; 7 -70 0 -.6; 12 -60 10 -.5; 17 -84 20 -.6; 23 -20 14 -.5; 29 -90 14 -.6; 35 -16 20 -.5; 41 -88 18 -.6; 47 -20 10 -.5; 53 -90 16 -.6; 59 -14 18 -.5; 65 -88 20 -.6; 71 -24 10 -.5; 77 -80 10 -.5; 98 -110 -20 0",
-            "0 28 10 0 0 0 4.5 0 -7 0 6 0; 3 26 -40 -4 -8 0 5 0 -7 0 7 0; 5 28 -52 -4 -16 0 5.6 0 -7 0 7 0; 7 30 -4 0 0 0 5.4 0 5 0 -5 0; 8.5 28 38 3 0 0 5 0 6 0 -6 0; 12 20 40 3 0 0 4 0 6 0 -6 0; 17 16 -28 -3 0 0 3.6 0 6 0 -6 0; 23 24 34 3 0 0 5 0 6 0 -6 0; 29 14 -30 -3 0 0 3.4 0 6 0 -6 0; 35 26 36 4 0 0 5.4 0 6 0 -6 0; 41 14 -28 -3 0 0 3.4 0 6 0 -6 0; 47 24 34 3 0 0 5 0 6 0 -6 0; 53 16 -32 -3 0 0 3.6 0 6 0 -6 0; 59 26 36 4 0 0 5.4 0 6 0 -6 0; 65 14 -28 -3 0 0 3.4 0 6 0 -6 0; 71 22 32 3 0 0 4.6 0 6 0 -6 0; 77 18 -10 0 0 0 4 0 6 0 -6 0; 83 14 44 3 0 0 3.4 0 -7 0 6 0; 86 20 44 3 0 0 4 0 -7 0 6 0; 98 28 0 0 0 0 4.5 0 -7 0 6 0"),
+    /**
+     * Three throws. Out of a full turn, and he catches it over his right shoulder; from far behind him, back the other way; and once more
+     * with everything he has got. Then he stands up quietly while it goes three times round him, and takes it out of the air.
+     */
+    DANCE(98, 90, "0 40 -10 -.5; 2 -60 4 -.8; 4 -112 -6 -.9; 5 -60 0 -1; 6 40 6 -1; 7 140 10 -1; 8.5 290 8 -.9; 10 392 -6 -.7; 12 424 -24 -.5; 15 430 -10 -.45; 17 440 20 -.8; 19 452 34 -1; 20.5 466 48 -.95; 22.5 464 50 -.85; 24.5 540 -8 -1; 26.3 592 -12 -1; 27.5 562 -8 -1; 28.6 455 -4 -1; 29.8 345 2 -1; 31 270 6 -1; 32.2 206 -6 -.95; 34.5 160 -34 -.6; 38 158 -36 -.5; 42 170 -20 -.7; 45 210 0 -1; 47 150 -4 -.95; 49.5 90 8 -.9; 52 118 20 -.95; 52.8 96 -4 -1; 53.8 6 -8 -1; 54.8 -140 -4 -1; 55.9 -290 2 -1; 57 -430 8 -1; 58.5 -474 -20 -.8; 61 -440 -34 -.6; 65 -390 -56 -.7; 69 -338 -76 -.9; 77 -336 -76 -.9; 81.5 -334 -10 -.85; 84.5 -332 52 -1; 86 -330 58 -1; 87.5 -318 66 -.9; 90 -322 30 -.7; 98 -320 -14 -.25",
+            "0 -60 -20 -.3; 2.5 -78 -6 -.6; 4 -84 -6 -.7; 5.5 -70 10 -.7; 7 10 14 -.8; 8.5 140 16 -.8; 10 236 10 -.8; 12 282 -8 -.8; 15 276 4 -.9; 17 288 40 -.9; 19 296 46 -.75; 22 284 10 -.6; 25 334 10 -.7; 27 368 14 -.8; 29.5 290 10 -.8; 31 196 14 -.8; 33 118 12 -.8; 38 100 -6 -.6; 42 110 -24 -.5; 45 106 -14 -.6; 47 10 4 -.6; 49.5 -70 10 -.6; 52 -56 16 -.7; 53.8 -130 12 -.8; 54.8 -230 8 -.8; 55.9 -345 10 -.8; 57 -440 14 -.8; 58.5 -500 16 -.8; 62 -480 -20 -.5; 66 -450 -36 -.3; 70 -460 -20 0; 90 -470 -20 0; 98 -470 -20 0",
+            "0 28 10 0 0 0 4.5 0 -7 0 6 0; 2 30 -38 -3 -8 0 5.6 0 -6 0 7 0; 4 40 -56 -5 -25 0 7.4 0 -6 0 7 0; 5.5 30 -14 -2 20 0 6 0 -5 0 5 1.0; 7 20 36 3 100 0 4.6 0 -5 1.0 5 0; 8.5 18 44 5 230 0 4.4 0 -4 0 4 1.4; 10 24 36 4 330 0 5 0 -5 .8 5 0; 11.5 30 40 6 376 0 5.8 0 -7 0 7 0; 15 22 34 5 364 0 5 0 -7 0 7 0; 17 14 40 3 360 0 4 0 -7 0 6 0; 19 6 48 2 362 0 3.2 0 -7 0 6 0; 21.5 0 56 2 368 0 3.2 0 -8 0 6 .4; 24.5 26 50 5 408 0 5.4 0 -8 0 7 0; 26.3 42 44 8 438 0 7.8 0 -8 0 8 0; 28.3 36 18 4 424 0 6.6 0 -7 0 7 1.0; 29.6 27 -14 -2 370 0 5.2 0 -5 1.2 5 0; 31 26 -42 -5 298 0 5 0 -5 0 5 0; 32.5 36 -50 -6 246 0 6 0 -6 0 7 .8; 34.5 48 -46 -6 224 0 7.6 0 -8 0 9 0; 38 46 -42 -5 218 0 7.4 0 -8 0 9 0; 42 28 -26 -3 210 0 5.6 0 -8 0 8 0; 45 20 -8 0 200 0 4.8 0 -7 0 7 0; 47 26 16 3 96 0 5.4 0 -5 1.0 5 0; 49.5 34 48 6 8 0 6.6 0 -7 0 7 .6; 52 44 62 8 4 0 8.4 0 -9 0 9 0; 53.8 36 34 5 -50 0 7 0 -6 0 5 1.2; 54.8 26 8 2 -150 0 5.6 0 -5 1.4 5 0; 55.9 22 -14 -2 -255 0 5.2 0 -5 0 5 1.2; 57 30 -44 -5 -340 0 6.2 0 -7 0 7 0; 58.5 48 -56 -7 -380 0 8.4 0 -9 0 10 0; 61 52 -50 -6 -374 0 8.8 0 -9 0 10 0; 65 30 -26 -3 -362 0 5.8 0 -8 0 8 0; 69 10 -8 0 -360 0 2.6 0 -5 0 4 0; 73 3 0 0 -360 0 1 0 -3 0 3 0; 80 2 4 0 -360 0 .8 0 -3 0 3 0; 84 -4 12 0 -360 0 1 0 -4 0 3 0; 86 -6 16 0 -360 0 1.4 0 -5 0 4 0; 88.5 5 26 2 -360 0 2.8 0 -6 0 4 0; 98 28 0 0 -360 0 4.5 0 -7 0 6 0",
+            s(5, 7, 0.9F), push(28, 31, 1.3F), push(53, 57, 1.7F)),
     /** He coils up, goes down into his knees, and it leaves his hand from below. The entity knows how far it has got. */
     THROW(70, 70, "0 40 -10 -.5; 2.4 -92 62 -.8; 4.4 -120 20 -.85; 5.7 -192 -26 -1; 6.9 -282 -38 -1; 7.9 -342 -2 -1; 8.7 -360 40 -1; 10 -366 66 -1; 15 -340 10 -.5; 21 -326 -14 -.2; 70 -326 -14 -.2",
             "0 -60 -20 -.3; 3 -90 20 -.7; 6 -230 -10 -.6; 9 -440 30 -.9; 14 -430 0 -.6; 22 -460 -20 0; 70 -460 -20 0",
@@ -428,6 +432,7 @@ public enum Move {
     public float both(float tick) {
         return switch (this) {
             case CLEAVE -> span(tick, 1.5F, 9.0F, 2.5F);
+            case DANCE -> Math.max(span(tick, 0.5F, 3.6F, 1.6F), span(tick, 48.5F, 51.6F, 1.8F));
             case UPSWEEP -> span(tick, 0.5F, 7.0F, 2.0F);
             case ICEFALL -> span(tick, 2.0F, 21.0F, 3.0F);
             case HAMMERFALL, DOOMFALL -> span(tick, -5.0F, 23.0F, 3.0F);
@@ -487,6 +492,43 @@ public enum Move {
         return runic() || this == WINTERWHEEL || this == FROSTWHEEL || this == FROSTFALL || this == DOOMFALL;
     }
 
+    /**
+     * Once out of his hand, round him, and back into it: from which tick to which, from which angle to which (to his right, seen from
+     * where he looked at first), how far away from him, and how much faster it is at the beginning than at the end.
+     */
+    public record Flight(int from, int to, float begins, float ends, double far, float eager) {
+        private static final Flight[] NONE = {};
+        private static final Flight[] ROAR = {new Flight(8, 60, -40.0F, -40.0F - 52.0F * 35.52F, 2.0D, 0.0F)};
+        private static final Flight[] DANCE = {new Flight(7, 19, 140.0F, 452.0F, 2.1D, 0.10F), new Flight(31, 45, 270.0F, -150.0F, 2.25D, 0.10F),
+                new Flight(57, 86, -430.0F, -1410.0F, 2.4D, 0.05F)};
+
+        public float angle(float tick) {
+            float p = Mth.clamp((tick - from) / (to - from), 0.0F, 1.0F);
+            return Mth.lerp(p + eager * Mth.sin(p * Mth.PI), begins, ends);
+        }
+
+        /** How far it has turned over in the air: whole turns, so that the haft comes back to his hand first. */
+        public float spin(float tick) {
+            int turns = Math.round((to - from) * 150.0F / 360.0F);
+            return Math.signum(ends - begins) * 360.0F * turns * Mth.clamp((tick - from) / (to - from), 0.0F, 1.0F);
+        }
+    }
+
+    public Flight[] flights() {
+        return this == ROAR ? Flight.ROAR : this == DANCE ? Flight.DANCE : Flight.NONE;
+    }
+
+    /** The one it is on in this tick, or null: it is in his hand. */
+    @org.jetbrains.annotations.Nullable
+    public Flight aloft(float tick) {
+        for (Flight flight : flights()) {
+            if (tick >= flight.from() && tick < flight.to()) {
+                return flight;
+            }
+        }
+        return null;
+    }
+
     /** Whether the axe flies round him meanwhile. */
     public boolean orbits() {
         return this == ROAR || this == DANCE;
@@ -501,16 +543,15 @@ public enum Move {
     public int release() {
         return switch (this) {
             case THROW -> 9;
-            case DANCE -> 9;
             case SKADI -> 28;
             case LANCE -> 22;
-            case ROAR -> 8;
+            case ROAR, DANCE -> flights()[0].from();
             default -> -1;
         };
     }
 
     public int catches() {
-        return this == RECALL ? 11 : this == STORM ? 9 : this == ROAR ? 60 : this == DANCE ? 84 : -1;
+        return this == RECALL ? 11 : this == STORM ? 9 : orbits() ? flights()[flights().length - 1].to() : -1;
     }
 
     /** What he shouts with that one of its strikes, and how likely it is that he does. */

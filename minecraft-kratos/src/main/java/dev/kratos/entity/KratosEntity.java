@@ -453,15 +453,16 @@ public class KratosEntity extends TamableAnimal {
     }
 
     /** Where the flying axe is while it goes round him: near enough to go through whoever is close. "yaw" is where he looked when he let go. */
-    public static Vec3 orbit(Move move, float since, float yaw) {
-        double from = move == Move.DANCE ? 62.0D : -40.0D;
-        double turn = Math.toRadians(yaw + from) - since * ORBIT;
-        double far = 2.0D + 0.25D * Math.sin(since * 0.21D);
+    public static Vec3 orbit(Move.Flight flight, float tick, float yaw) {
+        double turn = Math.toRadians(yaw + flight.angle(tick));
+        float since = tick - flight.from();
+        double far = flight.far() + 0.25D * Math.sin(since * 0.21D);
+        if (flight.eager() > 0.0F) { // out of his hand it does not jump, it goes wider and wider
+            far = Mth.lerp(Move.smooth(since / 4.0F), 1.3D, far);
+        }
         return new Vec3(-Math.sin(turn) * far, 1.25D + 0.32D * Math.sin(since * 0.33D), Math.cos(turn) * far);
     }
 
-    /** So far (in radians) it gets in a tick: once round in half a second. */
-    private static final double ORBIT = 0.62D;
     private float orbitYaw;
 
     /** It leaves his hand, bites, and comes back to it through all who stand in its way. */
@@ -582,19 +583,27 @@ public class KratosEntity extends TamableAnimal {
 
     /** Round and round him, and through everybody who is near: each time it passes it cuts. */
     private void tickOrbit(ServerLevel level, Move move) {
-        int from = move.release();
-        if (moveTick == from) {
+        if (moveTick == move.release()) {
             orbitYaw = heading;
-            noise(SoundEvents.TRIDENT_THROW, 1.0F, 0.6F);
         }
-        if (moveTick < from || moveTick > move.catches()) {
+        for (Move.Flight each : move.flights()) {
+            if (moveTick == each.from()) {
+                noise(SoundEvents.TRIDENT_THROW, 1.0F, 0.6F);
+                chill.clear(); // each throw counts for itself
+            } else if (moveTick == each.to() && move == Move.DANCE) {
+                noise(SoundEvents.ARMOR_EQUIP_NETHERITE, 1.0F, 0.7F);
+            }
+        }
+        Move.Flight flight = move.aloft(moveTick);
+        if (flight == null) {
             return;
         }
+        int from = flight.from();
         if ((moveTick - from) % 5 == 0) {
             noise(SoundEvents.PLAYER_ATTACK_SWEEP, 0.75F, 0.5F + 0.12F * random.nextFloat());
         }
-        Vec3 at = orbit(move, moveTick - from, orbitYaw);
-        Vec3 way = orbit(move, moveTick - from + 0.5F, orbitYaw).subtract(orbit(move, moveTick - from - 0.5F, orbitYaw)).normalize();
+        Vec3 at = orbit(flight, moveTick, orbitYaw);
+        Vec3 way = orbit(flight, moveTick + 0.6F, orbitYaw).subtract(orbit(flight, moveTick, orbitYaw)).normalize();
         for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(3.4D, 1.2D, 3.4D), this::mayHit)) {
             Vec3 to = enemy.position().subtract(position()).multiply(1.0D, 0.0D, 1.0D);
             double far = to.length() - enemy.getBbWidth() / 2.0D;
