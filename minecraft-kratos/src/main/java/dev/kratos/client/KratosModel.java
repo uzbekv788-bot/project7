@@ -281,11 +281,12 @@ final class KratosModel extends EntityModel<KratosEntity> {
         forearm(hand).x = motion.follow(elbow, Mth.lerp(busy, 0.6F, 1.5F));
     }
 
-    /** The left hand takes hold of something: shoulder and elbow bend so that the fist is there. */
-    void reach(PoseStack figure, Vector3f target, float part) {
-        Matrix4f back = new Matrix4f(KratosRenderer.at(figure, leftArm.parent)).invert();
-        Vector3f way = new Vector3f(target).mulPosition(back).mul(16.0F).sub(leftArm.pivot());
-        float upper = leftForearm.pivot().y, lower = 6.7F;
+    /** A hand takes hold of something: shoulder and elbow bend so that the fist is there. */
+    void reach(PoseStack figure, Vector3f target, float part, int side) {
+        Rig.Bone arm = arm(side), forearm = forearm(side);
+        Matrix4f back = new Matrix4f(KratosRenderer.at(figure, arm.parent)).invert();
+        Vector3f way = new Vector3f(target).mulPosition(back).mul(16.0F).sub(arm.pivot());
+        float upper = forearm.pivot().y, lower = 6.7F;
         float far = Mth.clamp(way.length(), Math.abs(upper - lower) + 0.8F, upper + lower - 0.04F);
         way.normalize();
         float inner = (float) Math.acos(Mth.clamp((upper * upper + lower * lower - far * far) / (2.0F * upper * lower), -1.0F, 1.0F));
@@ -295,7 +296,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
         // The elbow hangs down and a little outwards.
         Vector3f elbow = new Vector3f(0.0F, 1.0F, 0.0F).rotate(turn);
         elbow.sub(new Vector3f(way).mul(elbow.dot(way)));
-        Vector3f wanted = new Vector3f(0.75F, 1.0F, 0.35F);
+        Vector3f wanted = new Vector3f(-side * 0.75F, 1.0F, 0.35F);
         wanted.sub(new Vector3f(way).mul(wanted.dot(way)));
         if (elbow.lengthSquared() > 1.0E-4F && wanted.lengthSquared() > 1.0E-4F) {
             elbow.normalize();
@@ -303,8 +304,8 @@ final class KratosModel extends EntityModel<KratosEntity> {
             float angle = (float) Math.atan2(new Vector3f(elbow).cross(wanted).dot(way), elbow.dot(wanted));
             turn.premul(new Quaternionf().rotationAxis(angle, way));
         }
-        leftArm.aim = new Quaternionf(leftArm.turned()).slerp(turn, part);
-        leftForearm.x = Mth.lerp(part, leftForearm.x, bend);
+        arm.aim = new Quaternionf(arm.turned()).slerp(turn, part);
+        forearm.x = Mth.lerp(part, forearm.x, bend);
     }
 
     private static float hooking(KratosEntity kratos, float now) {

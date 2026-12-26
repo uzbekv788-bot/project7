@@ -51,7 +51,7 @@ import java.util.Map;
 
 /** A piece of somebody: a head, an arm, a leg, as they were on him, with his own skin. It flies, falls, bleeds and lies about for a while. */
 final class GibParticle extends Particle {
-    private record Piece(ModelPart.Cube cube, Matrix4f place) {
+    record Piece(ModelPart.Cube cube, Matrix4f place) {
     }
 
     private final List<Piece> pieces;
@@ -143,11 +143,11 @@ final class GibParticle extends Particle {
     // ------------------------------------------------------------------ taking somebody apart
 
     // What the renderers and the models keep to themselves.
-    private static final Method SCALE = ObfuscationReflectionHelper.findMethod(LivingEntityRenderer.class, "m_7546_", LivingEntity.class, PoseStack.class, float.class);
+    static final Method SCALE = ObfuscationReflectionHelper.findMethod(LivingEntityRenderer.class, "m_7546_", LivingEntity.class, PoseStack.class, float.class);
     private static final Method HEAD = ObfuscationReflectionHelper.findMethod(AgeableListModel.class, "m_5607_");
     private static final Method BODY = ObfuscationReflectionHelper.findMethod(AgeableListModel.class, "m_5608_");
 
-    private static int blood(LivingEntity victim) {
+    static int blood(LivingEntity victim) {
         if (victim instanceof Creeper) {
             return 0x2F5A1C;
         }
@@ -171,7 +171,7 @@ final class GibParticle extends Particle {
             return;
         }
         int blood = victim.getType().is(EntityTypeTags.SKELETONS) ? 0 : blood(victim);
-        Map<String, List<Piece>> parts = parts(victim, renderer);
+        Map<String, List<Piece>> parts = parts(victim, renderer, null);
         if (parts.isEmpty()) { // built in a way we do not know: blood is all one sees
             Vec3 at = victim.getBoundingBox().getCenter();
             for (int i = 0; blood != 0 && i < 60; i++) {
@@ -238,21 +238,27 @@ final class GibParticle extends Particle {
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static ResourceLocation skin(LivingEntityRenderer renderer, LivingEntity victim) {
+    static ResourceLocation skin(LivingEntityRenderer renderer, LivingEntity victim) {
         return renderer.getTextureLocation(victim);
     }
 
     /** All the boxes he is made of, by limbs, each where it is on him now, measured from his feet. */
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private static Map<String, List<Piece>> parts(LivingEntity victim, LivingEntityRenderer renderer) {
+    static Map<String, List<Piece>> parts(LivingEntity victim, LivingEntityRenderer renderer, @Nullable KratosEntity before) {
         EntityModel model = renderer.getModel();
         Map<String, List<Piece>> parts = new LinkedHashMap<>();
+        PoseStack pose = new PoseStack();
+        Knees.Limbs limbs = before == null ? null : Knees.Limbs.of(model);
+        if (limbs != null) { // on his knees, and seen along his own way, not yet turned as he is in the world
+            Knees.pose(renderer, model, limbs, victim, before, before.tickCount, victim.tickCount, pose);
+            limbs(parts, model, pose);
+            return parts;
+        }
         model.attackTime = 0.0F;
         model.riding = false;
         model.young = false;
         model.prepareMobModel(victim, 0.0F, 0.0F, 1.0F);
         model.setupAnim(victim, 0.0F, 0.0F, victim.tickCount, 0.0F, 0.0F);
-        PoseStack pose = new PoseStack();
         if (victim.getVehicle() instanceof KratosEntity kratos) {
             HeldPose.turn(pose, kratos, victim, 1.0F);
         }
@@ -267,6 +273,11 @@ final class GibParticle extends Particle {
             pose.scale(0.5F, 0.5F, 0.5F);
         }
         pose.translate(0.0F, -1.501F, 0.0F);
+        limbs(parts, model, pose);
+        return parts;
+    }
+
+    private static void limbs(Map<String, List<Piece>> parts, EntityModel<?> model, PoseStack pose) {
         if (model instanceof HumanoidModel<?> body) {
             collect(parts, "head", body.head, pose);
             collect(parts, "body", body.body, pose);
@@ -290,16 +301,25 @@ final class GibParticle extends Particle {
                     }
                 }
             } catch (ReflectiveOperationException e) {
-                KratosMod.LOG.debug("no limbs of {}", victim, e);
+                KratosMod.LOG.debug("no limbs of {}", model, e);
             }
         }
-        return parts;
+    }
+
+    /** To which limb a box belongs. Some models are one tree with everything on the trunk, like the Warden's. */
+    private static String named(String[] path) {
+        for (String name : path) {
+            if (name.equals("head") || name.equals("arms") || name.endsWith("_arm") || name.endsWith("_leg") || name.endsWith("_wing") || name.equals("tail")) {
+                return name;
+            }
+        }
+        return path[1].equals("bone") || path[1].equals("root") || path[1].equals("main") ? "body" : path[1];
     }
 
     private static void collect(Map<String, List<Piece>> parts, @Nullable String limb, ModelPart part, PoseStack pose) {
         part.visit(pose, (place, path, index, cube) -> {
             String[] names = path.split("/");
-            String name = limb != null ? limb : names.length > 1 ? names[1] : "body";
+            String name = limb != null ? limb : names.length > 1 ? named(names) : "body";
             if (!path.endsWith("hat") && !name.equals("arms")) { // folded arms: he has the other two as well
                 parts.computeIfAbsent(name, n -> new ArrayList<>()).add(new Piece(cube, new Matrix4f(place.pose())));
             }
@@ -312,7 +332,11 @@ final class GibParticle extends Particle {
         public Particle createParticle(GibOptions options, ClientLevel level, double x, double y, double z, double dx, double dy, double dz) {
             if (level.getEntity(options.victim()) instanceof LivingEntity victim && BloodParticle.sprites != null) {
                 try {
-                    tear(level, victim, new Vec3(dx, dy, dz), options.cut());
+                    if (options.cut() == GibOptions.OPEN) {
+                        Fallen.open(level, victim);
+                    } else {
+                        tear(level, victim, new Vec3(dx, dy, dz), options.cut());
+                    }
                 } catch (RuntimeException e) {
                     KratosMod.LOG.warn("{} does not come apart", victim, e); // a model of another mod that is built in another way
                 }

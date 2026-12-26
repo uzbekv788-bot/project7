@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -249,6 +250,14 @@ public final class Film {
             mobs(minecraft, t);
             return;
         }
+        if (only.equals("finales")) {
+            finales(minecraft, t);
+            return;
+        }
+        if (only.equals("warden")) {
+            warden(minecraft, t);
+            return;
+        }
         if (only.equals("hunt")) {
             hunt(minecraft, t);
             return;
@@ -404,6 +413,145 @@ public final class Film {
     }
 
     /** With the axe against a crowd, and everything he does is his own choice. */
+    private static final int[] ENDS = java.util.Arrays.stream(System.getenv().getOrDefault("FILM_ENDS", "0,1,2,3").split(",")).mapToInt(Integer::parseInt).toArray();
+    private static int scene = -1, sceneAt = -1000, deadAt = -1;
+    private static LivingEntity loser;
+    private static double axis = 180.0D;
+
+    /** The three ends of a Warden, one after the other, and a small one on his knees. */
+    private static void finales(Minecraft minecraft, int t) throws Exception {
+        if (t < 12) {
+            return;
+        }
+        if (scene < 0 || deadAt > 0 && t > deadAt + 150) {
+            if (++scene == ENDS.length) {
+                cut(minecraft);
+                return;
+            }
+            sceneAt = t;
+            deadAt = -1;
+            axis = 180.0D;
+            loser = null;
+            int end = ENDS[scene];
+            middle = Vec3.atBottomCenterOf(STAGE);
+            kratos(minecraft, (level, kratos) -> {
+                kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 4.0D, 180.0F, 0.0F);
+                kratos.setHealth(kratos.getMaxHealth());
+                Check.wield(kratos, end == 1);
+                kratos.begin(end == 1 ? Move.REAP : Move.STAB, 180.0F); // so that he keeps to that weapon
+                Mob mob;
+                if (end == 3) {
+                    mob = EntityType.PIGLIN_BRUTE.create(level);
+                    ((net.minecraft.world.entity.monster.piglin.AbstractPiglin) mob).setImmuneToZombification(true);
+                    mob.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() - 3.0D, 0.0F, 0.0F);
+                    mob.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLDEN_AXE));
+                    level.addFreshEntity(mob);
+                } else {
+                    mob = Check.warden(level, STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() - 3.0D);
+                    ((net.minecraft.world.entity.monster.warden.Warden) mob).increaseAngerAt(kratos, 100, false);
+                }
+                mob.setHealth(end == 3 ? 24.0F : 45.0F);
+                mob.setTarget(kratos);
+                kratos.choose(mob, end == 3 ? 2 : end);
+                kratos.setTarget(mob);
+                loser = mob;
+            });
+        }
+        kratos(minecraft, (level, kratos) -> {
+            if (loser != null && deadAt < 0 && !loser.isAlive()) {
+                deadAt = t;
+                KratosMod.LOG.info("FILM end {} {} at {} with {}", scene, ENDS[scene], t, kratos.move());
+            } else if (loser != null && deadAt < 0 && t > sceneAt + 500) {
+                KratosMod.LOG.info("FILM end {} {} NEVER: {} health {} doomed {}", scene, ENDS[scene], kratos.move(), loser.getHealth(), kratos.doomed());
+                loser.discard();
+                deadAt = t;
+            }
+        });
+        Vec3 sum = Vec3.ZERO;
+        int many = 0;
+        for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+            if ((entity instanceof KratosEntity || entity instanceof Mob && deadAt < 0) && entity.distanceToSqr(Vec3.atBottomCenterOf(STAGE)) < 400.0D) {
+                sum = sum.add(entity.position());
+                many++;
+            }
+        }
+        if (many > 0) {
+            middle = middle.add(sum.scale(1.0D / many).subtract(middle).scale(deadAt > 0 ? 0.0D : 0.2D));
+        }
+        // Over his shoulder, a little from the side, so that one sees the front of the other one.
+        Vec3 a = null, b = null;
+        for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+            if (entity.distanceToSqr(Vec3.atBottomCenterOf(STAGE)) < 400.0D) {
+                a = entity instanceof KratosEntity ? entity.position() : a;
+                b = entity instanceof Mob && !(entity instanceof KratosEntity) ? entity.position() : b;
+            }
+        }
+        if (a != null && b != null && deadAt < 0 && a.distanceTo(b) > 0.7D) {
+            double to = Math.toDegrees(Math.atan2(a.x - b.x, -(a.z - b.z)));
+            axis = axis + Mth.clamp(Mth.wrapDegrees(to - axis) * 0.12D, -4.0D, 4.0D);
+        }
+        double turn = Math.toRadians(axis + 58.0D);
+        double far = ENDS[scene] == 3 ? 4.2D : 5.4D;
+        Vec3 there = middle.add(Math.sin(turn) * far, ENDS[scene] == 3 ? 1.8D : 2.3D, -Math.cos(turn) * far);
+        eye = eye == null || t - sceneAt < 3 ? there : eye.lerp(there, 0.3D);
+        look = middle.add(0.0D, ENDS[scene] == 3 ? 0.9D : ENDS[scene] == 1 ? 1.6D : 1.2D, 0.0D);
+    }
+
+    private static net.minecraft.world.entity.monster.warden.Warden warden;
+    private static int over = -1;
+
+    /** One against one, and nobody is helped. The hearts of both are written down, to be drawn over the film. */
+    private static void warden(Minecraft minecraft, int t) throws Exception {
+        if (t == 12) {
+            middle = Vec3.atBottomCenterOf(STAGE);
+            kratos(minecraft, (level, kratos) -> {
+                kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 6.5D, 180.0F, 0.0F);
+                kratos.setHealth(kratos.getMaxHealth());
+                warden = Check.warden(level, STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() - 7.5D);
+                warden.setAttackTarget(kratos);
+            });
+        }
+        if (t > 14) {
+            kratos(minecraft, (level, kratos) -> {
+                if (warden == null) {
+                    return;
+                }
+                if (t % 20 == 0 && warden.isAlive()) {
+                    warden.increaseAngerAt(kratos, 60, false);
+                }
+                KratosMod.LOG.info("FILM hp {} {} {} {} {} {} {}", t, kratos.getHealth(), kratos.getMaxHealth(), warden.getHealth(), warden.getMaxHealth(), kratos.isRaging(), kratos.isKneeling());
+                if (over < 0 && (!warden.isAlive() || kratos.isKneeling() || !kratos.isAlive())) {
+                    over = t + 100;
+                }
+            });
+        }
+        Vec3 a = null;
+        Vec3 b = null;
+        for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+            if (entity instanceof KratosEntity) {
+                a = entity.position();
+            } else if (entity instanceof net.minecraft.world.entity.monster.warden.Warden) {
+                b = entity.position();
+            }
+        }
+        if (a != null) {
+            Vec3 both = b == null ? a : a.lerp(b, 0.45D);
+            double apart = b == null ? 2.0D : a.distanceTo(b);
+            middle = middle.add(both.subtract(middle).scale(0.10D));
+            if (b != null && a.distanceTo(b) > 0.9D) { // from the side, wherever they go
+                double to = Math.toDegrees(Math.atan2(a.x - b.x, -(a.z - b.z)));
+                axis += Mth.clamp(Mth.wrapDegrees(to - axis) * 0.07D, -2.5D, 2.5D);
+            }
+            double turn = Math.toRadians(axis + 64.0D);
+            double far = 4.6D + 0.45D * Math.min(14.0D, apart);
+            eye = eye.lerp(middle.add(Math.sin(turn) * far, 2.9D + 0.10D * apart, -Math.cos(turn) * far), t < 16 ? 1.0D : 0.14D);
+            look = middle.add(0.0D, 1.35D, 0.0D);
+        }
+        if (t == 2400 || over > 0 && t >= over) {
+            cut(minecraft);
+        }
+    }
+
     private static void hunt(Minecraft minecraft, int t) throws Exception {
         if (t == 12) {
             middle = Vec3.atBottomCenterOf(STAGE);

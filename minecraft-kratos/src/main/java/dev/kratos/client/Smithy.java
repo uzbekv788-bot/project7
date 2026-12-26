@@ -33,6 +33,8 @@ final class Smithy {
     private static final RenderType RIME = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/rime_ribbon.png"));
     private static final RenderType FROST_GLOW = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/frost_glow.png"));
     private static final RenderType FROST_RING = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/frost_ring.png"));
+    /** White, to be coloured. */
+    private static final RenderType LIGHT_GLOW = RenderType.entityTranslucentEmissive(new ResourceLocation(KratosMod.ID, "textures/effect/light_glow.png"));
     /** From his hand to the head of the axe, as tools/leviathan.py has made it. */
     static final float AXE_HEAD = 18.7F / 16.0F;
     /** From his fist to the ring at the end of the handle, as tools/blades.py has made it. */
@@ -220,8 +222,44 @@ final class Smithy {
         glow(pose, buffers, at, camera, size, strength, false);
     }
 
+    /** In any colour. */
+    static void glow(PoseStack pose, MultiBufferSource buffers, Vector3f at, Quaternionf camera, float size, float strength, float r, float g, float b) {
+        glow(pose, buffers.getBuffer(LIGHT_GLOW), at, camera, size, strength, r, g, b);
+    }
+
     static void glow(PoseStack pose, MultiBufferSource buffers, Vector3f at, Quaternionf camera, float size, float strength, boolean cold) {
-        VertexConsumer to = buffers.getBuffer(cold ? FROST_GLOW : GLOW);
+        glow(pose, buffers.getBuffer(cold ? FROST_GLOW : GLOW), at, camera, size, strength, 1.0F, 1.0F, 1.0F);
+    }
+
+    /** A jagged line of light, white with a blue edge, always turned to whoever looks. */
+    static void lightning(PoseStack pose, MultiBufferSource buffers, Vector3f[] line, Vector3f eye, float wide, float strength) {
+        VertexConsumer to = buffers.getBuffer(LIGHT_GLOW);
+        Matrix4f m = pose.last().pose();
+        Matrix3f n = pose.last().normal();
+        for (int pass = 0; pass < 2; pass++) {
+            float size = pass == 0 ? wide * 3.2F : wide;
+            int c = (int) (255 * Mth.clamp(strength * (pass == 0 ? 0.55F : 1.0F), 0.0F, 1.0F));
+            int r = pass == 0 ? 70 : 255;
+            int g = pass == 0 ? 150 : 255;
+            for (int i = 0; i + 1 < line.length; i++) {
+                Vector3f way = new Vector3f(line[i + 1]).sub(line[i]);
+                Vector3f side = new Vector3f(way).cross(eye);
+                if (side.lengthSquared() < 1.0E-8F) {
+                    continue;
+                }
+                side.normalize().mul(size * (1.0F - 0.55F * i / line.length));
+                Vector3f a = new Vector3f(line[i]).sub(new Vector3f(way).mul(0.08F));
+                Vector3f b = new Vector3f(line[i + 1]).add(new Vector3f(way).mul(0.08F));
+                for (int corner = 0; corner < 4; corner++) {
+                    boolean left = corner == 0 || corner == 3;
+                    Vector3f p = new Vector3f(corner < 2 ? a : b).add(new Vector3f(side).mul(left ? 1.0F : -1.0F));
+                    to.vertex(m, p.x, p.y, p.z).color(r, g, 255, c).uv(left ? 0.0F : 1.0F, 0.5F).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0.0F, 1.0F, 0.0F).endVertex();
+                }
+            }
+        }
+    }
+
+    private static void glow(PoseStack pose, VertexConsumer to, Vector3f at, Quaternionf camera, float size, float strength, float r, float g, float b) {
         int c = (int) (255 * Mth.clamp(strength, 0.0F, 1.0F));
         Matrix4f m = pose.last().pose();
         Matrix3f n = pose.last().normal();
@@ -229,7 +267,7 @@ final class Smithy {
             float u = corner == 0 || corner == 3 ? 0.0F : 1.0F;
             float v = corner < 2 ? 0.0F : 1.0F;
             Vector3f p = new Vector3f((u - 0.5F) * size, (0.5F - v) * size, 0.0F).rotate(camera).add(at);
-            to.vertex(m, p.x, p.y, p.z).color(255, 255, 255, c).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0.0F, 1.0F, 0.0F).endVertex();
+            to.vertex(m, p.x, p.y, p.z).color((int) (255 * r), (int) (255 * g), (int) (255 * b), c).uv(u, v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(n, 0.0F, 1.0F, 0.0F).endVertex();
         }
     }
 

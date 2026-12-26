@@ -300,7 +300,13 @@ public enum Move {
             "0 28 10 0 0 0 4.5 0 -7 0 6 0; 4 20 22 2 0 0 3 0 -7 0 6 0; 7 -14 14 0 0 0 1.2 0 -8 0 6 1.4; 9.6 -26 6 0 0 0 1 .8 -8 .8 7 2.4; 11 8 0 0 0 0 3 .4 -9 0 9 .8; 13 60 0 0 0 0 9 0 -10 0 11 0; 14.5 66 0 0 0 0 10.4 0 -10 0 11 0; 21 58 0 0 0 0 9 0 -10 0 11 0; 28 42 6 0 0 0 6.4 0 -8 0 8 0; 36 28 6 0 0 0 4.5 0 -7 0 6 0", s(10, 14, 2.0F), wave(2.2F, 13, 2.7D)),
     /** Up into the air with it, over his shoulder, and down upon them like the wrath of the gods. */
     DOWNFALL(48, 37, "0 40 10 -.7; 4 66 -24 -.9; 7 44 60 -.9; 10 12 128 -1; 14 3 150 -1; 15.6 0 96 -1; 16.6 0 14 -1; 17.4 0 -36 -1; 25 2 -36 -1; 32 20 -22 -.9; 48 40 10 -.7", null,
-            "0 40 0 0 0 0 7.5 0 -6 0 5 0; 4 46 20 2 0 0 9.4 0 -7 0 7 0; 6.5 6 12 0 0 0 1 8 -5 4 1 2; 9.5 -30 4 0 0 0 1.4 15 -7 6 1 5; 13 -36 0 0 0 0 1.6 16 -7 7 3 6; 15.6 14 0 0 0 0 3.6 8 -8 3 8 4; 17.4 62 0 0 0 0 9 0 -10 0 11 0; 20 68 0 0 0 0 10.6 0 -10 0 11 0; 27 58 0 0 0 0 8.8 0 -10 0 11 0; 36 40 4 0 0 0 6.2 0 -9 0 9 0; 48 28 6 0 0 0 4.5 0 -7 0 6 0", s(14, 18, 2.2F), wave(2.8F, 17, 2.7D));
+            "0 40 0 0 0 0 7.5 0 -6 0 5 0; 4 46 20 2 0 0 9.4 0 -7 0 7 0; 6.5 6 12 0 0 0 1 8 -5 4 1 2; 9.5 -30 4 0 0 0 1.4 15 -7 6 1 5; 13 -36 0 0 0 0 1.6 16 -7 7 3 6; 15.6 14 0 0 0 0 3.6 8 -8 3 8 4; 17.4 62 0 0 0 0 9 0 -10 0 11 0; 20 68 0 0 0 0 10.6 0 -10 0 11 0; 27 58 0 0 0 0 8.8 0 -10 0 11 0; 36 40 4 0 0 0 6.2 0 -9 0 9 0; 48 28 6 0 0 0 4.5 0 -7 0 6 0", s(14, 18, 2.2F), wave(2.8F, 17, 2.7D)),
+    /**
+     * As his owner has shown it: he draws the sword back to his hip with both hands, drives it into the heart of somebody who is on his
+     * knees, leans on it, and tears it up and out over his head.
+     */
+    IMPALE(72, 64, "0 10 50 -1; 5 4 20 -1; 10 -3 -2 -1; 15.5 0 -4 -1; 33 0 -6 -1; 34.6 0 20 -1; 36.2 0 80 -1; 38 0 140 -1; 40 0 170 -1; 54 0 166 -1; 63 8 80 -1; 72 34 30 -.75", null,
+            "0 24 10 0 0 0 4 0 -7 0 6 0; 5 14 26 2 0 0 3.6 0 -7 0 6 0; 10 16 46 3 0 0 5 0 -8 0 8 0; 13 20 50 3 0 0 5.8 0 -9 0 9 0; 15.5 40 -12 0 0 0 7.6 0 -11 0 11 0; 20 42 -14 0 0 0 7.8 0 -11 0 11 0; 24 50 -18 0 0 0 9 0 -12 0 11 0; 30 44 -14 0 0 0 8.2 0 -12 0 11 0; 33.5 52 -10 0 0 0 9.4 0 -12 0 11 0; 35.5 20 -4 0 0 0 4.8 0 -10 0 10 0; 38 -16 0 0 0 0 1.2 0 -8 0 9 0; 42 -22 0 0 0 0 .9 0 -8 0 9 0; 54 -18 0 0 0 0 1 0 -8 0 9 0; 63 12 6 0 0 0 3 0 -7 0 7 0; 72 26 10 0 0 0 4.4 0 -7 0 6 0", s(34, 37, 1.8F));
 
     /** What two of them have in common. */
     private static final class Blows {
@@ -447,7 +453,7 @@ public enum Move {
 
     /** The one with the Blade of Olympus. */
     public boolean sword() {
-        return ordinal() >= SUMMON.ordinal() && ordinal() <= DOWNFALL.ordinal();
+        return ordinal() >= SUMMON.ordinal() && ordinal() <= IMPALE.ordinal();
     }
 
     /** What he strikes with is in his fist and not on a chain. */
@@ -472,6 +478,7 @@ public enum Move {
             case DANCE -> Math.max(span(tick, 0.5F, 3.6F, 1.6F), span(tick, 48.5F, 51.6F, 1.8F));
             case VERDICT -> span(tick, 3.0F, 24.0F, 3.0F);
             case DOWNFALL -> span(tick, 3.0F, 30.0F, 3.0F);
+            case IMPALE -> span(tick, 1.5F, 60.0F, 3.0F);
             case UPSWEEP -> span(tick, 0.5F, 7.0F, 2.0F);
             case ICEFALL -> span(tick, 2.0F, 21.0F, 3.0F);
             case HAMMERFALL, DOOMFALL -> span(tick, -5.0F, 23.0F, 3.0F);
@@ -568,6 +575,23 @@ public enum Move {
             }
         }
         return null;
+    }
+
+    /** In these ticks of IMPALE the sword goes in, goes in deeper, and comes out again at the top. */
+    public static final int IN = 15, DEEPER = 24, OUT = 36;
+    private static final class Thrust {
+        /** Where his right fist is, seen from his feet: to his right, up and ahead. */
+        private static final Track FIST = Track.of(3, "0 .34 1.15 .45; 5 .30 1.02 .42; 10 .36 .98 -.10; 13 .36 .96 -.18; 15.5 .14 1.02 .52; 20 .13 1.02 .50; 24 .10 1.00 .66; 30 .11 1.00 .60; 33.5 .10 .90 .62; 35 .08 1.30 .66; 36.4 .06 1.76 .46; 38 .04 2.08 .12; 40 .02 2.16 -.04; 54 .02 2.12 -.02; 63 .24 1.5 .36; 72 .34 1.15 .45");
+        /** How far he stands from him then, more than what is right for the thrust. */
+        private static final Track AWAY = Track.of(1, "0 1.15; 10 1.2; 15 0; 22 0; 24.5 -.12; 33 -.12; 38 0; 48 .55; 72 .6");
+    }
+
+    public static float[] fist(float tick) {
+        return Thrust.FIST.at(tick);
+    }
+
+    public static float away(float tick) {
+        return Thrust.AWAY.at(tick)[0];
     }
 
     /** Whether the axe flies round him meanwhile. */

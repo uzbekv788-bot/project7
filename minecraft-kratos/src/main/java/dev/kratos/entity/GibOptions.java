@@ -12,6 +12,8 @@ import net.minecraft.network.FriendlyByteBuf;
 public record GibOptions(int victim, int cut) implements ParticleOptions {
     /** Torn limb from limb, or cut: through the waist, from the head down, or the head off. */
     public static final int LIMBS = 0, WAIST = 1, DOWN = 2, NECK = 3;
+    /** On his knees, cut open from the heart upwards. */
+    public static final int OPEN = 4;
     private static final Deserializer<GibOptions> READER = new Deserializer<>() {
         @Override
         public GibOptions fromCommand(ParticleType<GibOptions> type, StringReader reader) throws CommandSyntaxException {

@@ -28,15 +28,24 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         addLayer(new Fury(this));
     }
 
-    /** How the rage beats in him at this moment, from 0 to 1. */
+    /**
+     * How the red on his skin burns at this moment, from 0 to 1. Before the rage it flashes, faster and faster; in the rage it burns
+     * all the time and beats like a heart.
+     */
     static float beat(KratosEntity kratos, float now) {
         float since = now - kratos.ragedAt;
-        float on = kratos.isRaging() ? Move.smooth(since / 6.0F) : 1.0F - Move.smooth(since / 14.0F);
-        if (on <= 0.0F) {
-            return 0.0F;
+        if (kratos.isRaging()) {
+            float pulse = 0.5F + 0.5F * Mth.sin(now * 0.72F);
+            return Move.smooth(since / 3.0F) * (0.76F + 0.24F * pulse);
         }
-        float pulse = 0.5F + 0.5F * Mth.sin(now * 0.72F);
-        return on * (0.22F + 0.78F * pulse * pulse * (0.85F + 0.15F * Mth.sin(now * 3.1F)));
+        float before = 0.0F;
+        if (kratos.isStirred()) {
+            float age = now - kratos.stirredAt;
+            float run = Math.min(age, 120.0F);
+            float flash = 0.5F - 0.5F * Mth.cos(age * 0.42F + run * run * 0.0045F);
+            before = flash * flash * (0.45F + 0.55F * Math.min(1.0F, age / 70.0F));
+        }
+        return Math.max(before, 1.0F - Move.smooth(since / 14.0F));
     }
 
     /** In his rage the red on his skin glows and beats like a heart, and so do his eyes. */
@@ -52,7 +61,10 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             float beat = beat(kratos, kratos.tickCount + partial);
             if (beat > 0.01F && !kratos.isInvisible()) {
                 getParentModel().renderToBuffer(pose, buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityTranslucentEmissive(BURNING)), net.minecraft.client.renderer.LightTexture.FULL_BRIGHT,
-                        net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 1.0F, 0.55F + 0.9F * beat, 0.5F + 0.6F * beat, Math.min(1.0F, 0.15F + beat));
+                        net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 1.0F, 0.45F, 0.40F, Math.min(1.0F, 1.3F * beat));
+                // And once more as light upon it: redder than any paint.
+                getParentModel().renderToBuffer(pose, buffers.getBuffer(net.minecraft.client.renderer.RenderType.eyes(BURNING)), net.minecraft.client.renderer.LightTexture.FULL_BRIGHT,
+                        net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, beat, 0.16F * beat, 0.10F * beat, 1.0F);
             }
         }
     }
@@ -112,17 +124,74 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         }
         float beat = beat(kratos, now);
         if (beat > 0.01F) {
-            Smithy.glow(pose, buffers, new Vector3f(0.0F, 1.35F, 0.0F), entityRenderDispatcher.cameraOrientation(), 2.6F + 0.7F * beat, 0.10F + 0.32F * beat);
+            Quaternionf camera = entityRenderDispatcher.cameraOrientation();
+            Smithy.glow(pose, buffers, at(figure, model.torso).transformPosition(new Vector3f(0.0F, -0.30F, 0.0F)), camera, 1.7F + 0.3F * beat, 0.42F * beat, 1.0F, 0.10F, 0.05F);
+            Smithy.glow(pose, buffers, at(figure, model.head).transformPosition(new Vector3f(0.0F, -0.22F, 0.0F)), camera, 0.85F, 0.40F * beat, 1.0F, 0.12F, 0.06F);
+            if (kratos.isRaging()) {
+                Smithy.glow(pose, buffers, new Vector3f(0.0F, 1.2F, 0.0F), camera, 3.4F, 0.16F, true);
+                arcs(kratos, now, camera, pose, buffers);
+            }
         }
         axe(kratos, now, partial, axe * (1.0F - away(kratos, now)) * Move.smooth((drawn - 0.4F) / 0.3F), figure, origin, pose, buffers);
         sword(kratos, now, sword, origin, pose, buffers);
         rings(kratos, now, origin, pose, buffers);
     }
 
+    /** Lightning that creeps over him and leaps off him, somewhere else every moment. */
+    private static void arcs(KratosEntity kratos, float now, Quaternionf camera, PoseStack pose, MultiBufferSource buffers) {
+        Vector3f eye = new Vector3f(0.0F, 0.0F, 1.0F).rotate(camera);
+        for (int i = 0; i < 5; i++) {
+            float time = now / 3.0F + i * 0.37F;
+            java.util.Random random = new java.util.Random(kratos.getId() * 7919L + (long) Math.floor(time) * 31L + i * 104729L);
+            float left = 1.0F - Mth.frac(time);
+            float turn = random.nextFloat() * Mth.TWO_PI;
+            float high = 0.25F + 1.6F * random.nextFloat();
+            Vector3f at = new Vector3f(Mth.cos(turn) * 0.34F, high, Mth.sin(turn) * 0.34F);
+            Vector3f way = new Vector3f(Mth.cos(turn), random.nextFloat() - 0.3F, Mth.sin(turn)).mul(0.16F);
+            Vector3f[] line = new Vector3f[6];
+            for (int k = 0; k < line.length; k++) {
+                line[k] = new Vector3f(at);
+                at.add(way).add((random.nextFloat() - 0.5F) * 0.24F, (random.nextFloat() - 0.5F) * 0.24F, (random.nextFloat() - 0.5F) * 0.24F);
+            }
+            Smithy.lightning(pose, buffers, line, eye, 0.035F, left);
+        }
+    }
+
+    /** Out of the sky, or from the top of a cave, down to that place: three of them, and each looks different every other moment. */
+    private static void thunder(Vector3f to, float since, float until, long seed, Quaternionf camera, PoseStack pose, MultiBufferSource buffers) {
+        if (since < 0.0F || since > until) {
+            return;
+        }
+        Vector3f eye = new Vector3f(0.0F, 0.0F, 1.0F).rotate(camera);
+        eye.y = 0.0F;
+        eye.normalize();
+        float fade = 1.0F - Move.smooth(since / until);
+        for (int i = 0; i < 3; i++) {
+            java.util.Random random = new java.util.Random(seed + (long) (since / 1.6F) * 131L + i * 977L);
+            Vector3f from = new Vector3f(to).add((random.nextFloat() - 0.5F) * 6.0F, 13.0F, (random.nextFloat() - 0.5F) * 6.0F);
+            Vector3f[] line = new Vector3f[14];
+            for (int k = 0; k < line.length; k++) {
+                float p = k / (line.length - 1.0F);
+                float wild = 0.75F * Mth.sin(p * Mth.PI) + 0.10F * (1.0F - p);
+                line[k] = new Vector3f(from).lerp(to, p).add((random.nextFloat() - 0.5F) * wild, (random.nextFloat() - 0.5F) * 0.4F * wild, (random.nextFloat() - 0.5F) * wild);
+            }
+            Smithy.lightning(pose, buffers, line, eye, i == 0 ? 0.13F : 0.07F, fade * (0.55F + 0.45F * random.nextFloat()));
+            // A branch of it that ends in the air.
+            Vector3f[] twig = new Vector3f[5];
+            Vector3f at = new Vector3f(line[4 + random.nextInt(6)]);
+            Vector3f way = new Vector3f(random.nextFloat() - 0.5F, -0.45F, random.nextFloat() - 0.5F).mul(1.3F);
+            for (int k = 0; k < twig.length; k++) {
+                twig[k] = new Vector3f(at);
+                at.add(way).add((random.nextFloat() - 0.5F) * 0.5F, 0.0F, (random.nextFloat() - 0.5F) * 0.5F);
+            }
+            Smithy.lightning(pose, buffers, twig, eye, 0.045F, fade * 0.7F);
+        }
+    }
+
     /** How much of the Blade of Olympus is there: it comes out of the light when he breaks out in rage, and goes with it. */
     static float swordShare(KratosEntity kratos, float now) {
-        float since = now - kratos.ragedAt;
-        return kratos.isRaging() ? Move.smooth((since - 6.0F) / 3.0F) : 1.0F - Move.smooth(since / 7.0F);
+        float since = now - kratos.swordAt;
+        return kratos.hasSword() ? Move.smooth((since - 6.0F) / 3.0F) : 1.0F - Move.smooth(since / 7.0F);
     }
 
     private void sword(KratosEntity kratos, float now, float share, Vec3 origin, PoseStack pose, MultiBufferSource buffers) {
@@ -136,9 +205,13 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             trail(kratos, move, now, origin, pose, buffers);
         }
         float blow = strength(kratos, now);
-        float young = kratos.isRaging() ? 1.0F - Move.smooth((now - kratos.ragedAt - 9.0F) / 14.0F) : 1.0F;
+        float young = kratos.hasSword() ? 1.0F - Move.smooth((now - kratos.swordAt - 9.0F) / 14.0F) : 1.0F;
         float bright = Math.max(blow, young);
         Smithy.sword(pose, buffers, origin, at, turn, 0.25F + 0.75F * share, bright);
+        if (move == Move.SUMMON) { // the sky itself strikes into it
+            Vector3f tip = new Vector3f(0.0F, Olympus.TIP * share, 0.0F).rotate(turn).add(at);
+            thunder(tip, now - kratos.clientStart - 10.0F, 11.0F, kratos.getId() * 31L + kratos.clientStart, entityRenderDispatcher.cameraOrientation(), pose, buffers);
+        }
         for (int i = 0; i < 4; i++) { // the light stands round the whole blade
             Vector3f spot = new Vector3f(0.0F, Mth.lerp(i / 3.0F, Olympus.ROOT, Olympus.TIP - 0.25F) * share, 0.0F).rotate(turn).add(at);
             Smithy.glow(pose, buffers, spot, entityRenderDispatcher.cameraOrientation(), 0.95F + 0.5F * bright + 0.08F * Mth.sin(now * 0.5F + i * 1.9F), share * (0.20F + 0.45F * bright), true);
@@ -846,6 +919,8 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             float p = since / 14.0F;
             if (move.sword()) {
                 light(spot, since, start, pose, buffers);
+                thunder(spot, since, 8.0F, kratos.getId() * 17L + start, entityRenderDispatcher.cameraOrientation(), pose, buffers);
+                Shake.at(origin.add(spot.x, spot.y, spot.z), move == Move.DOWNFALL ? 1.25F : 1.0F, kratos.getId() * 100000L + start);
             }
             for (int i = 0; i < 3; i++) {
                 float late = Mth.clamp(p * 1.25F - i * 0.12F, 0.0F, 1.0F);

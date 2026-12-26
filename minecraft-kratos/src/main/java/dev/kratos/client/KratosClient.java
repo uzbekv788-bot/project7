@@ -28,6 +28,7 @@ public final class KratosClient {
         event.registerSpriteSet(KratosMod.SOUL.get(), SoulParticle.Provider::new);
         event.registerSpriteSet(KratosMod.BLAZE.get(), sprites -> new FireParticle.Provider(sprites, true));
         event.registerSpriteSet(KratosMod.MIST.get(), sprites -> new MistParticle.Provider(sprites));
+        event.registerSpriteSet(KratosMod.SPARK.get(), SparkParticle.Provider::new);
         event.registerSpriteSet(KratosMod.BLOOD.get(), BloodParticle.Provider::new);
         event.registerSpecial(KratosMod.ICE.get(), new IceParticle.Provider());
         event.registerSpecial(KratosMod.GIBS.get(), new GibParticle.Provider());

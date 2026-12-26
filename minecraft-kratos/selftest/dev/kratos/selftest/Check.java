@@ -3,6 +3,7 @@ package dev.kratos.selftest;
 import com.mojang.authlib.GameProfile;
 import dev.kratos.KratosMod;
 import dev.kratos.data.KratosStore;
+import dev.kratos.entity.Doom;
 import dev.kratos.entity.KratosEntity;
 import dev.kratos.entity.Move;
 import net.minecraft.core.BlockPos;
@@ -58,6 +59,12 @@ public final class Check {
             if ("rage".equals(System.getenv("KCHECK_ONLY"))) { // the others take their time
                 for (int i = 0; i < 8; i++) {
                     rage();
+                }
+            } else if ("finales".equals(System.getenv("KCHECK_ONLY"))) {
+                finales();
+            } else if ("warden".equals(System.getenv("KCHECK_ONLY"))) {
+                for (int i = 0; i < 10; i++) {
+                    duel(i);
                 }
             } else {
                 crowd();
@@ -715,7 +722,7 @@ public final class Check {
             if (time == 20) {
                 kratos.enrage(level);
             }
-            if ((time == 100 || time == 180) && kratos.isRaging()) { // the next ones come, before he has cooled down
+            if (time >= 60 && time <= 220 && time % 40 == 20 && kratos.isRaging()) { // the next ones come, before he has cooled down
                 for (int i = 0; i < 6; i++) {
                     double a = Math.PI * 2.0D * i / 6.0D + time;
                     crowd.get(i).discard();
@@ -730,7 +737,7 @@ public final class Check {
                 used.add(kratos.move());
                 for (int i = 0; i < 6; i++) {
                     Mob mob = crowd.get(i);
-                    slow[0] += time > 26 && mob.isAlive() && mob.getHealth() < health[i] - 4.0F ? 1 : 0; // hurt by a blow (and not by the fire on him), and still standing
+                    slow[0] += time > 26 && mob.isAlive() && mob != kratos.doomed() && mob.getHealth() < health[i] - 4.0F ? 1 : 0; // hurt by a blow (and not by the fire on him), and still standing
                     health[i] = mob.getHealth();
                 }
             }
@@ -778,6 +785,99 @@ public final class Check {
             }
             return false;
         }, () -> "hits " + java.util.Arrays.deepToString(hits) + " move " + kratos.move() + " " + kratos.moveTick()));
+    }
+
+    static net.minecraft.world.entity.monster.warden.Warden warden(ServerLevel level, double x, double y, double z) {
+        net.minecraft.world.entity.monster.warden.Warden warden = EntityType.WARDEN.create(level);
+        warden.getBrain().setMemoryWithExpiry(net.minecraft.world.entity.ai.memory.MemoryModuleType.DIG_COOLDOWN, net.minecraft.util.Unit.INSTANCE, 6000L);
+        warden.setPersistenceRequired();
+        warden.moveTo(x, y, z, 0.0F, 0.0F);
+        level.addFreshEntity(warden);
+        return warden;
+    }
+
+    /** The three ends of a great one, of small ones on their knees, and what happens if he does not get that far. */
+    private static void finales() {
+        for (int i = 0; i < 6; i++) {
+            finale(i % 3, i, i < 3 ? EntityType.WARDEN : i == 3 ? EntityType.RAVAGER : i == 4 ? EntityType.ENDERMAN : EntityType.WITHER_SKELETON, false);
+        }
+        finale(Doom.KNEES, 6, EntityType.WARDEN, true);
+        finale(Doom.KNEES, 7, EntityType.CREEPER, false); // has no knees: into his hands with him
+        BlockPos feet = arena();
+        KratosEntity kratos = KratosStore.call(player(feet, "spared"));
+        net.minecraft.world.entity.monster.warden.Warden warden = warden(level, feet.getX() + 0.5D, feet.getY(), feet.getZ() + 4.5D);
+        warden.setHealth(30.0F);
+        kratos.choose(warden, Doom.KNEES);
+        kratos.setTarget(warden);
+        int[] at = {-1};
+        boolean[] held = {false};
+        CASES.add(new Case("lets go of somebody he cannot finish: he can move and be hurt again", 700, () -> {
+            if (at[0] < 0 && kratos.doomed() == warden) {
+                held[0] = warden.isNoAi() && !warden.hurt(level.damageSources().magic(), 5.0F) && warden.isAlive();
+                kratos.discard();
+                at[0] = time;
+            }
+            return at[0] > 0 && time > at[0] + 5 && held[0] && !warden.isNoAi() && warden.hurt(level.damageSources().magic(), 0.5F);
+        }, () -> "held " + held[0] + " at " + at[0] + " ai " + !warden.isNoAi()));
+    }
+
+    private static void finale(int fate, int number, EntityType<? extends Mob> type, boolean rage) {
+        BlockPos feet = arena();
+        KratosEntity kratos = KratosStore.call(player(feet, "finale" + number));
+        Mob enemy = type.create(level);
+        if (enemy instanceof net.minecraft.world.entity.monster.warden.Warden) {
+            enemy = warden(level, feet.getX() + 0.5D, feet.getY(), feet.getZ() + 5.5D);
+        } else {
+            enemy.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 5.5D, 180.0F, 0.0F);
+            enemy.setPersistenceRequired();
+            enemy.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CARVED_PUMPKIN));
+            level.addFreshEntity(enemy);
+        }
+        Mob victim = enemy;
+        victim.setHealth(Math.min(victim.getMaxHealth(), 45.0F));
+        kratos.choose(victim, fate);
+        kratos.setTarget(victim);
+        if (rage) {
+            kratos.enrage(level);
+        }
+        java.util.Set<Move> seen = java.util.EnumSet.noneOf(Move.class);
+        int[] dead = {-1};
+        double[] near = {99.0D, 0.0D};
+        boolean hands = fate == Doom.HANDS && type != EntityType.RAVAGER || fate == Doom.KNEES && !Doom.kneels(victim);
+        boolean knees = fate == Doom.KNEES && Doom.kneels(victim);
+        CASES.add(new Case("makes an end of a " + EntityType.getKey(type).getPath() + (knees ? " on its knees" : hands ? " with his hands" : " in pieces") + (rage ? " in his rage" : ""), 900, () -> {
+            seen.add(kratos.move());
+            if (kratos.move() == Move.IMPALE && victim.isAlive()) {
+                near[1] = kratos.distanceTo(victim);
+            }
+            if (dead[0] < 0 && !victim.isAlive()) {
+                dead[0] = time;
+                KratosMod.LOG.info("KCHECK end {} after {} ticks: {}", number, time, seen);
+            }
+            boolean right = seen.contains(Move.IMPALE) == knees && (!hands || seen.contains(Move.TEAR));
+            return dead[0] > 0 && right && kratos.doomed() == null && kratos.doomedId() == 0 && kratos.hasSword() == kratos.isRaging() && time > dead[0] + 60 && (!knees || near[1] > 1.2D && near[1] < 2.2D);
+        }, () -> "dead " + dead[0] + " with " + seen + " far " + near[1] + " doomed " + kratos.doomed() + " sword " + kratos.hasSword() + " he has " + victim.getHealth()));
+    }
+
+    /** One against one with a Warden. It is not decided here who has to win: it is written down. */
+    private static void duel(int number) {
+        BlockPos feet = arena();
+        KratosEntity kratos = KratosStore.call(player(feet, "duel" + number));
+        net.minecraft.world.entity.monster.warden.Warden warden = warden(level, feet.getX() + 0.5D, feet.getY(), feet.getZ() + 8.5D);
+        int[] raged = {0};
+        CASES.add(new Case("duel " + number, 5000, () -> {
+            if (time % 20 == 0 && warden.isAlive()) {
+                warden.increaseAngerAt(kratos, 60, false);
+                warden.setAttackTarget(kratos);
+            }
+            raged[0] += kratos.isRaging() ? 1 : 0;
+            if (!warden.isAlive() || kratos.isKneeling() || !kratos.isAlive()) {
+                KratosMod.LOG.info("KCHECK duel {}: {} after {} ticks, he has {} of {}, the Warden {} of {}, raging for {}", number, warden.isAlive() ? "THE WARDEN WINS" : "KRATOS WINS", time, kratos.getHealth(), kratos.getMaxHealth(), warden.getHealth(), warden.getMaxHealth(), raged[0]);
+                warden.discard();
+                return true;
+            }
+            return false;
+        }, () -> "he " + kratos.getHealth() + " the Warden " + warden.getHealth() + " far " + kratos.distanceTo(warden)));
     }
 
     /** It breaks out by itself in a long fight, nothing hurts him in it, it ends, and rock flies apart while a chest and planks stay. */

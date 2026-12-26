@@ -91,7 +91,11 @@ final class Grasp {
                 turn.slerp(aimed, firm);
             }
         }
-        if (across < 0.5F) {
+        float thrust = move == Move.IMPALE ? Move.smooth(since / 4.0F) * (1.0F - Move.smooth((since - 62.0F) / 9.0F)) : 0.0F;
+        if (thrust > 0.0F) {
+            impale(model, kratos, figure, now, since, thrust);
+        }
+        if (across < 0.5F && thrust < 0.5F) {
             clear(limbs(model, figure));
         }
         float both = (move.both(since) * Move.smooth(since / 3.0F) + (since < 4.0F ? kratos.lastMove.both(now - kratos.lastStart) * (1.0F - Move.smooth(since / 4.0F)) : 0.0F)) * inHand * (1.0F - across);
@@ -103,9 +107,28 @@ final class Grasp {
             Vector3f shoulder = model.leftArm.pivot().div(16.0F).mulPosition(KratosRenderer.at(figure, model.leftArm.parent));
             float far = new Vector3f(way).mul(BELOW).add(at).distance(shoulder);
             float where = sword > 0.5F ? -0.13F : Mth.lerp(Move.smooth((far - 0.76F) / 0.16F), BELOW, ABOVE);
-            model.reach(figure, new Vector3f(way).mul(where).add(at), Math.min(1.0F, both));
+            model.reach(figure, new Vector3f(way).mul(where).add(at), Math.min(1.0F, both), Move.LEFT_HAND);
         }
         motion.remember(now, kratos.getPosition(1.0F).add(kratos.getPosition(0.0F).subtract(kratos.getPosition(1.0F)).scale(1.0D - Mth.frac(now))), at, turn);
+    }
+
+    /** Where the fist is, is written down for this one, and as long as the sword is in somebody it points through his heart. */
+    private void impale(KratosModel model, KratosEntity kratos, PoseStack figure, float now, float since, float part) {
+        float yaw = kratos.headingAt(now);
+        Vec3 ahead = Move.direction(Vec3.ZERO, yaw);
+        float[] fist = Move.fist(since);
+        Vector3f to = new Vector3f((float) (ahead.x * fist[2] - ahead.z * fist[0]), fist[1], (float) (ahead.z * fist[2] + ahead.x * fist[0]));
+        model.reach(figure, to, part, Move.RIGHT_HAND);
+        KratosRenderer.Held rest = KratosRenderer.fist(KratosRenderer.at(figure, model.forearm(Move.RIGHT_HAND)));
+        at.set(rest.at());
+        Vector3f way = Move.direction(Move.IMPALE.path(Move.RIGHT_HAND, since), yaw).toVector3f();
+        float in = Move.smooth((since - 9.0F) / 4.0F) * (1.0F - Move.smooth((since - 33.0F) / 1.6F));
+        if (in > 0.0F && kratos.level().getEntity(kratos.doomedId()) instanceof net.minecraft.world.entity.LivingEntity victim) {
+            float partial = Mth.frac(now);
+            Vec3 heart = victim.getPosition(partial).add(0.0D, dev.kratos.entity.Doom.heart(victim), 0.0D).subtract(kratos.getPosition(partial));
+            way.lerp(heart.toVector3f().sub(at).normalize(), in).normalize();
+        }
+        turn.slerp(KratosRenderer.turned(way, new Vector3f((float) -ahead.z, 0.0F, (float) ahead.x).cross(way)), part); // its edge up
     }
 
     /** His body as a few round bars. */

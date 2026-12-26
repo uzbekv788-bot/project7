@@ -166,12 +166,17 @@ final class BladeGoal extends Goal {
         }
     }
 
+    /** At home in the fire. The great ones do not burn either, but the blades cut them all the same. */
+    private static boolean mocksFire(LivingEntity enemy) {
+        return enemy.fireImmune() && !Doom.great(enemy);
+    }
+
     /** With what he fights this time: now the blades, now the axe, but ice for those who are at home in the fire. */
     private void arm() {
         List<LivingEntity> all = kratos.enemiesWithin(16.0D);
-        long fiery = all.stream().filter(LivingEntity::fireImmune).count();
+        long fiery = all.stream().filter(BladeGoal::mocksFire).count();
         boolean before = axe;
-        axe = target != null && target.fireImmune() || fiery * 2 > all.size() || (inARow >= 2 ? !before : kratos.getRandom().nextBoolean());
+        axe = target != null && mocksFire(target) || fiery * 2 > all.size() || (inARow >= 2 ? !before : kratos.getRandom().nextBoolean());
         if (kratos.isDrawn() && kratos.move() != Move.NONE) {
             axe = kratos.hasAxe(); // he is defending himself already, with what he has in his hands
         }
@@ -192,6 +197,10 @@ final class BladeGoal extends Goal {
 
     @Override
     public void tick() {
+        if (kratos.doomed() != null) {
+            finale(kratos.doomed());
+            return;
+        }
         kratos.getLookControl().setLookAt(target, 25.0F, 30.0F);
         if (kratos.breaksOut()) {
             foughtAt = kratos.tickCount;
@@ -232,7 +241,7 @@ final class BladeGoal extends Goal {
             return;
         }
         if (!busy()) {
-            if (!axe && target.fireImmune() && kratos.enemiesWithin(10.0D).stream().allMatch(LivingEntity::fireImmune)) {
+            if (!axe && mocksFire(target) && kratos.enemiesWithin(10.0D).stream().allMatch(BladeGoal::mocksFire)) {
                 axe = true; // nobody is left who minds the fire
             }
         }
@@ -282,6 +291,42 @@ final class BladeGoal extends Goal {
         } else {
             come(gap);
             kratos.getNavigation().setSpeedModifier(1.7D);
+        }
+    }
+
+    /** This one has lost already. All that is left to do is to go there and make an end of him. */
+    private void finale(LivingEntity victim) {
+        if (target != victim) {
+            kratos.setTarget(victim);
+            target = victim;
+        }
+        kratos.getLookControl().setLookAt(victim, 25.0F, 30.0F);
+        foughtAt = kratos.tickCount;
+        combo = new Move[0];
+        step = 0;
+        vain = 0;
+        idle = 0;
+        unseen = 0;
+        if (kratos.move() != Move.NONE && !kratos.mayStrike()) {
+            return;
+        }
+        double gap = kratos.distanceTo(victim) - victim.getBbWidth() / 2.0F;
+        boolean knees = kratos.fate() == Doom.KNEES;
+        if (knees && !kratos.hasSword()) {
+            kratos.getNavigation().stop();
+            kratos.takeSword();
+        } else if (gap < (knees ? 3.4D : 2.6D) && kratos.onGround() && kratos.hasLineOfSight(victim)) {
+            kratos.getNavigation().stop();
+            if (knees) {
+                kratos.begin(Move.IMPALE, kratos.yawTo(victim));
+            } else {
+                kratos.seize(Move.TEAR, victim);
+            }
+        } else {
+            if (kratos.move() != Move.NONE && kratos.move().sword()) {
+                return;
+            }
+            come(gap);
         }
     }
 

@@ -98,6 +98,16 @@ public final class Throat {
         return say(some, 0);
     }
 
+    /** After a great fight: something he has not said for some minutes, and if there is nothing left, only a roar. */
+    void triumph(List<Voice> some) {
+        if (isSpeaking()) {
+            hush();
+        }
+        if (!say(some, 3600)) {
+            shout(Voice.ROAR, 1.0F);
+        }
+    }
+
     /** The same, but only if he has been silent for a while and has not said it lately. */
     boolean remark(List<Voice> some, float chance) {
         if (isSpeaking() || now() < nextRemark || random.nextFloat() >= chance || !say(some, AGAIN)) {

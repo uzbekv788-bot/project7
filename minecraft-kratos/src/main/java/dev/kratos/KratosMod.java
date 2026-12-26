@@ -59,6 +59,8 @@ public final class KratosMod {
     public static final RegistryObject<SimpleParticleType> LICK = PARTICLES.register("lick", () -> new SimpleParticleType(true));
 
     /** A cloud of frozen mist. */
+    /** What flies off him in his rage, and off the Blade of Olympus. */
+    public static final RegistryObject<SimpleParticleType> SPARK = PARTICLES.register("spark", () -> new SimpleParticleType(true));
     public static final RegistryObject<SimpleParticleType> MIST = PARTICLES.register("mist", () -> new SimpleParticleType(true));
     public static final RegistryObject<SimpleParticleType> BLOOD = PARTICLES.register("blood", () -> new SimpleParticleType(true));
     public static final RegistryObject<ParticleType<dev.kratos.entity.IceOptions>> ICE = PARTICLES.register("ice", dev.kratos.entity.IceOptions.Type::new);
