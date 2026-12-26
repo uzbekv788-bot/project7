@@ -302,6 +302,9 @@ final class BladeGoal extends Goal {
         }
         kratos.getLookControl().setLookAt(victim, 25.0F, 30.0F);
         foughtAt = kratos.tickCount;
+        if (step > 0 && step < combo.length && !combo[0].sword()) {
+            kratos.tally[0]--; // that combination has done its work: there is nobody left to fight
+        }
         combo = new Move[0];
         step = 0;
         vain = 0;

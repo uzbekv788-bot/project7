@@ -60,6 +60,10 @@ public final class Check {
                 for (int i = 0; i < 8; i++) {
                     rage();
                 }
+            } else if ("weapons".equals(System.getenv("KCHECK_ONLY"))) {
+                for (int i = 0; i < 6; i++) {
+                    oneWeapon();
+                }
             } else if ("finales".equals(System.getenv("KCHECK_ONLY"))) {
                 finales();
             } else if ("warden".equals(System.getenv("KCHECK_ONLY"))) {
@@ -996,9 +1000,11 @@ public final class Check {
         }, () -> "used " + seen));
     }
 
+    private static int owners;
+
     private static void oneWeapon() {
         BlockPos feet = arena();
-        KratosEntity kratos = KratosStore.call(player(feet, "one weapon"));
+        KratosEntity kratos = KratosStore.call(player(feet, "one weapon" + owners++));
         List<Mob> crowd = new ArrayList<>();
         List<String> fights = new ArrayList<>();
         java.util.Set<String> now = new java.util.TreeSet<>();
