@@ -91,6 +91,8 @@ public class KratosEntity extends TamableAnimal {
     private static final int KNEEL_TICKS = 110;
     private static final int SHEATHE_AFTER = 120;
 
+    /** How many combinations he has begun, and how many of them he has gone through to the end. */
+    public final int[] tally = new int[2];
     private int moveTick;
     private final Set<Integer> struck = new HashSet<>();
     /** How far the leap he is in the middle of carries him. */
@@ -337,7 +339,7 @@ public class KratosEntity extends TamableAnimal {
             sweepRest = 60;
         }
         if (move.runic()) {
-            runicRest = move.ticks + 110;
+            runicRest = move.ticks + 70;
         }
         if (move.axe() != hasAxe() && (move.axe() || move.strikes.length > 0 || move.chained())) {
             entityData.set(AXE, move.axe());

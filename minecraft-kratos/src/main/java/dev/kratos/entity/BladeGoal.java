@@ -50,9 +50,15 @@ final class BladeGoal extends Goal {
     };
 
     private final KratosEntity kratos;
-    /** How long he sticks to the weapon he has now. */
-    private int mood;
+    /** So long without an enemy, and the next one is another fight. */
+    private static final int PEACE = 140;
+    /** A fight that lasts so long gets the other weapon, but not in the middle of a combination. */
+    private static final int LONG = 1300;
+    /** One weapon for the whole of a fight. */
     private boolean axe;
+    private int inARow;
+    private int foughtAt = -10000;
+    private int since;
     private LivingEntity target;
     private Move[] combo = {};
     private int step;
@@ -131,6 +137,24 @@ final class BladeGoal extends Goal {
         idle = 0;
         vain = 0;
         nearest = Double.MAX_VALUE;
+        if (kratos.tickCount - foughtAt > PEACE) {
+            arm();
+        }
+    }
+
+    /** With what he fights this time: now the blades, now the axe, but ice for those who are at home in the fire. */
+    private void arm() {
+        List<LivingEntity> all = kratos.enemiesWithin(16.0D);
+        long fiery = all.stream().filter(LivingEntity::fireImmune).count();
+        boolean before = axe;
+        axe = target != null && target.fireImmune() || fiery * 2 > all.size() || (inARow >= 2 ? !before : kratos.getRandom().nextBoolean());
+        inARow = axe == before ? inARow + 1 : 1;
+        since = 0;
+    }
+
+    /** He is in the middle of a combination: that comes first. */
+    private boolean busy() {
+        return step > 0 && step < combo.length && combo[0].axe() == axe;
     }
 
     @Override
@@ -145,7 +169,8 @@ final class BladeGoal extends Goal {
         if (kratos.mayStrike()) {
             choose();
         }
-        mood--;
+        foughtAt = kratos.tickCount;
+        since++;
         boolean seen = kratos.hasLineOfSight(target);
         unseen = seen ? 0 : unseen + 1;
         double gap = kratos.distanceTo(target) - target.getBbWidth() / 2.0F;
@@ -159,22 +184,27 @@ final class BladeGoal extends Goal {
             }
             return;
         }
-        if (++idle > 25) {
+        if (++idle > (busy() ? 70 : 25)) {
             combo = new Move[0];
             step = 0;
         }
         if (target instanceof Creeper creeper && creeper.getSwellDir() > 0 && gap < 3.5D && kratos.roll(kratos.yawTo(target) + 180.0F)) {
             return; // let it burst alone
         }
-        if (seen && gap < 3.4D && kratos.aside(target) < 60.0F && Math.abs(high) < 1.2D && kratos.canSeize(target) && kratos.onGround() && (kratos.enemiesWithin(4.0D).size() < 4 || inLine(10.0D) >= 2)) {
+        if (!busy() && seen && gap < 3.4D && kratos.aside(target) < 60.0F && Math.abs(high) < 1.2D && kratos.canSeize(target) && kratos.onGround() && (kratos.enemiesWithin(4.0D).size() < 4 || inLine(10.0D) >= 2)) {
             seize();
             return;
         }
-        if (mood <= 0 && step >= combo.length) {
-            mood = 160 + kratos.getRandom().nextInt(140);
-            axe = kratos.getRandom().nextInt(5) < 2;
+        if (!busy()) {
+            if (since > LONG) {
+                axe = !axe;
+                inARow = 1;
+                since = 0;
+            } else if (!axe && target.fireImmune() && kratos.enemiesWithin(10.0D).stream().allMatch(LivingEntity::fireImmune)) {
+                axe = true; // nobody is left who minds the fire
+            }
         }
-        if (seen && wantsAxe() && Math.abs(high) < 6.0D) {
+        if (seen && axe && Math.abs(high) < 6.0D) {
             axe(gap, high);
             return;
         }
@@ -217,11 +247,11 @@ final class BladeGoal extends Goal {
     private void choose() {
         LivingEntity next = kratos.rash();
         if (next == null) {
-            next = wantsAxe() ? best(3.6D) : null; // with the axe whoever is near comes first
+            next = axe ? best(3.6D) : null; // with the axe whoever is near comes first
             if (next == null) {
                 next = best(kratos.reach() + 1.0D);
             }
-        } else {
+        } else if (!axe && !busy()) {
             combo = LIGHT[kratos.getRandom().nextInt(LIGHT.length - 1)];
             step = 0;
         }
@@ -241,17 +271,9 @@ final class BladeGoal extends Goal {
         kratos.begin(move, kratos.yawTo(target));
     }
 
-    /** Ice for those who are at home in the fire, and now and then because he feels like it. */
-    private boolean wantsAxe() {
-        if (target.fireImmune()) {
-            return true;
-        }
-        return axe;
-    }
-
     /** One of the runic attacks, the one that is good for what he sees: how many there are, how near, and whether they stand in a row. */
     private Move rune(double gap, double high) {
-        if (!kratos.canRune() || Math.abs(high) > 1.6D || kratos.getRandom().nextInt(4) == 0 && gap < 3.0D) {
+        if (!kratos.canRune() || Math.abs(high) > 1.6D) {
             return null;
         }
         int close = kratos.enemiesWithin(3.6D).size();
@@ -268,7 +290,7 @@ final class BladeGoal extends Goal {
         if (line >= 2 && gap > 2.2D && gap < 10.0D) {
             some.addAll(List.of(Move.WRATH, Move.FOG, Move.SKADI));
         }
-        if (gap < 2.4D && tough) {
+        if (gap < 3.2D && tough) {
             some.addAll(List.of(Move.HEL, Move.BITE, Move.ASCENT, Move.RAKE));
         }
         if (gap > 3.0D && gap < 5.5D) {
@@ -284,7 +306,7 @@ final class BladeGoal extends Goal {
     }
 
     private void axe(double gap, double high) {
-        Move rune = step >= combo.length || combo[0].axe() && step == 0 ? rune(gap, high) : null;
+        Move rune = busy() ? null : rune(gap, high);
         if (rune != null) {
             idle = 0;
             vain = 0;
@@ -298,7 +320,7 @@ final class BladeGoal extends Goal {
             }
             return;
         }
-        if (gap > 4.2D && gap < KratosEntity.THROW_RANGE && kratos.canThrow() || Math.abs(high) > 1.8D && kratos.canThrow()) {
+        if (kratos.canThrow() && (busy() ? gap > 9.0D : gap > 4.2D) && gap < KratosEntity.THROW_RANGE || Math.abs(high) > 1.8D && kratos.canThrow()) {
             idle = 0;
             vain = 0;
             nearest = Double.MAX_VALUE;
@@ -307,15 +329,17 @@ final class BladeGoal extends Goal {
             kratos.hurl(Move.THROW, target);
             return;
         }
-        boolean goesOn = step > 0 && step < combo.length && combo[0].axe();
-        if (gap < (goesOn ? 3.4D : 2.4D) && Math.abs(high) < 2.0D) {
+        boolean goesOn = busy();
+        if (gap < (goesOn ? 3.6D : 2.4D) && Math.abs(high) < 2.0D) {
             kratos.getNavigation().stop();
             if (!goesOn) {
                 Move[][] all = kratos.enemiesWithin(4.5D).size() >= 3 ? AXES : AXE;
                 combo = all[kratos.getRandom().nextInt(all.length)];
                 step = 0;
+                kratos.tally[0]++;
             }
             Move next = combo[step++];
+            kratos.tally[1] += step == combo.length ? 1 : 0;
             if (next == Move.THROW) {
                 kratos.hurl(next, target);
                 idle = 0;
@@ -355,14 +379,14 @@ final class BladeGoal extends Goal {
             close += kratos.distanceTo(enemy) < 3.2F ? 1 : 0;
             behind += enemy.position().subtract(kratos.position()).normalize().dot(look) < 0.1D ? 1 : 0;
         }
-        if (kratos.canGoWild() && (around >= 5 || behind >= 3)) {
+        if (!busy() && kratos.canGoWild() && (around >= 5 || behind >= 3)) {
             combo = new Move[0];
             step = 0;
             begin(Move.CYCLONE);
             return;
         }
         boolean aside = kratos.aside(target) > 70.0F;
-        if (behind >= 2 && close >= 3 || target instanceof Creeper && gap < 2.8D && kratos.canSweep()) {
+        if (!busy() && behind >= 2 && close >= 3 || target instanceof Creeper && gap < 2.8D && kratos.canSweep()) {
             step = combo.length; // some room first
             begin(Move.RINGS);
             return;
@@ -375,8 +399,10 @@ final class BladeGoal extends Goal {
             Move[][] some = target.getHealth() > 45.0F || kratos.getRandom().nextInt(5) >= 3 ? HEAVY : LIGHT;
             combo = some[kratos.getRandom().nextInt(some.length)];
             step = 0;
+            kratos.tally[0]++;
         }
         Move move = combo[step++];
+        kratos.tally[1] += step == combo.length ? 1 : 0;
         if (move.heat() == 1.0F && step == combo.length && inLine(9.0D) >= 2) {
             move = Move.ERUPTION; // they stand in a row
         }

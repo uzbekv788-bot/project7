@@ -238,6 +238,10 @@ public final class Film {
             hunt(minecraft, t);
             return;
         }
+        if (only.equals("back")) {
+            back(minecraft, t);
+            return;
+        }
         if (only.equals("speak")) {
             speak(minecraft, t);
             return;
@@ -305,6 +309,34 @@ public final class Film {
         chase(minecraft, 34.0D, 5.0D, 2.0D);
         look = look.add(0.0D, 0.35D, 0.0D);
         if (t == 10 + length * CAUGHT.size()) {
+        }
+    }
+
+    /** From behind: what hangs on his back while he stands and while he walks. */
+    private static void back(Minecraft minecraft, int t) throws Exception {
+        if (t == 1) {
+            kratos(minecraft, (level, kratos) -> kratos.order(true));
+        }
+        if (t <= 90) {
+            orbit(180.0D + 62.0D * Math.sin(t / 90.0D * Math.PI * 2.0D), 2.5D, 1.9D, 1.15D);
+            return;
+        }
+        if (t == 91) {
+            kratos(minecraft, (level, kratos) -> kratos.getNavigation().moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 11.5D, 1.0D));
+        }
+        if (t == 150) {
+            kratos(minecraft, (level, kratos) -> kratos.getNavigation().moveTo(STAGE.getX() + 9.5D, STAGE.getY(), STAGE.getZ() + 4.5D, 1.35D));
+        }
+        for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+            if (entity instanceof KratosEntity kratos) {
+                double a = Math.toRadians(kratos.yBodyRot + 180.0F + 35.0F * Math.sin(t / 14.0D));
+                Vec3 at = kratos.position();
+                eye = eye.lerp(at.add(-Math.sin(a) * 2.6D, 1.8D, Math.cos(a) * 2.6D), 0.45D);
+                look = look.lerp(at.add(0.0D, 1.2D, 0.0D), 0.7D);
+            }
+        }
+        if (t == 220) {
+            cut(minecraft);
         }
     }
 

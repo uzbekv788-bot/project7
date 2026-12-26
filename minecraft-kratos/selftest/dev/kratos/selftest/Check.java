@@ -68,6 +68,7 @@ public final class Check {
             axe();
             runes();
             chooses();
+            oneWeapon();
             hook();
             bigOnes();
             kneels();
@@ -208,11 +209,14 @@ public final class Check {
             if (goal.getClass().getSimpleName().equals("BladeGoal")) {
                 try {
                     var kind = goal.getClass().getDeclaredField("axe");
-                    var mood = goal.getClass().getDeclaredField("mood");
+                    var fought = goal.getClass().getDeclaredField("foughtAt");
+                    var since = goal.getClass().getDeclaredField("since");
                     kind.setAccessible(true);
-                    mood.setAccessible(true);
+                    fought.setAccessible(true);
+                    since.setAccessible(true);
                     kind.setBoolean(goal, axe);
-                    mood.setInt(goal, 100000);
+                    fought.setInt(goal, 1000000);
+                    since.setInt(goal, -1000000);
                 } catch (ReflectiveOperationException e) {
                     throw new IllegalStateException(e);
                 }
@@ -681,6 +685,50 @@ public final class Check {
             }
             return crowd.stream().noneMatch(LivingEntity::isAlive) && used.size() >= 2;
         }, () -> "used " + used + " left " + crowd.stream().filter(LivingEntity::isAlive).count() + " health " + kratos.getHealth()));
+    }
+
+    /** Four fights with some peace between them: each with one weapon only, not all with the same, and the combinations gone through to the end. */
+    private static void oneWeapon() {
+        BlockPos feet = arena();
+        KratosEntity kratos = KratosStore.call(player(feet, "one weapon"));
+        List<Mob> crowd = new ArrayList<>();
+        List<String> fights = new ArrayList<>();
+        java.util.Set<String> now = new java.util.TreeSet<>();
+        int[] peace = {80};
+        CASES.add(new Case("fights each fight with one weapon and ends his combinations", 4200, () -> {
+            Move move = kratos.move();
+            if (move != Move.NONE && (move.strikes.length > 0 || move == Move.DANCE || move == Move.THROW) && move.grabs() < 0) {
+                now.add(move.axe() ? "axe" : "blades");
+            }
+            if (crowd.stream().anyMatch(LivingEntity::isAlive)) {
+                return false;
+            }
+            if (!crowd.isEmpty()) {
+                fights.add(String.join("+", now));
+                crowd.clear();
+                peace[0] = 230;
+            }
+            if (--peace[0] > 0) {
+                return false;
+            }
+            now.clear();
+            if (fights.size() == 4) {
+                KratosMod.LOG.info("KCHECK fights {} combinations {} ended {}", fights, kratos.tally[0], kratos.tally[1]);
+                if (fights.stream().anyMatch(fight -> fight.contains("+")) || new java.util.HashSet<>(fights).size() < 2 || kratos.tally[1] < kratos.tally[0] * 0.6D) {
+                    throw new IllegalStateException(fights + " began " + kratos.tally[0] + " ended " + kratos.tally[1]);
+                }
+                return true;
+            }
+            for (int i = 0; i < 5; i++) {
+                double a = Math.PI * 2.0D * i / 5.0D;
+                EntityType<? extends Mob> type = i % 2 == 0 ? EntityType.HUSK : EntityType.ZOMBIE;
+                Mob mob = mob(type, feet.offset((int) (Math.cos(a) * 8), 0, (int) (Math.sin(a) * 8)));
+                mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(120.0D);
+                mob.setHealth(120.0F);
+                crowd.add(mob);
+            }
+            return false;
+        }, () -> fights + " now " + now + " left " + crowd.stream().filter(LivingEntity::isAlive).count() + " tally " + kratos.tally[0] + "/" + kratos.tally[1]));
     }
 
     /** Every runic attack once: it hurts the enemy, it leaves a villager beside him alone, and he is himself again afterwards. */
