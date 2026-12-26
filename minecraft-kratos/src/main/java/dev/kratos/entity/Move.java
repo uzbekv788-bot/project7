@@ -516,7 +516,7 @@ public enum Move {
     /** What he shouts with that one of its strikes, and how likely it is that he does. */
     Voice voice(int strike) {
         float power = strikes[strike].power();
-        return power >= 1.95F ? Voice.CRY : power >= 1.6F ? Voice.RAGE : power >= 1.25F || strikes[strike].impact() >= 0 ? Voice.HEAVY : Voice.LIGHT;
+        return power >= 1.7F ? Voice.CRY : power >= 1.6F ? Voice.RAGE : power >= 1.25F || strikes[strike].impact() >= 0 ? Voice.HEAVY : Voice.LIGHT;
     }
 
     float loudness(int strike) {

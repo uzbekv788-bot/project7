@@ -7,16 +7,16 @@ public enum Steel {
     /** Through the air, and through the air with all his weight behind it. */
     SWING(11, 0.8F),
     HEAVE(15, 1.0F),
-    /** Into the ground, and into the ground with the frost on the blade. */
-    SLAM(28, 1.3F),
-    FROST(42, 1.6F),
+    /** Into the ground, and into the ground with the frost on the blade: from the swing on, five ticks before it strikes. */
+    SLAM(32, 1.3F),
+    FROST(46, 1.6F),
     /** It leaves his hand; it comes back, and the last of it is the haft in his fist. */
     HURL(20, 1.1F),
     RETURN(20, 1.1F),
 
     // One recording for the whole of the move of the same name, from its first tick to its last.
     DANCE(92, 1.1F),
-    AWAKEN(30, 1.1F),
+    AWAKEN(22, 1.1F),
     HEL(56, 1.7F),
     TEMPEST(84, 1.6F),
     WRATH(104, 1.7F),

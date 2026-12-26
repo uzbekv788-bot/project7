@@ -74,6 +74,7 @@ public final class Check {
                 runes();
                 chooses();
                 oneWeapon();
+                onlyTheAxe();
                 rage();
                 hook();
                 bigOnes();
@@ -217,13 +218,10 @@ public final class Check {
                 try {
                     var kind = goal.getClass().getDeclaredField("axe");
                     var fought = goal.getClass().getDeclaredField("foughtAt");
-                    var since = goal.getClass().getDeclaredField("since");
                     kind.setAccessible(true);
                     fought.setAccessible(true);
-                    since.setAccessible(true);
                     kind.setBoolean(goal, axe);
                     fought.setInt(goal, 1000000);
-                    since.setInt(goal, -1000000);
                 } catch (ReflectiveOperationException e) {
                     throw new IllegalStateException(e);
                 }
@@ -771,6 +769,44 @@ public final class Check {
     }
 
     /** Four fights with some peace between them: each with one weapon only, not all with the same, and the combinations gone through to the end. */
+    /** With the axe in his hand he does not touch the blades: not for somebody high up, not in his rage, not when he parries. */
+    private static void onlyTheAxe() {
+        BlockPos feet = arena();
+        KratosEntity kratos = KratosStore.call(player(feet, "only the axe"));
+        wield(kratos, true);
+        List<Mob> crowd = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            double a = Math.PI * 2.0D * i / 5.0D;
+            EntityType<? extends Mob> type = i % 2 == 0 ? EntityType.HUSK : EntityType.ZOMBIE;
+            Mob mob = mob(type, feet.offset((int) (Math.cos(a) * 7), 0, (int) (Math.sin(a) * 7)));
+            mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(700.0D);
+            mob.setHealth(700.0F);
+            crowd.add(mob);
+        }
+        for (int y = 0; y < 8; y++) {
+            level.setBlockAndUpdate(feet.offset(6, y, 6), net.minecraft.world.level.block.Blocks.STONE.defaultBlockState());
+        }
+        Mob above = doll(EntityType.HUSK, feet.offset(6, 8, 6), 400.0F);
+        java.util.Set<Move> seen = new java.util.TreeSet<>();
+        CASES.add(new Case("with the axe he does not touch the blades", 1100, () -> {
+            Move move = kratos.move();
+            if (move.axe()) {
+                seen.add(move);
+            }
+            if (time == 260) {
+                kratos.enrage(level);
+            }
+            if (time > 600 && time < 900 && above.isAlive()) {
+                crowd.forEach(net.minecraft.world.entity.Entity::discard); // only the one up there is left
+                kratos.setTarget(above);
+            }
+            if (!seen.isEmpty() && (!kratos.hasAxe() || move.chained() || !move.axe() && move.strikes.length > 0)) {
+                throw new IllegalStateException("at " + time + " " + move + ", axe " + kratos.hasAxe() + ", after " + seen);
+            }
+            return time > 1000 && seen.size() >= 4;
+        }, () -> "used " + seen));
+    }
+
     private static void oneWeapon() {
         BlockPos feet = arena();
         KratosEntity kratos = KratosStore.call(player(feet, "one weapon"));

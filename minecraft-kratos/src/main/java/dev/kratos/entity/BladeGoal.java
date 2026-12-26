@@ -52,13 +52,10 @@ final class BladeGoal extends Goal {
     private final KratosEntity kratos;
     /** So long without an enemy, and the next one is another fight. */
     private static final int PEACE = 140;
-    /** A fight that lasts so long gets the other weapon, but not in the middle of a combination. */
-    private static final int LONG = 1300;
     /** One weapon for the whole of a fight. */
     private boolean axe;
     private int inARow;
     private int foughtAt = -10000;
-    private int since;
     /** When he has gone too far, he goes back until then, or until he is so near the owner again. */
     private int homeward;
     private static final double NEAR = 22.0D;
@@ -166,8 +163,11 @@ final class BladeGoal extends Goal {
         long fiery = all.stream().filter(LivingEntity::fireImmune).count();
         boolean before = axe;
         axe = target != null && target.fireImmune() || fiery * 2 > all.size() || (inARow >= 2 ? !before : kratos.getRandom().nextBoolean());
+        if (kratos.isDrawn() && kratos.move() != Move.NONE) {
+            axe = kratos.hasAxe(); // he is defending himself already, with what he has in his hands
+        }
         inARow = axe == before ? inARow + 1 : 1;
-        since = 0;
+        kratos.wield(axe);
     }
 
     /** He is in the middle of a combination: that comes first. */
@@ -192,7 +192,6 @@ final class BladeGoal extends Goal {
             choose();
         }
         foughtAt = kratos.tickCount;
-        since++;
         boolean seen = kratos.hasLineOfSight(target);
         unseen = seen ? 0 : unseen + 1;
         double gap = kratos.distanceTo(target) - target.getBbWidth() / 2.0F;
@@ -218,16 +217,16 @@ final class BladeGoal extends Goal {
             return;
         }
         if (!busy()) {
-            if (since > LONG) {
-                axe = !axe;
-                inARow = 1;
-                since = 0;
-            } else if (!axe && target.fireImmune() && kratos.enemiesWithin(10.0D).stream().allMatch(LivingEntity::fireImmune)) {
+            if (!axe && target.fireImmune() && kratos.enemiesWithin(10.0D).stream().allMatch(LivingEntity::fireImmune)) {
                 axe = true; // nobody is left who minds the fire
             }
         }
-        if (seen && axe && Math.abs(high) < 6.0D) {
-            axe(gap, high);
+        if (axe) { // the blades stay on his belt, whatever happens
+            if (seen) {
+                axe(gap, high);
+            } else {
+                come(gap);
+            }
             return;
         }
         if (seen && gap < reach - 1.0D && Math.abs(high) < 3.4D) {

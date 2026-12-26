@@ -388,7 +388,8 @@ public class KratosEntity extends TamableAnimal {
         if (!level().isClientSide) {
             switch (move) {
                 case SHOUT -> throat.shout(isRaging() ? Voice.RAGE : Voice.ROAR, 1.0F); // in his rage he is crying already
-                case HOOK, ZIP, THROW, ROLL -> throat.shout(Voice.EFFORT, 0.85F);
+                case THROW -> throat.shout(Voice.EFFORT, Edge.breathes(move) ? 0.0F : 0.85F);
+                case HOOK, ZIP, ROLL -> throat.shout(Voice.EFFORT, 0.85F);
                 case RAM, CYCLONE, TARTARUS, HYPERION -> throat.shout(Voice.RAGE, 1.0F);
                 case HURL -> throat.shout(Voice.HEAVY, 1.0F);
                 default -> {
@@ -425,6 +426,11 @@ public class KratosEntity extends TamableAnimal {
         entityData.set(BACK, false);
         hookTick = 0;
         begin(move, yawTo(target));
+    }
+
+    /** What he takes into his hands for the next fight. */
+    void wield(boolean axe) {
+        entityData.set(AXE, axe);
     }
 
     public boolean hasAxe() {
@@ -740,7 +746,6 @@ public class KratosEntity extends TamableAnimal {
             thorns(level, position(), IceOptions.RIME, 15, 2.6D, 4.4D, 0.85F, 180.0F);
             splinters(level, position().add(0.0D, 1.0D, 0.0D), 16, Vec3.ZERO, 0.30D);
             mist(level, position(), 22, 3.0D, 0.42D);
-            edge.slam(move, true, 2.0F);
             noise(SoundEvents.TRIDENT_RIPTIDE_3, 0.9F, 0.9F);
             noise(SoundEvents.GLASS_BREAK, 1.0F, 0.5F);
             for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, getBoundingBox().inflate(4.6D, 1.0D, 4.6D), this::mayHit)) {
@@ -1166,15 +1171,13 @@ public class KratosEntity extends TamableAnimal {
             } else if (move.axe()) {
                 tickIce(level, move);
             }
+            edge.tick(move, moveTick);
             for (int i = 0; i < move.strikes.length; i++) {
                 Move.Strike strike = move.strikes[i];
                 if (move.axe() && moveTick == strike.from() - 1) {
                     lunge(move);
                 }
-                if (moveTick == Math.max(1, strike.from() - 1)) {
-                    edge.swing(move, strike, i + 1 < move.strikes.length && move.strikes[i + 1].from() < 0);
-                }
-                if (moveTick == Math.max(1, strike.from() - 2)) {
+                if (moveTick == Math.max(1, strike.from() - 2) && !Edge.breathes(move)) {
                     if (move.voice(i) == Voice.CRY && move.loudness(i) > 0.0F) {
                         throat.cry(false);
                     } else {
@@ -1486,7 +1489,6 @@ public class KratosEntity extends TamableAnimal {
         noise(SoundEvents.GLASS_BREAK, 1.0F, 0.5F);
         noise(SoundEvents.PLAYER_HURT_FREEZE, 1.0F, 0.6F);
         noise(SoundEvents.GENERIC_EXPLODE, 0.45F, blue ? 1.1F : 1.4F);
-        edge.slam(move(), blue, strength);
     }
 
     private void tickHook(ServerLevel level, Move move) {
@@ -2318,8 +2320,11 @@ public class KratosEntity extends TamableAnimal {
     public record Blade(Vec3 way, float out, float grip) {
     }
 
-    private static Blade blade(Move move, float yaw, float shortened, int hand, float tick) {
+    private Blade blade(Move move, float yaw, float shortened, int hand, float tick) {
         Vec3 path = move.path(hand, tick);
+        if (hasAxe() && path.z > 0.0D) { // then it is the axe he lifts, and the blades stay where they are
+            return new Blade(Move.direction(path, yaw), 0.0F, (float) Math.min(1.0D, path.z * 2.0D));
+        }
         return new Blade(Move.direction(path, yaw), (float) Math.max(0.0D, path.z) * shortened, (float) Math.max(0.0D, -path.z));
     }
 

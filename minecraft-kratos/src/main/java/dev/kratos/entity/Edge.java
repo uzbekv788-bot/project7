@@ -50,11 +50,50 @@ final class Edge {
         }
     }
 
-    /** One of the blows, just before it falls. */
-    void swing(Move move, Move.Strike strike, boolean ground) {
-        if (move.axe() && strike.from() > 0 && Steel.of(move) == null) {
-            play(ground || strike.power() >= 1.4F ? Steel.HEAVE : Steel.SWING, 1.0F);
+    /** The recordings of blows into the ground begin so many ticks before the axe strikes it: with the swing. */
+    private static final int LEAD = 5;
+
+    /** At every tick of a move: the blows that fall in a moment. Several into the ground in a row are one. */
+    void tick(Move move, int tick) {
+        if (!Steel.RECORDED || !move.axe() || Steel.of(move) != null) {
+            return;
         }
+        int wheel = move == Move.FROSTWHEEL ? 9 : move == Move.WINTERWHEEL ? 26 : -1;
+        if (wheel > 0 && tick == wheel - LEAD) {
+            ground(true);
+        }
+        for (Move.Strike strike : move.strikes) {
+            if (strike.impact() >= 0 && tick == Math.max(1, strike.impact() - LEAD)) {
+                ground(move.blue());
+            }
+        }
+        for (Move.Strike strike : move.strikes) {
+            if (strike.from() > 0 && tick == Math.max(1, strike.from() - 1) && !buries(move, strike)) {
+                play(strike.power() >= 1.4F ? Steel.HEAVE : Steel.SWING, 1.0F);
+            }
+        }
+    }
+
+    /** Whether this swing is the one that ends in the ground: then one hears it with that. */
+    private static boolean buries(Move move, Move.Strike swing) {
+        for (Move.Strike strike : move.strikes) {
+            if (strike.impact() >= swing.from() && strike.impact() <= swing.to() + 1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void ground(boolean blue) {
+        if (kratos.tickCount >= nextSlam) {
+            nextSlam = kratos.tickCount + 12;
+            play(blue ? Steel.FROST : Steel.SLAM, 1.0F);
+        }
+    }
+
+    /** With the axe he is heard in its own recordings: he does not need his other shouts then. */
+    static boolean breathes(Move move) {
+        return Steel.RECORDED && move.axe();
     }
 
     void hurl(Move move) {
@@ -63,18 +102,10 @@ final class Edge {
         }
     }
 
-    /** The ground bursts. Several in a row are one. */
-    void slam(Move move, boolean blue, float strength) {
-        if (Steel.of(move) == null && kratos.tickCount >= nextSlam) {
-            nextSlam = kratos.tickCount + 9;
-            play(blue ? Steel.FROST : Steel.SLAM, Math.min(1.25F, 0.75F + 0.2F * strength));
-        }
-    }
-
     private void play(Steel steel, float loud) {
         if (Steel.RECORDED && !kratos.level().isClientSide) {
             // Bound to him, like his voice. The long ones keep their pitch: they have to fit the move.
-            float pitch = steel.ordinal() >= Steel.DANCE.ordinal() || steel == Steel.RETURN ? 1.0F : 0.94F + kratos.getRandom().nextFloat() * 0.12F;
+            float pitch = steel.ordinal() >= Steel.DANCE.ordinal() || steel == Steel.RETURN ? 1.0F : 0.97F + kratos.getRandom().nextFloat() * 0.06F;
             kratos.level().playSound(null, kratos, KratosMod.STEEL.get(steel).get(), SoundSource.NEUTRAL, steel.volume * loud, pitch);
         }
     }

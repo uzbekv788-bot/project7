@@ -68,7 +68,7 @@ public final class Throat {
     void cry(boolean always) {
         if (always || now() >= nextCry) {
             if (shout(Voice.CRY, 1.0F)) {
-                nextCry = now() + 420 + random.nextInt(200);
+                nextCry = now() + (kratos.isRaging() ? 110 + random.nextInt(50) : 280 + random.nextInt(160));
                 return;
             }
         }
