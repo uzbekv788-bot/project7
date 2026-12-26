@@ -44,7 +44,7 @@ public final class Throat {
     /** Something that is no word: with a blow, in pain, in rage. The louder ones cut the others short. */
     boolean shout(Voice voice, float chance) {
         boolean busy = now() < shoutUntil;
-        if (isSpeaking() || busy && (!voice.isLouder() || shouting.isLouder()) || random.nextFloat() >= chance) {
+        if (isSpeaking() || busy && voice != Voice.ROAR && (!voice.isLouder() || shouting.isLouder()) || random.nextFloat() >= chance) {
             return false;
         }
         if (busy) {
