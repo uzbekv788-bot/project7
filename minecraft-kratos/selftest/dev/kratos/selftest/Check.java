@@ -460,8 +460,8 @@ public final class Check {
         KratosEntity other = puppet(there, "arrows");
         Mob archer = doll(EntityType.SKELETON, there.offset(0, 0, 9), 100.0F);
         int[] caught = {0, 0};
-        CASES.add(new Case("catches blows and sends arrows back", 900, () -> {
-            if (time > 20 && time % 60 == 0 && caught[1] < 12) {
+        CASES.add(new Case("catches blows and sends arrows back", 1400, () -> {
+            if (time > 20 && time % 60 == 0 && caught[1] < 20) {
                 brute.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 2.5D, 0.0F, 0.0F);
                 kratos.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D, 0.0F, 0.0F);
                 kratos.setYBodyRot(0.0F);
@@ -475,7 +475,7 @@ public final class Check {
                 arrow.shoot(0.0D, 0.02D, -1.0D, 1.6F, 0.0F);
                 level.addFreshEntity(arrow);
             }
-            return caught[1] == 12 && caught[0] >= 4 && archer.getHealth() < 100.0F;
+            return caught[1] == 20 && caught[0] >= 6 && archer.getHealth() < 100.0F;
         }, () -> "caught " + caught[0] + " of " + caught[1] + " archer " + archer.getHealth()));
     }
 

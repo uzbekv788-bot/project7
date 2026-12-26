@@ -319,15 +319,15 @@ public final class Film {
     /** The rage breaks out in the middle of a crowd. */
     private static void rage(Minecraft minecraft, int t) throws Exception {
         if (t < 64) { // first close by, to see the red on his skin
-            chase(minecraft, 178.0D + t * 0.5D, 3.0D, 1.75D);
+            chase(minecraft, -14.0D + t * 0.5D, 2.7D, 1.8D);
         } else {
-            chase(minecraft, 150.0D + t * 0.55D, Math.min(6.2D, 3.0D + (t - 64) * 0.09D), Math.min(3.2D, 1.75D + (t - 64) * 0.04D));
+            chase(minecraft, 18.0D + (t - 64) * 0.55D, Math.min(5.2D, 2.7D + (t - 64) * 0.05D), Math.min(2.8D, 1.8D + (t - 64) * 0.03D));
         }
         if (t == 1) {
             kratos(minecraft, (level, kratos) -> kratos.order(true));
         }
         if (t == 14) {
-            on(minecraft, (level, player) -> spawn(level, new double[][]{{-4, -7}, {3, -8}, {7, -4}, {-7, 2}, {6, 5}, {-3, 8}}, true));
+            on(minecraft, (level, player) -> spawn(level, new double[][]{{-6, 6}, {5, 7}, {8, 0}, {-8, 2}, {6, -8}, {-5, -9}}, true));
         }
         if (t == 24) {
             kratos(minecraft, (level, kratos) -> kratos.enrage(level));

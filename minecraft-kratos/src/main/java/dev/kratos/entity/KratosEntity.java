@@ -1894,7 +1894,7 @@ public class KratosEntity extends TamableAnimal {
         begin(Move.SHOUT, getYRot());
         noise(SoundEvents.BLAZE_SHOOT, 1.0F, 0.5F);
         noise(SoundEvents.GENERIC_EXPLODE, 0.6F, 0.7F);
-        level.sendParticles(KratosMod.BLAZE.get(), getX(), getY() + 1.1D, getZ(), 30, 0.4D, 0.8D, 0.4D, 0.09D);
+        level.sendParticles(KratosMod.BLAZE.get(), getX(), getY() + 0.6D, getZ(), 7, 0.7D, 0.3D, 0.7D, 0.05D);
         for (int i = 0; i < 40; i++) {
             double turn = Math.PI * 2.0D * i / 40.0D;
             level.sendParticles(KratosMod.LICK.get(), getX() + Math.cos(turn) * 0.7D, getY() + 0.2D, getZ() + Math.sin(turn) * 0.7D, 0, Math.cos(turn), 0.12D, Math.sin(turn), 0.34D);
@@ -2356,18 +2356,18 @@ public class KratosEntity extends TamableAnimal {
     /** Fire that drips from the blades while they fly. */
     private void sparks() {
         been[Math.floorMod(tickCount, been.length)] = position();
-        if (isRaging()) { // it burns out of him
-            for (int i = 0; i < 5; i++) {
+        if (isRaging()) { // it burns out of him, but round his edges: the red on his skin has to be seen
+            for (int i = 0; i < 2; i++) {
                 double turn = random.nextDouble() * Math.PI * 2.0D;
-                double high = 0.15D + 1.95D * random.nextDouble();
-                double far = high > 1.0D && high < 1.8D ? 0.46D : 0.27D;
-                level().addParticle(KratosMod.LICK.get(), getX() + Math.cos(turn) * far, getY() + high, getZ() + Math.sin(turn) * far, getDeltaMovement().x * 0.4D + Math.cos(turn) * 0.012D, 0.045D + 0.05D * random.nextDouble(), getDeltaMovement().z * 0.4D + Math.sin(turn) * 0.012D);
+                double high = 0.1D + 1.75D * random.nextDouble() * random.nextDouble();
+                double far = high > 0.9D ? 0.62D : 0.42D;
+                level().addParticle(KratosMod.LICK.get(), getX() + Math.cos(turn) * far, getY() + high, getZ() + Math.sin(turn) * far, getDeltaMovement().x * 0.5D + Math.cos(turn) * 0.01D, 0.035D + 0.04D * random.nextDouble(), getDeltaMovement().z * 0.5D + Math.sin(turn) * 0.01D);
             }
-            if (tickCount % 3 == 0) {
-                level().addParticle(KratosMod.BLAZE.get(), getX() + random.nextGaussian() * 0.24D, getY() + 1.1D + 0.8D * random.nextDouble(), getZ() + random.nextGaussian() * 0.24D, 0.0D, 0.06D, 0.0D);
+            if (tickCount % 2 == 0) { // sparks from his shoulders
+                level().addParticle(ParticleTypes.FLAME, getX() + random.nextGaussian() * 0.3D, getY() + 1.7D + 0.3D * random.nextDouble(), getZ() + random.nextGaussian() * 0.3D, 0.0D, 0.04D, 0.0D);
             }
-            if (tickCount % 4 == 0) {
-                level().addParticle(ParticleTypes.LAVA, getX(), getY() + 1.3D, getZ(), 0.0D, 0.0D, 0.0D);
+            if (tickCount % 6 == 0 && onGround()) { // and where he treads
+                level().addParticle(KratosMod.LICK.get(), getX() + random.nextGaussian() * 0.25D, getY() + 0.08D, getZ() + random.nextGaussian() * 0.25D, 0.0D, 0.012D, 0.0D);
             }
         }
         if (clientMove.chained()) {
