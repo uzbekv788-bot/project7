@@ -11,7 +11,6 @@
   "kratos.info": "Кратос: здоровье %1$s/%2$s, уровень клинков %3$s, души %4$s",
   "subtitles.kratos.returned": "Кратос: Зевс! Твой сын вернулся! Я несу гибель Олимпу!",
   "subtitles.kratos.gates": "Кратос: Врата Аида никогда меня не удерживали.",
-  "subtitles.kratos.hands": "Кратос: Руки смерти не смогли меня одолеть.",
   "subtitles.kratos.deny": "Кратос: Не лишай меня мести!",
   "subtitles.kratos.finished": "Кратос: Мы не закончили.",
   "subtitles.kratos.show": "Кратос: Покажись!",
@@ -54,7 +53,6 @@
   "subtitles.kratos.shout": "Кратос кричит",
   "subtitles.kratos.flesh": "Рвётся плоть",
   "subtitles.kratos.blast": "Земля взрывается",
-  "subtitles.kratos.fate": "Кратос: Сёстры Судьбы не смогли меня удержать, и ты не увидишь конца этого дня! Я свершу свою месть!",
   "subtitles.kratos.lived": "Кратос: Я жил как воин. Я умер как бог.",
   "subtitles.kratos.sacrifice": "Кратос: Принеся величайшую жертву, я не обрёл покоя.",
   "subtitles.kratos.defeat": "Кратос: Я одолею Олимп!",
@@ -72,5 +70,6 @@
   "subtitles.kratos.ascent": "Ледяной подъём",
   "subtitles.kratos.rake": "Ледяная борозда",
   "subtitles.kratos.roar": "Рёв Левиафана",
-  "subtitles.kratos.storm": "Возвращение бури"
+  "subtitles.kratos.storm": "Возвращение бури",
+  "subtitles.kratos.oath": "Кратос: Руки смерти не смогли меня одолеть, Сёстры Судьбы не смогли меня удержать, и ты не увидишь конца этого дня! Я свершу свою месть!"
 }

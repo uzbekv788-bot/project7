@@ -26,12 +26,11 @@ public enum Voice {
     PAIN(12, 1.1F),
 
     RETURNED("Zeus! Your son has returned! I bring the destruction of Olympus!", 141, 3.0F),
-    FATE("The Sisters of Fate could not hold me, and you will not see the end of this day! I will have my revenge!", 185, 2.2F),
+    OATH("The hands of death could not defeat me, the Sisters of Fate could not hold me, and you will not see the end of this day! I will have my revenge!", 245, 2.2F),
     LIVED("I have lived as a warrior. I have died as a god.", 117, 1.4F),
     SACRIFICE("Having suffered the ultimate sacrifice, I have been denied release.", 104, 1.4F),
     DEFEAT("I will defeat Olympus!", 38, 2.0F),
     GATES("The gates of Hades have never held me.", 61, 1.4F),
-    HANDS("The hands of death could not defeat me.", 46, 1.4F),
     DENY("Do not deny me my revenge!", 42, 1.7F),
     FINISHED("We are not finished.", 44, 1.4F),
     SHOW("Show yourself!", 16, 1.7F),
@@ -85,14 +84,14 @@ public enum Voice {
     /** Those who appear and disappear, or let others do the work for them. */
     static final List<Voice> TRICKSTER = List.of(TRICKS, SHOW, COWARD);
     static final List<Voice> SMALL_ENEMY = List.of(FLY, GAMES);
-    static final List<Voice> GREAT_ENEMY = List.of(FATE, DEFEAT, SEE_ONLY, PREPARE, END_THIS, DENY);
+    static final List<Voice> GREAT_ENEMY = List.of(OATH, DEFEAT, SEE_ONLY, PREPARE, END_THIS, DENY);
     /** Many of them at once. */
-    static final List<Voice> CROWD = List.of(FATE, DEFEAT, SEE_ONLY);
+    static final List<Voice> CROWD = List.of(OATH, DEFEAT, SEE_ONLY);
     static final List<Voice> VICTORY = List.of(FALL, SUFFER, HAD_TO_BE, CONCERN, FEARS, LEARN);
     static final List<Voice> GREAT_VICTORY = List.of(OVERESTIMATE, HAD_TO_BE);
     static final List<Voice> WITHER_DEAD = List.of(DEAD);
     static final List<Voice> DRAGON_DEAD = List.of(ENDS_NOW);
-    static final List<Voice> RISEN = List.of(GATES, HANDS, FINISHED);
+    static final List<Voice> RISEN = List.of(GATES, FINISHED);
     static final List<Voice> THOUGHT = List.of(LIVED, SACRIFICE, LOST, FEAR, WEAK, RUIN, VENGEANCE, TASKED);
 
     /** Whether the recordings are there. */
