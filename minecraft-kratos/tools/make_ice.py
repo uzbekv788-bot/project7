@@ -83,7 +83,7 @@ for x0, tile in ((0, False), (256, True)):
 y, x = np.mgrid[0:64, 0:64]
 far = np.hypot(x - 31.5, y - 31.5) / 32.0
 glow = np.clip(1 - far, 0, 1)
-sheet[192:256, 0:64] = cold(glow ** 1.3, glow ** 1.6)
+sheet[192:256, 0:64] = cold(glow ** 1.3, glow ** 3.4)  # no edge to it: it is light, not a ball
 y, x = np.mgrid[0:64, 0:128]
 across = np.clip(1 - np.abs(x - 63.5) / 64.0, 0, 1)
 run = sum((0.4 + 0.6 * rng.random()) * np.exp(-((x - 63.5 - 50 * rng.normal() * 0.5) / (1.2 + 5 * rng.random())) ** 2) for _ in range(22))

@@ -204,3 +204,12 @@ for name, cold in (('fire_ribbon_hot', 'frost_ribbon'), ('fire_ring', 'frost_rin
             heat = g / 250.0
             pixels[x, y] = (int(60 + 180 * heat ** 2.2), int(130 + 120 * min(1.0, heat * 1.05)), 255, int(a * 0.92))
     picture.save(os.path.join(OUT, 'textures', 'effect', cold + '.png'))
+
+# The light round the axe thins out softly: with an edge to it, it looked like a ball in the air.
+soft = Image.new('RGBA', (64, 64))
+for y in range(64):
+    for x in range(64):
+        r = min(1.0, math.hypot(x - 31.5, y - 31.5) / 31.5)
+        a = (1.0 - r) ** 3.0
+        soft.putpixel((x, y), (int(95 + 110 * a), int(190 + 55 * a), 255, int(200 * a)))
+soft.save(os.path.join(OUT, 'textures', 'effect', 'frost_glow.png'))

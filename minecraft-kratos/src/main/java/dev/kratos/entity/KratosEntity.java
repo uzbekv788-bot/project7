@@ -807,8 +807,7 @@ public class KratosEntity extends TamableAnimal {
             if (since % 2 == 1) {
                 ice(level, IceOptions.BLADE, a, b.subtract(a).scale(0.55D), 1.5F, since % 4 == 1 ? 90.0F : 0.0F, heading, 0);
             }
-            ice(level, IceOptions.FLASH, b, Vec3.ZERO, 1.6F, 0.0F, 0.0F, 0);
-            splinters(level, b, 3, Vec3.ZERO, 0.16D);
+            splinters(level, b, 5, Vec3.ZERO, 0.16D);
             axeAt = b;
         } else if (since >= hookFlight() + 7) {
             begin(Move.RECALL, heading);
@@ -1061,14 +1060,7 @@ public class KratosEntity extends TamableAnimal {
         }
         if (move == Move.AWAKEN || move == Move.WINTERWHEEL && moveTick > 10 && moveTick < 24) {
             Vec3 head = position().add(0.0D, 1.35D, 0.0D).add(Move.direction(move.path(Move.RIGHT_HAND, moveTick), heading).scale(1.5D));
-            if (moveTick > 3 && moveTick < 24) {
-                level.sendParticles(ParticleTypes.SNOWFLAKE, head.x, head.y, head.z, 1, 0.3D, 0.3D, 0.3D, 0.03D);
-                if (moveTick % 5 == 0) {
-                    level.sendParticles(KratosMod.MIST.get(), head.x, head.y - 0.3D, head.z, 0, 0.0D, -0.6D, 0.0D, 0.10D);
-                }
-            }
             if (moveTick == (move == Move.AWAKEN ? 7 : 14)) {
-                ice(level, IceOptions.FLASH, head, Vec3.ZERO, 2.1F, 0.0F, 0.0F, 0);
                 splinters(level, head, 7, Vec3.ZERO, 0.14D);
                 noise(SoundEvents.PLAYER_HURT_FREEZE, 1.0F, 0.6F);
                 noise(SoundEvents.AMETHYST_BLOCK_BREAK, 1.0F, 0.6F);
@@ -1162,26 +1154,13 @@ public class KratosEntity extends TamableAnimal {
             }
             case HEL -> {
                 if (moveTick == 10 || moveTick == 27) { // it bursts out over his head before it comes down
-                    for (int i = 0; i < 26; i++) {
-                        double turn = Math.PI * 2.0D * i / 26.0D;
-                        Vec3 out = new Vec3(-ahead.z * Math.cos(turn), Math.sin(turn), ahead.x * Math.cos(turn));
-                        level.sendParticles(ParticleTypes.SNOWFLAKE, getX() + ahead.x * 0.2D, getY() + 2.9D, getZ() + ahead.z * 0.2D, 0, out.x, out.y, out.z, 0.34D);
-                    }
                     noise(SoundEvents.GLASS_BREAK, 0.7F, 1.4F);
-                    ice(level, IceOptions.FLASH, position().add(ahead.x * 0.2D, 2.9D, ahead.z * 0.2D), Vec3.ZERO, 2.4F, 0.0F, 0.0F, 0);
                 }
             }
             case SKADI, LANCE, BITE, ASCENT -> {
                 int from = 5, until = move == Move.SKADI ? 27 : move == Move.LANCE ? 20 : 16;
-                if (moveTick >= from && moveTick <= until) { // the cold runs together in the axe
-                    Vec3 head = position().add(0.0D, 1.5D, 0.0D).add(Move.direction(move.path(Move.RIGHT_HAND, moveTick), heading).scale(1.7D));
-                    double a = random.nextDouble() * Math.PI * 2.0D, b = random.nextDouble() * 2.0D - 1.0D;
-                    Vec3 out = new Vec3(Math.cos(a), b, Math.sin(a)).normalize().scale(1.3D);
-                    level.sendParticles(ParticleTypes.SNOWFLAKE, head.x + out.x, head.y + out.y, head.z + out.z, 0, -out.x, -out.y, -out.z, 0.13D);
-                    if (moveTick % 4 == 0) {
-                        ice(level, IceOptions.FLASH, head, Vec3.ZERO, 0.9F + 0.05F * moveTick, 0.0F, 0.0F, 0);
-                        noise(SoundEvents.PLAYER_HURT_FREEZE, 0.35F, 0.7F + 0.03F * moveTick);
-                    }
+                if (moveTick >= from && moveTick <= until && moveTick % 4 == 0) { // the cold runs together in the axe: see gather()
+                    noise(SoundEvents.PLAYER_HURT_FREEZE, 0.35F, 0.7F + 0.03F * moveTick);
                 }
             }
             default -> {
@@ -1221,7 +1200,6 @@ public class KratosEntity extends TamableAnimal {
         splinters(level, position().add(Math.cos(turn) * far, 0.4D + 2.4D * random.nextDouble(), Math.sin(turn) * far), 2, new Vec3(-Math.sin(turn) * 0.55D, 0.18D, Math.cos(turn) * 0.55D), 0.05D);
         if (moveTick % 12 == 2) {
             ice(level, IceOptions.RING, position(), Vec3.ZERO, 7.0F, 0.0F, 0.0F, 0);
-            ice(level, IceOptions.FLASH, position().add(0.0D, 2.9D, 0.0D), Vec3.ZERO, 2.8F, 0.0F, 0.0F, 0);
             thorns(level, position(), IceOptions.CRYSTAL, 5, 2.0D, 6.0D, 1.0F, 180.0F);
         }
         if (moveTick % 24 == 14) {
@@ -2832,6 +2810,56 @@ public class KratosEntity extends TamableAnimal {
 
     // ------------------------------------------------------------------ what the player sees
 
+    /**
+     * Word comes every two ticks, and the game takes three to get there. If the next word is only that he has turned, the game takes the place
+     * where he has got to so far for the place where he is, and one sees him blocks away from where he really stands. So he goes on.
+     */
+    @Override
+    public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps, boolean teleport) {
+        if (lerpSteps > 0 && x == getX() && y == getY() && z == getZ()) {
+            super.lerpTo(lerpX, lerpY, lerpZ, yaw, pitch, 2, teleport);
+        } else {
+            super.lerpTo(x, y, z, yaw, pitch, Math.min(steps, 2), teleport); // there just when the next word comes
+        }
+    }
+
+    /** Where the head of his axe is in the picture, as long as he has it in his hand; for the one who watches. */
+    private Vec3 axeHead = Vec3.ZERO;
+    private int axeHeadAt = -100;
+
+    public void axeHead(Vec3 at) {
+        axeHead = at;
+        axeHeadAt = tickCount;
+    }
+
+    /** The cold runs together in the axe before a great move, and it bursts out of it. All of it at the axe itself and nowhere else. */
+    private void gather() {
+        if (tickCount - axeHeadAt > 2) {
+            return;
+        }
+        int tick = tickCount - clientStart;
+        int until = switch (clientMove) {
+            case SKADI -> 27;
+            case LANCE -> 20;
+            case BITE, ASCENT -> 16;
+            case AWAKEN, WINTERWHEEL -> 23;
+            default -> 0;
+        };
+        if (tick >= (clientMove == Move.WINTERWHEEL ? 11 : 4) && tick <= until) {
+            for (int i = 0; i < 2; i++) {
+                double a = random.nextDouble() * Math.PI * 2.0D, b = random.nextDouble() * 2.0D - 1.0D;
+                Vec3 out = new Vec3(Math.cos(a), b, Math.sin(a)).normalize().scale(0.9D);
+                level().addParticle(ParticleTypes.SNOWFLAKE, axeHead.x + out.x, axeHead.y + out.y, axeHead.z + out.z, -out.x * 0.12D, -out.y * 0.12D, -out.z * 0.12D);
+            }
+        }
+        if (clientMove == Move.HEL && (tick == 10 || tick == 27) || clientMove == Move.AWAKEN && tick == 7 || clientMove == Move.WINTERWHEEL && tick == 14) {
+            for (int i = 0; i < 22; i++) {
+                Vec3 out = new Vec3(random.nextGaussian(), random.nextGaussian(), random.nextGaussian()).normalize().scale(0.10D + 0.16D * random.nextDouble());
+                level().addParticle(ParticleTypes.SNOWFLAKE, axeHead.x, axeHead.y, axeHead.z, out.x, out.y, out.z);
+            }
+        }
+    }
+
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
@@ -2959,6 +2987,7 @@ public class KratosEntity extends TamableAnimal {
     /** Fire that drips from the blades while they fly. */
     private void sparks() {
         been[Math.floorMod(tickCount, been.length)] = position();
+        gather();
         if (isRaging()) { // sparks fly off him, white and blue: the red on his skin has to be seen
             for (int i = 0; i < 5; i++) {
                 double turn = random.nextDouble() * Math.PI * 2.0D;

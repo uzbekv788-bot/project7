@@ -112,6 +112,11 @@ public final class Film {
         TICKS.release();
         time++;
         script(minecraft, time);
+        if (System.getenv("FILM_ROOF") != null && time % 10 == 0) {
+            KratosMod.LOG.info("FILM pieces {}", dev.kratos.client.Probe.hanging(STAGE.getY() + 1.2D));
+        } else if (System.getenv("FILM_ROOF") != null && time % 10 == 9) {
+            dev.kratos.client.Probe.hanging(STAGE.getY() + 1.2D);
+        }
         // The camera is the player: the game itself glides between two ticks.
         var player = minecraft.player;
         player.setPos(eye.x, eye.y - player.getEyeHeight(), eye.z);
@@ -518,6 +523,7 @@ public final class Film {
 
     private static net.minecraft.world.entity.monster.warden.Warden warden;
     private static int over = -1;
+    private static volatile Vec3 seen = Vec3.ZERO;
 
     /** One against one, and nobody is helped. The hearts of both are written down, to be drawn over the film. */
     private static BlockPos island = BlockPos.ZERO;
@@ -640,6 +646,7 @@ public final class Film {
                 if (t % 20 == 0 && warden.isAlive()) {
                     warden.increaseAngerAt(kratos, 60, false);
                 }
+                KratosMod.LOG.info("FILM at {} server {} {} speed {} move {} {} client {}", t, kratos.position(), kratos.getDeltaMovement(), kratos.getNavigation().isInProgress(), kratos.move(), kratos.tickCount, seen);
                 KratosMod.LOG.info("FILM hp {} {} {} {} {} {} {}", t, kratos.getHealth(), kratos.getMaxHealth(), warden.getHealth(), warden.getMaxHealth(), kratos.isRaging(), kratos.isKneeling());
                 if (over < 0 && (!warden.isAlive() || kratos.isKneeling() || !kratos.isAlive())) {
                     over = t + 100;
@@ -651,6 +658,7 @@ public final class Film {
         for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
             if (entity instanceof KratosEntity) {
                 a = entity.position();
+                seen = a;
             } else if (entity instanceof net.minecraft.world.entity.monster.warden.Warden) {
                 b = entity.position();
             }
@@ -1126,6 +1134,13 @@ public final class Film {
         for (int x = -12; x <= 12; x += 6) {
             for (int z = -12; z <= 12; z += 6) {
                 level.setBlock(STAGE.offset(x, 6, z), Blocks.LIGHT.defaultBlockState().setValue(net.minecraft.world.level.block.LightBlock.LEVEL, 11), 2);
+            }
+        }
+        if (System.getenv("FILM_ROOF") != null) { // a low room: whatever flies up has to come down again
+            for (int x = -22; x <= 22; x++) {
+                for (int z = -22; z <= 22; z++) {
+                    level.setBlock(STAGE.offset(x, 4, z), Blocks.BARRIER.defaultBlockState(), 2);
+                }
             }
         }
         player.setGameMode(GameType.SPECTATOR);

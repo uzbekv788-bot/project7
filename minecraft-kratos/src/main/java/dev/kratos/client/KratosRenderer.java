@@ -526,8 +526,11 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         float shine = (0.12F + (blue ? 0.40F : 0.10F) * firm + 0.5F * cold) * inHand;
         Smithy.axe(pose, buffers, origin, at, turn, 0.8F + 0.2F * inHand, inHand < 0.01F ? 0.0F : Math.min(1.0F, (blue ? 0.45F : 0.15F) * inHand + 1.2F * cold), ice);
         Vector3f head = new Vector3f(-0.24F, Smithy.AXE_HEAD, 0.0F).rotate(turn).add(at);
+        if (inHand > 0.5F) {
+            kratos.axeHead(origin.add(head.x, head.y, head.z));
+        }
         if (shine > 0.02F && inHand > 0.0F) {
-            Smithy.glow(pose, buffers, head, entityRenderDispatcher.cameraOrientation(), 1.1F + 1.5F * cold, Math.min(1.0F, shine), true);
+            Smithy.glow(pose, buffers, head, entityRenderDispatcher.cameraOrientation(), 1.1F + 0.5F * cold, Math.min(1.0F, shine), true);
         }
         if (move == Move.WRATH) {
             beam(kratos, now, partial, since, yaw, head, origin, pose, buffers);

@@ -53,6 +53,34 @@ public final class Probe {
         out.flush();
     }
 
+    private static final java.util.Map<net.minecraft.client.particle.Particle, Double> HEIGHTS = new java.util.WeakHashMap<>();
+
+    /** How many pieces lie about or fly, how many reach up to the ceiling, and how many hang in the air without moving. */
+    public static String hanging(double above) throws Exception {
+        int all = 0, high = 0, hang = 0;
+        for (java.lang.reflect.Field field : net.minecraft.client.particle.ParticleEngine.class.getDeclaredFields()) {
+            if (!java.util.Map.class.isAssignableFrom(field.getType()) || java.lang.reflect.Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            field.setAccessible(true);
+            for (Object queue : ((java.util.Map<?, ?>) field.get(Minecraft.getInstance().particleEngine)).values()) {
+                if (!(queue instanceof java.util.Queue<?> some)) {
+                    continue;
+                }
+                for (Object each : some) {
+                    if (each instanceof GibParticle gib) {
+                        double at = gib.getBoundingBox().minY;
+                        Double before = HEIGHTS.put(gib, at);
+                        all++;
+                        high += at > above ? 1 : 0;
+                        hang += at > above && before != null && Math.abs(before - at) < 1.0E-4D ? 1 : 0;
+                    }
+                }
+            }
+        }
+        return all + " high " + high + " hanging " + hang;
+    }
+
     /** Whether the move is one where his feet leave the ground. */
     public static boolean flies(Move move) {
         return move.leap() > 0.0D;
