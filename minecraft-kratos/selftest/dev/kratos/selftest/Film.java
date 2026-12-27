@@ -553,6 +553,7 @@ public final class Film {
     private static BlockPos ALTAR = new BlockPos(70, -60, 0);
     private static volatile boolean found;
     private static volatile Vec3 away;
+    private static volatile Vec3 hole;
     private static BlockPos clearing = BlockPos.ZERO;
     private static List<BlockPos> order;
 
@@ -655,7 +656,7 @@ public final class Film {
         if (away == null) {
             eye = at.add(2.75D, 2.72D, 2.75D);
             look = at.add(0.0D, 0.55D, 0.0D);
-            minecraft.options.hideGui = !dev.kratos.client.Curtain.isUp() && t < 380;
+            minecraft.options.hideGui = !dev.kratos.client.Curtain.isUp() && t < 380 && hole == null;
             minecraft.options.gamma().set(0.6D);
         }
         int number = (t - first) / each;
@@ -674,7 +675,47 @@ public final class Film {
         if (t == begins + 4) {
             KratosMod.LOG.info("FILM the rite has begun at {}: {}", t, dev.kratos.client.Curtain.isUp());
         }
-        if (t == begins + 306) { // far away from him
+        int over = begins + dev.kratos.rite.Rite.END;
+        if (t == over - 30) { // when it is over he stands at the edge, and then goes down to what is left
+            hole = null;
+        }
+        if (t >= over - 8 && t < over + 62) {
+            if (hole == null) {
+                for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+                    if (entity instanceof dev.kratos.rite.StuckHorn) {
+                        hole = entity.position();
+                    }
+                }
+            }
+            if (hole != null && t >= over + 2) {
+                double near = Math.min(1.0D, (t - over - 2) / 16.0D);
+                eye = hole.add(4.6D - 2.7D * near, 1.62D + 2.0D * (1.0D - near), 0.9D);
+                look = hole.add(0.0D, 0.5D, 0.0D);
+                minecraft.options.hideGui = false;
+            }
+        }
+        if (t == over - 12) { // he stays where he is, behind the horn
+            on(minecraft, (level, player) -> {
+                KratosEntity kratos = KratosStore.live(player);
+                if (kratos != null) {
+                    kratos.order(true);
+                }
+            });
+        }
+        if (t == over + 6) {
+            on(minecraft, (level, player) -> {
+                player.getInventory().clearContent();
+                player.teleportTo(level, hole.x + 2.4D, hole.y, hole.z + 0.9D, 90.0F, 10.0F);
+            });
+        }
+        if (t == over + 28) { // one blow, and it comes loose
+            minecraft.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+            on(minecraft, (level, player) -> level.getEntitiesOfClass(dev.kratos.rite.StuckHorn.class, new net.minecraft.world.phys.AABB(player.blockPosition()).inflate(8.0D)).forEach(player::attack));
+        }
+        if (t == over + 50) {
+            on(minecraft, (level, player) -> level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(player.blockPosition()).inflate(8.0D)).forEach(item -> item.playerTouch(player)));
+        }
+        if (t == over + 62) { // far away from him
             on(minecraft, (level, player) -> {
                 KratosEntity kratos = KratosStore.live(player);
                 if (kratos != null) {
@@ -685,7 +726,7 @@ public final class Film {
                 player.getInventory().setItem(0, new ItemStack(KratosMod.HORN.get()));
             });
         }
-        if (t >= begins + 310 && away != null) {
+        if (t >= over + 66 && away != null) {
             minecraft.options.hideGui = false;
             eye = away.add(0.0D, 1.62D, 0.0D);
             look = eye.add(0.2D, -0.12D, 3.0D);
@@ -695,11 +736,11 @@ public final class Film {
                 }
             }
         }
-        if (t == begins + 352) {
+        if (t == over + 84) {
             minecraft.player.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND);
             on(minecraft, (level, player) -> player.getMainHandItem().use(level, player, net.minecraft.world.InteractionHand.MAIN_HAND));
         }
-        if (t == begins + 470) {
+        if (t == over + 196) {
             cut(minecraft);
         }
     }

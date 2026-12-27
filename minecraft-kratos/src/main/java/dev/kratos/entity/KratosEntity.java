@@ -2741,15 +2741,23 @@ public class KratosEntity extends TamableAnimal {
         if (falls <= 0) {
             if (move() == Move.LAND) {
                 setDeltaMovement(0.0D, getDeltaMovement().y, 0.0D);
-                if (fallGreat && moveTick == 50) {
+                Vec3 hole = position().add(Move.direction(Vec3.ZERO, heading).scale(Move.REACH));
+                if (moveTick > Move.PLUNGE && moveTick < Move.FREE && (moveTick < Move.BURST || moveTick % 4 == 0)) { // it burns where the blade is in the ground
+                    level.sendParticles(KratosMod.SPARK.get(), hole.x, hole.y + 0.1D, hole.z, fallGreat && moveTick < Move.BURST ? 2 + moveTick / 3 : 2, 0.10D, 0.03D, 0.10D, 0.30D);
+                    level.sendParticles(KratosMod.LICK.get(), hole.x, hole.y + 0.05D, hole.z, 1, 0.12D, 0.02D, 0.12D, 0.01D);
+                }
+                if (fallGreat && moveTick == Move.BURST) {
+                    bursts(level, hole);
+                }
+                if (fallGreat && moveTick == Move.SPEAKS) {
                     throat.answer(java.util.List.of(Voice.DESTRUCTION));
                 }
                 if (!fallGreat && moveTick >= 30) {
                     stopMove(); // there is no time for more
                     return;
                 }
-                if (moveTick == 56) { // he tears it out of the ground
-                    burst(level, position().add(Move.direction(Vec3.ZERO, heading).scale(1.6D)).add(0.0D, 0.3D, 0.0D), 50, 0.6D);
+                if (moveTick == Move.FREE - 3) { // he tears it out of the ground
+                    burst(level, hole.add(0.0D, 0.3D, 0.0D), 50, 0.6D);
                     noise(SoundEvents.TRIDENT_RIPTIDE_3, 0.8F, 0.7F);
                 }
             }
@@ -2765,16 +2773,24 @@ public class KratosEntity extends TamableAnimal {
         }
         if (falls == 0) {
             setNoGravity(false);
-            Vec3 at = position().add(Move.direction(Vec3.ZERO, heading).scale(1.3D));
-            ice(level, IceOptions.RING, position().add(0.0D, 0.15D, 0.0D), Vec3.ZERO, fallGreat ? 11.0F : 6.0F, 0.0F, 0.0F, 0);
-            ice(level, IceOptions.COLUMN, at, Vec3.ZERO, fallGreat ? 26.0F : 12.0F, 0.0F, heading, 7);
-            burst(level, at.add(0.0D, 0.4D, 0.0D), fallGreat ? 160 : 60, fallGreat ? 1.0D : 0.7D);
-            level.playSound(null, getX(), getY(), getZ(), KratosMod.STEEL.get(Steel.GLORY).get(), getSoundSource(), fallGreat ? 4.0F : 2.0F, 1.0F);
+            Vec3 hole = position().add(Move.direction(Vec3.ZERO, heading).scale(Move.REACH));
+            level.playSound(null, hole.x, hole.y, hole.z, SoundEvents.TRIDENT_HIT_GROUND, getSoundSource(), 3.0F, 0.5F); // the blade goes in
+            level.playSound(null, hole.x, hole.y, hole.z, SoundEvents.ANVIL_LAND, getSoundSource(), 1.4F, 0.5F);
+            burst(level, hole.add(0.0D, 0.2D, 0.0D), 50, 0.5D);
             if (!fallGreat) {
+                bursts(level, hole);
                 noise(SoundEvents.GENERIC_EXPLODE, 1.0F, 0.7F);
                 level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, getX(), getY() + 0.2D, getZ(), 16, 0.8D, 0.1D, 0.8D, 0.02D);
             }
         }
+    }
+
+    /** The light of the gods comes out of the ground round the sword. */
+    private void bursts(ServerLevel level, Vec3 hole) {
+        ice(level, IceOptions.RING, hole.add(0.0D, 0.15D, 0.0D), Vec3.ZERO, fallGreat ? 11.0F : 6.0F, 0.0F, 0.0F, 0);
+        ice(level, IceOptions.COLUMN, hole, Vec3.ZERO, fallGreat ? 26.0F : 12.0F, 0.0F, heading, 7);
+        burst(level, hole.add(0.0D, 0.4D, 0.0D), fallGreat ? 160 : 60, fallGreat ? 1.0D : 0.7D);
+        level.playSound(null, getX(), getY(), getZ(), KratosMod.STEEL.get(Steel.GLORY).get(), getSoundSource(), fallGreat ? 4.0F : 2.0F, 1.0F);
     }
 
     /** He is somewhere else now. */
@@ -2829,6 +2845,7 @@ public class KratosEntity extends TamableAnimal {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        setNoGravity(false); // the world has been closed while he was on his way down
         getAttribute(Attributes.MAX_HEALTH).setBaseValue(HEALTH); // whoever has been called before he had so much
         getAttribute(Attributes.ARMOR).setBaseValue(20.0D);
         getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(8.0D);

@@ -944,17 +944,36 @@ public final class Check {
             if (since == 120 && kratos.hurt(level.damageSources().generic(), 50.0F)) {
                 throw new IllegalStateException("hurt while he falls");
             }
-            if (since == 175) {
+            if (since == 170 && (kratos.move() != Move.LAND || level.getBlockState(feet.above()).is(net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK) || !level.getBlockState(feet.offset(1, 0, 1)).is(net.minecraft.world.level.block.Blocks.GOLD_BLOCK))) {
+                throw new IllegalStateException("the sword is not in the altar, or the earth has burst too early: " + kratos.move() + " " + level.getBlockState(feet.above()));
+            }
+            if (since == 198) {
                 at[1] = feet.getY() - kratos.blockPosition().getY();
-                long left = dev.kratos.rite.Altar.PIECES.keySet().stream().filter(piece -> !level.getBlockState(feet.offset(piece)).isAir()).count();
-                if (at[1] < 1 || left > 0 || kratos.move() != Move.LAND || kratos.distanceToSqr(feet.getX() + 0.5D, kratos.getY(), feet.getZ() + 0.5D) > 0.1D) {
-                    throw new IllegalStateException("deep " + at[1] + " left " + left + " move " + kratos.move() + " at " + kratos.position());
+                long left = dev.kratos.rite.Altar.PIECES.keySet().stream().filter(piece -> piece.getY() == 1 && !level.getBlockState(feet.offset(piece)).isAir()).count();
+                long gold = BlockPos.betweenClosedStream(feet.offset(-6, -4, -6), feet.offset(6, 3, 6)).filter(pos -> level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.GOLD_BLOCK)).count();
+                long magma = BlockPos.betweenClosedStream(feet.offset(-6, -4, -6), feet.offset(6, 3, 6)).filter(pos -> level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)).count();
+                long fire = BlockPos.betweenClosedStream(feet.offset(-6, -4, -6), feet.offset(6, 3, 6)).filter(pos -> level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.FIRE)).count();
+                if (BlockPos.betweenClosedStream(feet.offset(-7, -4, -7), feet.offset(7, 5, 7)).anyMatch(pos -> level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.FIRE) && (Math.hypot(pos.getX() - feet.getX(), pos.getZ() - feet.getZ()) > 3.2D || pos.getY() >= feet.getY()))) {
+                    throw new IllegalStateException("fire so near to the edge that it could reach the wood");
+                }
+                KratosMod.LOG.info("KCHECK the crater is {} deep, {} blocks of magma, {} fires", at[1], magma, fire);
+                double off = Math.hypot(feet.getX() + 0.5D - kratos.getX(), feet.getZ() + 0.5D - kratos.getZ());
+                if (BlockPos.betweenClosedStream(feet.offset(-2, -1, -2), feet.offset(2, 0, 2)).anyMatch(pos -> level.getBlockState(pos).canOcclude())) {
+                    throw new IllegalStateException("something still stands in the crater");
+                }
+                if (at[1] < 1 || left > 0 || gold > 0 || magma < 6 || fire < 1 || kratos.move() != Move.LAND || Math.abs(off - Move.REACH) > 0.1D) {
+                    throw new IllegalStateException("deep " + at[1] + " left " + left + " gold " + gold + " magma " + magma + " fire " + fire + " move " + kratos.move() + " off " + off);
                 }
             }
-            if (since == 300) {
+            if (since == 335) {
+                List<dev.kratos.rite.StuckHorn> stuck = level.getEntitiesOfClass(dev.kratos.rite.StuckHorn.class, new AABB(feet).inflate(12.0D));
+                if (stuck.size() != 1 || stuck.get(0).position().distanceTo(net.minecraft.world.phys.Vec3.atBottomCenterOf(feet.below(at[1]))) > 0.2D || kratos.isFalling() || kratos.isNoGravity() || dev.kratos.rite.Rite.isCalling(owner)) {
+                    throw new IllegalStateException("horns in the ground " + stuck + " falling " + kratos.isFalling() + " " + kratos.move());
+                }
+                owner.attack(stuck.get(0)); // it does not come by itself: one has to strike it
                 List<net.minecraft.world.entity.item.ItemEntity> horns = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(feet).inflate(12.0D), item -> item.getItem().is(KratosMod.HORN.get()));
-                if (horns.size() != 1 || kratos.isFalling() || kratos.isNoGravity() || dev.kratos.rite.Rite.isCalling(owner)) {
-                    throw new IllegalStateException("horns " + horns.size() + " falling " + kratos.isFalling() + " " + kratos.move());
+                if (!stuck.get(0).isRemoved() || horns.size() != 1) {
+                    throw new IllegalStateException("struck, and there are " + horns);
                 }
                 horns.get(0).setNoPickUpDelay();
                 horns.get(0).playerTouch(owner);
@@ -967,10 +986,10 @@ public final class Check {
                 kratos.order(true); // he stays there, and his owner goes away
                 owner.moveTo(feet.getX() + 40.5D, feet.getY(), feet.getZ() + 40.5D, 0.0F, 0.0F);
             }
-            if (since == 310) {
+            if (since == 345) {
                 owner.getInventory().getItem(owner.getInventory().findSlotMatchingItem(horn)).use(level, owner, net.minecraft.world.InteractionHand.MAIN_HAND);
             }
-            if (since < 460) {
+            if (since < 495) {
                 return false;
             }
             List<KratosEntity> all = level.getEntitiesOfClass(KratosEntity.class, new AABB(feet).inflate(90.0D), each -> owner.getUUID().equals(each.getOwnerUUID()));
@@ -1120,8 +1139,8 @@ public final class Check {
                 from[1] = time;
                 KratosMod.LOG.info("KCHECK rage after {} ticks, for {} ticks", from[0] - 60, from[1] - from[0]);
                 crowd.forEach(net.minecraft.world.entity.Entity::discard);
-                // Ten seconds of fight before it, and the crowd may well have seen him a moment before the sixty ticks are over.
-                if (from[0] < 250 || from[0] > 1300 || from[1] - from[0] < 200 || from[1] - from[0] > 360) {
+                // Ten seconds of fight before it (KratosEntity.breaksOut); the crowd may have seen him at any moment of the sixty ticks before this clock counts.
+                if (from[0] < 200 || from[0] > 1300 || from[1] - from[0] < 200 || from[1] - from[0] > 360) {
                     throw new IllegalStateException("rage from " + from[0] + " to " + from[1]);
                 }
                 return true;

@@ -20,8 +20,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -45,8 +43,13 @@ import java.util.List;
  */
 @Mod.EventBusSubscriber(modid = KratosMod.ID)
 public final class Rite {
-    /** The clock, in ticks: the first bolt, when one sees him, when he hits the ground, when he gets up, and when it is over. */
-    public static final int STORM = 54, SEEN = 96, IMPACT = 154, RISES = 200, HORN = 262, END = 288;
+    /**
+     * The clock, in ticks: the first bolt, when one sees him, when the sword goes into the altar, when the earth bursts, when he gets up,
+     * when one sees what is left in the hole, and when it is over.
+     */
+    public static final int STORM = 54, SEEN = 96, IMPACT = 154, BLOW = 176, RISES = 222, HORN = 272, END = 322;
+    /** The sword is out, and in its place the horn is in the ground. */
+    private static final int LEFT = RISES + 9;
     /** From above the clouds, wherever they are. */
     public static double high(double ground) {
         return Mth.clamp(204.0D - ground, 76.0D, 150.0D);
@@ -62,6 +65,9 @@ public final class Rite {
     private final RandomSource random = RandomSource.create();
     private int time;
     private KratosEntity kratos;
+    /** The cracks that run out from the sword. */
+    private final double[] cracks = new double[6];
+    private boolean stuck;
 
     private Rite(ServerPlayer owner, ServerLevel level, BlockPos middle) {
         this.owner = owner;
@@ -69,6 +75,10 @@ public final class Rite {
         this.middle = middle;
         Vec3 way = owner.position().subtract(Vec3.atCenterOf(middle));
         yaw = way.horizontalDistance() < 0.3D ? owner.getYRot() + 180.0F : (float) Math.toDegrees(Mth.atan2(-way.x, way.z)); // he looks at whoever has called him
+        double first = random.nextDouble();
+        for (int i = 0; i < cracks.length; i++) {
+            cracks[i] = (i + first + (random.nextDouble() - 0.5D) * 0.5D) * Math.PI * 2.0D / cracks.length;
+        }
     }
 
     static boolean begin(ServerPlayer owner, ServerLevel level, BlockPos middle) {
@@ -120,11 +130,17 @@ public final class Rite {
 
     /** The world is closed in the middle of it: what has been given for him is not to be lost. */
     private void hurry() {
-        if (kratos == null) {
+        if (time < BLOW) {
             consume();
-            KratosStore.place(owner, ground());
         }
-        if (time < HORN) {
+        if (kratos == null) {
+            KratosStore.place(owner, ground());
+        } else if (kratos.isFalling()) {
+            Vec3 at = ground();
+            kratos.setPos(at.x, at.y, at.z);
+            kratos.setNoGravity(false);
+        }
+        if (time < LEFT) {
             horn();
         }
     }
@@ -200,8 +216,9 @@ public final class Rite {
             sound(SoundEvents.TRIDENT_RIPTIDE_3, 0.4F + 1.2F * (time - SEEN) / (IMPACT - SEEN), 0.5F + 0.4F * (time - SEEN) / (IMPACT - SEEN));
         }
         if (time == SEEN) {
+            stepBack();
             bolt(0.0D);
-            Vec3 at = ground();
+            Vec3 at = ground().subtract(dev.kratos.entity.Move.direction(Vec3.ZERO, yaw).scale(dev.kratos.entity.Move.REACH)); // the sword is to hit the middle, not he
             kratos = KratosStore.fall(owner, level, at, high(at.y), IMPACT - SEEN, yaw, true);
             Vec3 clouds = at.add(0.0D, high(at.y) - 8.0D, 0.0D);
             show(new dev.kratos.entity.IceOptions(dev.kratos.entity.IceOptions.RING, 34.0F, 90.0F, 0.0F, 0), clouds, 1, 0.0D, 0.0D, 0.0D, 0.0D); // he bursts through them
@@ -209,17 +226,28 @@ public final class Rite {
             sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 8.0F, 0.5F);
         }
         if (time == IMPACT) {
+            plunge();
+        }
+        if (time > IMPACT && time < BLOW) {
+            crack();
+        }
+        if (time == BLOW) {
             impact();
         }
-        if (time > IMPACT && time < RISES + 10 && time % 3 == 0) {
+        if (time > BLOW && time < RISES + 10 && time % 3 == 0) {
             show(ParticleTypes.LARGE_SMOKE, ground().add(random.nextGaussian() * 1.8D, 0.2D, random.nextGaussian() * 1.8D), 1, 0.1D, 0.0D, 0.1D, 0.01D);
             show(ParticleTypes.LAVA, ground().add(random.nextGaussian() * 1.8D, 0.2D, random.nextGaussian() * 1.8D), 1, 0.0D, 0.0D, 0.0D, 0.0D);
         }
         if (time == RISES + 6) {
             bolt(11.0D);
         }
-        if (time == HORN) {
+        if (time == LEFT) {
             horn();
+        }
+        if (time == END && stuck) {
+            owner.displayClientMessage(net.minecraft.network.chat.Component.translatable("kratos.horn.stuck"), true);
+        }
+        if (time == HORN) {
             Advancement done = level.getServer().getAdvancements().getAdvancement(new ResourceLocation(KratosMod.ID, "returned"));
             if (done != null) {
                 owner.getAdvancements().award(done, "done");
@@ -240,7 +268,7 @@ public final class Rite {
     /** Whether the ground gives way there. What somebody has built stays, and nothing opens into a cave or lets water in. */
     private boolean gives(BlockPos pos) {
         BlockState state = level.getBlockState(pos);
-        if (!KratosEntity.breaks(state) && !state.canBeReplaced() || level.getBlockEntity(pos) != null || !state.getFluidState().isEmpty()) {
+        if (!KratosEntity.breaks(state) && !state.canBeReplaced() && !state.is(Blocks.MAGMA_BLOCK) || level.getBlockEntity(pos) != null || !state.getFluidState().isEmpty()) {
             return false;
         }
         for (net.minecraft.core.Direction side : net.minecraft.core.Direction.values()) {
@@ -249,6 +277,89 @@ public final class Rite {
             }
         }
         return !level.getBlockState(pos.below()).getCollisionShape(level, pos.below()).isEmpty();
+    }
+
+    /** Through the diamond and the obsidian, up to the guard. For a moment nothing else happens. */
+    private void plunge() {
+        BlockPos top = middle.above();
+        Vec3 at = Vec3.atBottomCenterOf(top);
+        BlockState diamond = level.getBlockState(top);
+        if (Altar.PIECES.containsValue(diamond.getBlock())) {
+            level.setBlock(top, Blocks.AIR.defaultBlockState(), 3);
+            // It bursts like glass, into small pieces.
+            show(new net.minecraft.core.particles.ItemParticleOption(ParticleTypes.ITEM, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND)), at.add(0.0D, 0.4D, 0.0D), 40, 0.25D, 0.25D, 0.25D, 0.22D);
+            show(new BlockParticleOption(ParticleTypes.BLOCK, diamond), at.add(0.0D, 0.4D, 0.0D), 50, 0.3D, 0.3D, 0.3D, 0.2D);
+        }
+        show(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.CRYING_OBSIDIAN.defaultBlockState()), at.add(0.0D, 0.1D, 0.0D), 40, 0.2D, 0.1D, 0.2D, 0.2D);
+        sound(SoundEvents.GLASS_BREAK, 3.0F, 0.55F);
+        sound(SoundEvents.GENERIC_EXPLODE, 1.2F, 1.4F);
+        sound(SoundEvents.WARDEN_SONIC_CHARGE, 3.0F, 1.5F); // something gathers down there
+    }
+
+    private boolean breaks() {
+        return level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING);
+    }
+
+    /** From the sword the ground tears open, and one sees the fire below it. */
+    private void crack() {
+        double far = 1.7D + 3.1D * (time - IMPACT) / (BLOW - IMPACT - 2.0D);
+        if (far > WIDE - 0.2D) {
+            return;
+        }
+        for (double turn : cracks) {
+            double bent = turn + 0.16D * Math.sin(far * 2.3D + turn * 5.0D);
+            Vec3 at = Vec3.atCenterOf(middle).add(Math.cos(bent) * far, 0.0D, Math.sin(bent) * far);
+            for (int up = 1; up >= -2; up--) {
+                BlockPos pos = BlockPos.containing(at.x, middle.getY() + up, at.z);
+                BlockState state = level.getBlockState(pos);
+                if (!state.canOcclude() || level.getBlockState(pos.above()).canOcclude()) {
+                    continue;
+                }
+                if (breaks() && KratosEntity.breaks(state) && gives(pos)) {
+                    level.setBlock(pos, Blocks.MAGMA_BLOCK.defaultBlockState(), 2);
+                }
+                Vec3 top = new Vec3(at.x, pos.getY() + 1.05D, at.z);
+                show(KratosMod.LICK.get(), top, 2, 0.2D, 0.05D, 0.2D, 0.03D);
+                show(ParticleTypes.FLAME, top, 2, 0.2D, 0.05D, 0.2D, 0.04D);
+                show(new BlockParticleOption(ParticleTypes.BLOCK, state), top, 6, 0.25D, 0.1D, 0.25D, 0.15D);
+                break;
+            }
+        }
+        if (time % 3 == 0) {
+            sound(SoundEvents.DEEPSLATE_BREAK, 2.5F, 0.5F);
+        }
+    }
+
+    /** Whether one of the cracks goes through there. */
+    private boolean cracked(int x, int z) {
+        double far = Math.hypot(x, z);
+        for (double turn : cracks) {
+            if (far > 0.9D && x * Math.cos(turn) + z * Math.sin(turn) > 0.0D && Math.abs(x * Math.sin(turn) - z * Math.cos(turn)) < 0.52D) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whoever has called him is not to stand where the earth bursts, and not in the picture either. */
+    private void stepBack() {
+        Vec3 heart = Vec3.atBottomCenterOf(middle.above());
+        for (int i = 0; i < 48; i++) {
+            double far = 8.5D - i / 16 * 0.8D, turn = Math.toRadians(yaw) + (i % 2 == 0 ? 1 : -1) * (i % 16 + 1) / 2 * 0.35D;
+            double x = heart.x - Math.sin(turn) * far, z = heart.z + Math.cos(turn) * far;
+            for (int up = 0; up <= 8; up++) {
+                BlockPos foot = BlockPos.containing(x, middle.getY() + 1 + (up % 2 == 0 ? up / 2 : -(up + 1) / 2), z);
+                BlockState under = level.getBlockState(foot.below());
+                if (!under.isFaceSturdy(level, foot.below(), net.minecraft.core.Direction.UP) || under.is(Blocks.MAGMA_BLOCK) || !level.getFluidState(foot).isEmpty()
+                        || !level.noCollision(owner, owner.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(foot.getX() + 0.5D, foot.getY(), foot.getZ() + 0.5D))) {
+                    continue;
+                }
+                Vec3 way = heart.subtract(foot.getX() + 0.5D, 0.0D, foot.getZ() + 0.5D);
+                owner.stopRiding();
+                owner.teleportTo(level, foot.getX() + 0.5D, foot.getY(), foot.getZ() + 0.5D, (float) Math.toDegrees(Mth.atan2(-way.x, way.z)), 12.0F);
+                return;
+            }
+        }
     }
 
     private void impact() {
@@ -261,7 +372,7 @@ public final class Rite {
             }
         }
         consume();
-        if (level.getGameRules().getBoolean(GameRules.RULE_MOBGRIEFING)) {
+        if (breaks()) {
             List<BlockPos> floor = new ArrayList<>();
             for (int x = -6; x <= 6; x++) {
                 for (int z = -6; z <= 6; z++) {
@@ -291,12 +402,23 @@ public final class Rite {
                     }
                 }
             }
-            for (BlockPos pos : floor) { // burnt, and still glowing in the middle
-                double far = Math.sqrt(pos.distSqr(new BlockPos(middle.getX(), pos.getY(), middle.getZ())));
+            int fires = 0;
+            java.util.Collections.shuffle(floor);
+            for (BlockPos pos : floor) { // burnt, and through the cracks one still sees the fire
+                int x = pos.getX() - middle.getX(), z = pos.getZ() - middle.getZ();
+                double far = Math.hypot(x, z);
+                boolean glows = far < 4.2D && cracked(x, z);
                 float dice = random.nextFloat();
-                BlockState burnt = far < 3.2D && dice < 0.20F ? Blocks.MAGMA_BLOCK.defaultBlockState() : dice < 0.45F ? Blocks.BLACKSTONE.defaultBlockState() : dice < 0.75F ? Blocks.COARSE_DIRT.defaultBlockState() : null;
+                BlockState burnt = far < 0.5D ? Blocks.BLACKSTONE.defaultBlockState() : glows ? Blocks.MAGMA_BLOCK.defaultBlockState()
+                        : dice < 0.34F ? Blocks.BLACKSTONE.defaultBlockState() : dice < 0.68F ? Blocks.COARSE_DIRT.defaultBlockState() : null;
                 if (burnt != null) {
                     level.setBlock(pos, burnt, 2);
+                }
+                // It burns for as long as the magma is there: only deep in the middle, where nothing that could catch fire is left within its reach.
+                double off = Mth.wrapDegrees(Math.toDegrees(Mth.atan2(-x, z)) - yaw); // and the way to the horn stays free
+                if (glows && far > 1.6D && far < 3.1D && pos.getY() + 1 < middle.getY() && (off > 105.0D || off < -65.0D) && fires < 8 && level.isEmptyBlock(pos.above()) && (kratos == null || !kratos.blockPosition().closerThan(pos.above(), 1.5D))) {
+                    level.setBlock(pos.above(), Blocks.FIRE.defaultBlockState(), 3);
+                    fires++;
                 }
             }
             level.updateNeighborsAt(middle, Blocks.AIR);
@@ -329,7 +451,7 @@ public final class Rite {
         sound(SoundEvents.LIGHTNING_BOLT_THUNDER, 6.0F, 0.7F);
         sound(SoundEvents.ANVIL_LAND, 2.0F, 0.4F);
         sound(SoundEvents.TRIDENT_THUNDER, 4.0F, 0.6F);
-        for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, new AABB(middle).inflate(9.0D, 5.0D, 9.0D), each -> !(each instanceof KratosEntity))) {
+        for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class, new AABB(middle).inflate(9.0D, 5.0D, 9.0D), each -> !(each instanceof KratosEntity) && each != owner)) {
             Vec3 way = near.position().subtract(at).multiply(1.0D, 0.0D, 1.0D);
             double strong = Mth.clamp(1.25D - way.length() * 0.11D, 0.2D, 1.0D);
             way = way.length() < 0.2D ? new Vec3(0.0D, 0.0D, 1.0D) : way.normalize();
@@ -338,20 +460,16 @@ public final class Rite {
         }
     }
 
-    /** What stays behind of him: with that he can be called from anywhere. */
+    /** What stays behind of him: with that he can be called from anywhere. It is in the ground where the sword was. */
     private void horn() {
-        Vec3 way = owner.position().subtract(ground());
         if (HornItem.has(owner)) {
             return;
         }
-        ItemEntity item = new ItemEntity(level, middle.getX() + 0.5D, ground().y + 1.2D, middle.getZ() + 0.5D, new ItemStack(KratosMod.HORN.get()));
-        item.setDeltaMovement(Mth.clamp(way.x * 0.055D, -0.35D, 0.35D), 0.42D, Mth.clamp(way.z * 0.055D, -0.35D, 0.35D));
-        item.setTarget(owner.getUUID());
-        item.setUnlimitedLifetime();
-        item.setInvulnerable(true);
-        item.setGlowingTag(true);
-        item.setPickUpDelay(18);
-        level.addFreshEntity(item);
+        StuckHorn horn = new StuckHorn(KratosMod.STUCK_HORN.get(), level);
+        horn.moveTo(middle.getX() + 0.5D, ground().y, middle.getZ() + 0.5D, yaw + 160.0F, 0.0F);
+        level.addFreshEntity(horn);
+        stuck = true;
         sound(SoundEvents.TOTEM_USE, 0.6F, 0.7F);
+        show(ParticleTypes.SOUL_FIRE_FLAME, horn.position().add(0.0D, 0.4D, 0.0D), 12, 0.15D, 0.3D, 0.15D, 0.05D);
     }
 }

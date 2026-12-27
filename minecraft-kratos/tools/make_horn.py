@@ -83,3 +83,35 @@ if len(sys.argv) > 1:
     back = Image.new('RGBA', (N * 8, N * 8), (139, 139, 139, 255))
     back.alpha_composite(picture.resize((N * 8, N * 8), Image.NEAREST))
     back.save(sys.argv[1])
+
+# The skin of the horn that is in the ground (HornRenderer): u once round it, v from the point to the bell.
+W, H = 256, 512
+v, u = np.mgrid[0:H, 0:W].astype(float)
+v, u = (v + 0.5) / H, (u + 0.5) / W
+a = u * math.tau
+rng = np.random.default_rng(7)
+coarse = np.array(Image.fromarray((rng.random((10, 24)) * 255).astype('uint8')).resize((W, H), Image.BICUBIC), float) / 255
+long = np.array(Image.fromarray((rng.random((12, 96)) * 255).astype('uint8')).resize((W, H), Image.BICUBIC), float) / 255
+shade = 0.62 + 0.16 * (coarse - 0.5) + 0.20 * (long - 0.5) + 0.06 * np.sin(v * 300 + 2 * np.sin(a)) + 0.10 * (v - 0.5) + 0.05 * np.cos(a)
+skin = ramp(shade - 0.30 * np.clip(0.10 - v, 0, 1) / 0.10, BONE)
+grooves = (np.abs(((v * 26 + 0.05 * np.sin(a * 2)) % 1) - 0.5) < 0.06) & (v > 0.67) & (v < 0.92)
+skin[grooves] *= 0.80
+wrap = (v > 0.285) & (v < 0.60)
+strap = ((v - 0.285) * 24 + u) % 1
+skin[wrap] = ramp(0.62 + 0.20 * (long - 0.5) - 0.55 * (np.abs(strap - 0.5) > 0.42) + 0.12 * np.sin(strap * math.pi), RED)[wrap]
+for low, high in ((0.235, 0.285), (0.60, 0.665), (0.93, 1.01)):
+    ring = (v >= low) & (v <= high)
+    part = (v - low) / (high - low)
+    edge = np.minimum(part, 1 - part)
+    # A meander, as on his belt.
+    q = (u * 12) % 1
+    key = ((np.abs(part - 0.26) < 0.05) & (q < 0.78) | (np.abs(part - 0.74) < 0.05) & (q > 0.2) | (np.abs(q - 0.2) < 0.05) & (part > 0.26) & (part < 0.74)
+           | (np.abs(q - 0.78) < 0.05) & (part > 0.26) & (part < 0.60) | (np.abs(part - 0.56) < 0.05) & (q > 0.45) & (q < 0.78))
+    skin[ring] = ramp(0.66 + 0.16 * np.cos(a * 2) - 0.34 * (edge < 0.10) - 0.34 * key + 0.06 * (long - 0.5), GOLD)[ring]
+for middle in (0.0, 0.5):  # the omega on both sides
+    ox = ((u - middle + 0.5) % 1 - 0.5) * 11.5
+    oy = -(v - 0.795) * 26
+    ring = np.abs(np.hypot(ox, oy - 0.25) - 1.35) < 0.34
+    omega = ring & ~((oy < -0.45) & (np.abs(ox) < 0.62)) | (np.abs(oy + 1.12) < 0.27) & (np.abs(ox) > 0.45) & (np.abs(ox) < 1.75)
+    skin[omega] = ramp(0.55 + 0.3 * (long - 0.5), RED)[omega]
+Image.fromarray(np.dstack([skin, np.full((H, W), 255.0)]).clip(0, 255).astype('uint8'), 'RGBA').save(os.path.join(OUT, '..', 'entity', 'horn.png'))

@@ -52,6 +52,9 @@ public final class KratosMod {
 
     public static final RegistryObject<EntityType<KratosEntity>> KRATOS = ENTITIES.register("kratos",
             () -> EntityType.Builder.of(KratosEntity::new, MobCategory.MISC).sized(0.75F, 1.95F).fireImmune().clientTrackingRange(10).updateInterval(2).build("kratos"));
+    /** The horn as it is left behind in the ground. */
+    public static final RegistryObject<EntityType<dev.kratos.rite.StuckHorn>> STUCK_HORN = ENTITIES.register("horn_of_sparta",
+            () -> EntityType.Builder.<dev.kratos.rite.StuckHorn>of(dev.kratos.rite.StuckHorn::new, MobCategory.MISC).sized(0.75F, 1.0F).fireImmune().clientTrackingRange(8).updateInterval(20).build("horn_of_sparta"));
     public static final RegistryObject<Item> HORN = ITEMS.register("horn_of_sparta", HornItem::new);
     public static final RegistryObject<ParticleType<SoulOptions>> SOUL = PARTICLES.register("soul", SoulOptions.Type::new);
     /** A ball of fire, and a small flame. */

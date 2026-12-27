@@ -58,7 +58,7 @@ public final class Curtain {
     private final Eye eye;
     private final CameraType before;
     private final float rain, thunder;
-    private final float yaw, pitch;
+    private float yaw, pitch;
     private int time;
     private int left = -1;
     private Vec3 at, look;
@@ -107,6 +107,7 @@ public final class Curtain {
         now.level.setRainLevel(now.rain);
         now.level.setThunderLevel(now.thunder);
         if (minecraft.player != null) {
+            minecraft.player.setInvisible(minecraft.player.hasEffect(net.minecraft.world.effect.MobEffects.INVISIBILITY));
             minecraft.setCameraEntity(minecraft.player);
         }
         var later = now.later;
@@ -133,7 +134,13 @@ public final class Curtain {
         now.time++;
         player.setYRot(now.yaw);
         player.setXRot(now.pitch);
-        if (now.left < 0 && (now.time > 12 && minecraft.options.keyShift.isDown() || now.time >= Rite.END - 24)) {
+        player.setInvisible(true); // he is not in the picture
+        if (now.time > Rite.SEEN && now.left < 0) { // he has been led away from there; in the end he looks at what is left
+            Vec3 way = now.middle.add(0.0D, -0.6D, 0.0D).subtract(player.getEyePosition());
+            now.yaw = (float) Math.toDegrees(Mth.atan2(-way.x, way.z));
+            now.pitch = (float) -Math.toDegrees(Mth.atan2(way.y, way.horizontalDistance()));
+        }
+        if (now.left < 0 && now.time >= Rite.END - 24) {
             now.left = now.time;
             now.leftAt = now.at;
             now.leftLook = now.look;
@@ -158,7 +165,10 @@ public final class Curtain {
                 Lips.say(he, "sounds/from_the_sky.ogg", now.time - Rite.SEEN - 2);
             }
         }
-        if (now.time == Rite.IMPACT + 2) {
+        if (now.time == Rite.IMPACT) {
+            Shake.now(1.7F, 11.0F);
+        }
+        if (now.time == Rite.BLOW + 1) {
             Shake.now(3.2F, 34.0F);
         }
     }
@@ -225,21 +235,35 @@ public final class Curtain {
             double far = Mth.clamp((his.y - middle.y) / 90.0D, 0.0D, 1.0D);
             fov = Mth.lerp(catches, 1.0D, Mth.lerp(ease(far), 1.08D, 0.36D));
         }
-        if (t > Rite.IMPACT) { // the blow throws one back; when the dust settles one goes up to him
-            double since = t - Rite.IMPACT;
-            a = round(turn, 7.6D + 1.5D * (1.0D - Math.exp(-since * 0.35D)), 1.15D + 2.9D * ease((since - 2.0D) / 14.0D));
-            b = his.add(0.0D, 0.9D, 0.0D);
-            double near = ease((since - 14.0D) / 30.0D);
+        if (t > Rite.IMPACT - 5) { // from near by: the point comes down, goes through the diamond and into the ground up to the guard
+            double since = t - Rite.IMPACT + 5;
+            at = round(46.0D - 0.5D * since, 4.9D - 0.045D * since, 2.35D);
+            look = middle.add(0.0D, 1.95D - 0.02D * since, 0.0D);
+            fov = 0.78D - 0.006D * since;
+            if (t <= Rite.BLOW) {
+                return;
+            }
+        }
+        if (t > Rite.BLOW) { // the blow throws one back; when the dust settles one goes up to him
+            double since = t - Rite.BLOW;
+            a = round(turn, 7.8D + 1.3D * (1.0D - Math.exp(-since * 0.35D)), 3.3D + 0.9D * ease(since / 16.0D));
+            Vec3 blade = his.add(new Vec3(middle.x - his.x, 0.0D, middle.z - his.z).scale(0.7D)); // between him and the sword
+            b = blade.add(0.0D, 1.0D, 0.0D);
+            double near = ease((since - 16.0D) / 26.0D), sinks = ease((since - 31.0D) / 16.0D); // over the edge first, and then down
             double round = 82.0D - 52.0D * ease((since - 30.0D) / 80.0D); // from the side one sees the blade in the ground
-            Vec3 close = round(round, 3.9D, 0.0D).multiply(1.0D, 0.0D, 1.0D).add(0.0D, Math.max(his.y + 1.35D + 0.35D * ease((since - 50.0D) / 40.0D), middle.y - 0.6D), 0.0D);
-            a = a.lerp(close, near);
-            b = b.lerp(his.add(0.0D, 1.05D + 0.55D * ease((since - 46.0D) / 18.0D), 0.0D), near);
+            Vec3 close = round(round, 3.5D, 0.0D);
+            double high = Math.max(his.y + 1.6D, middle.y - 0.5D);
+            a = new Vec3(Mth.lerp(near, a.x, close.x), Mth.lerp(sinks, a.y, high), Mth.lerp(near, a.z, close.z));
+            b = b.lerp(blade.add(0.0D, 0.95D + 0.75D * ease((since - 48.0D) / 16.0D), 0.0D), near);
             fov = Mth.lerp(ease(since / 6.0D), 1.08D, 1.0D);
+            double down = ease((t - Rite.HORN + 4.0D) / 16.0D); // where the sword was, there is something in the ground
+            a = a.lerp(round(-24.0D + 0.35D * (t - Rite.HORN), 2.7D, 0.0D).multiply(1.0D, 0.0D, 1.0D).add(0.0D, his.y + 0.95D, 0.0D), down);
+            b = b.lerp(new Vec3(middle.x, his.y + 0.62D, middle.z), down);
         }
         a = clear(player, b, a);
         if (left >= 0) {
             double back = ease((t - left) / 24.0D);
-            a = leftAt.lerp(home, back);
+            a = leftAt.lerp(home, back).add(0.0D, 1.5D * Math.sin(Math.PI * back), 0.0D); // over whoever is in the way
             b = leftLook.lerp(homeLook, back);
             fov = Mth.lerp(back, fov, 1.0D);
         }
@@ -249,7 +273,7 @@ public final class Curtain {
 
     /** Neither a hill nor a tree in between. */
     private Vec3 clear(LocalPlayer player, Vec3 target, Vec3 from) {
-        Vec3 near = time < Rite.IMPACT ? middle.add(0.0D, 2.7D, 0.0D) : target.add(0.0D, 0.5D, 0.0D); // not from within the altar
+        Vec3 near = time < Rite.BLOW ? middle.add(0.0D, 2.7D, 0.0D) : target.add(0.0D, 0.5D, 0.0D); // not from within the altar
         HitResult hit = level.clip(new ClipContext(near, from, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, player));
         if (hit.getType() == HitResult.Type.MISS || time < 34) {
             return from;
@@ -270,10 +294,10 @@ public final class Curtain {
         eye.xRotO = eye.getXRot();
     }
 
-    /** His own body does not stand in his own way. */
+    /** Whoever looks on is not in the picture himself. */
     @SubscribeEvent
     public static void onBody(net.minecraftforge.client.event.RenderPlayerEvent.Pre event) {
-        if (now != null && event.getEntity() == Minecraft.getInstance().player && now.at.distanceTo(event.getEntity().getEyePosition()) < 2.6D) {
+        if (now != null && event.getEntity() == Minecraft.getInstance().player) {
             event.setCanceled(true);
         }
     }
@@ -330,7 +354,7 @@ public final class Curtain {
         int bar = (int) Math.round(high * 0.115D * in);
         gui.fill(0, 0, wide, bar, 0xFF000000);
         gui.fill(0, high - bar, wide, high, 0xFF000000);
-        float white = t < Rite.IMPACT + 1 ? 0.0F : 0.85F * (float) Math.exp(-(t - Rite.IMPACT - 1) * 0.42D);
+        float white = t < Rite.IMPACT ? 0.0F : t < Rite.BLOW ? 0.30F * (float) Math.exp(-(t - Rite.IMPACT) * 0.7D) : 0.85F * (float) Math.exp(-(t - Rite.BLOW) * 0.42D);
         if (white > 0.02F) {
             gui.fill(0, 0, wide, high, (int) (white * 255.0F) << 24 | 0xFFF4E0);
         }
@@ -341,8 +365,6 @@ public final class Curtain {
         if (says != null) {
             Component text = Component.translatable("subtitles.kratos." + says + ".words");
             gui.drawCenteredString(minecraft.font, text, wide / 2, high - bar / 2 - 4, 0xFFFFFF);
-        } else if (t > 18 && t < 80) {
-            gui.drawCenteredString(minecraft.font, Component.translatable("kratos.altar.skip", minecraft.options.keyShift.getTranslatedKeyMessage()), wide / 2, high - bar / 2 - 4, 0x707070);
         }
     }
 }

@@ -16,6 +16,7 @@ public final class KratosClient {
     @SubscribeEvent
     public static void onRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(KratosMod.KRATOS.get(), KratosRenderer::new);
+        event.registerEntityRenderer(KratosMod.STUCK_HORN.get(), HornRenderer::new);
     }
 
     @SubscribeEvent

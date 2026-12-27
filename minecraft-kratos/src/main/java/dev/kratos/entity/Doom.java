@@ -68,7 +68,9 @@ public final class Doom {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDamage(LivingDamageEvent event) {
         LivingEntity victim = event.getEntity();
-        if (!victim.level().isClientSide && event.getSource().getEntity() instanceof KratosEntity kratos && event.getAmount() >= victim.getHealth() && kratos.dooms(victim)) {
+        // Whoever burns because of him is his as well.
+        net.minecraft.world.entity.Entity by = event.getSource().getEntity() == null && event.getSource().is(net.minecraft.tags.DamageTypeTags.IS_FIRE) ? victim.getLastHurtByMob() : event.getSource().getEntity();
+        if (!victim.level().isClientSide && by instanceof KratosEntity kratos && event.getAmount() >= victim.getHealth() && kratos.dooms(victim)) {
             event.setAmount(Math.max(0.0F, victim.getHealth() - 1.0F));
         }
     }

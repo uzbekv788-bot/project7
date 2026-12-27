@@ -95,6 +95,11 @@ final class Grasp {
         if (thrust > 0.0F) {
             impale(model, kratos, figure, now, since, thrust);
         }
+        float planted = plants(kratos, since);
+        if (planted > 0.0F) {
+            plant(model, kratos, figure, now, since, planted);
+            thrust = planted;
+        }
         if (across < 0.5F && thrust < 0.5F) {
             clear(limbs(model, figure));
         }
@@ -110,6 +115,42 @@ final class Grasp {
             model.reach(figure, new Vector3f(way).mul(where).add(at), Math.min(1.0F, both), Move.LEFT_HAND);
         }
         motion.remember(now, kratos.getPosition(1.0F).add(kratos.getPosition(0.0F).subtract(kratos.getPosition(1.0F)).scale(1.0D - Mth.frac(now))), at, turn);
+    }
+
+    /** Whether the sword is turned over, in the ground, or on its way out again. */
+    private static float plants(KratosEntity kratos, float since) {
+        Move move = kratos.clientMove;
+        if (move == Move.FALL) {
+            return Move.smooth(since / 3.0F);
+        }
+        if (move == Move.LAND) {
+            return 1.0F - Move.smooth((since - 89.0F) / 5.0F);
+        }
+        return stays(kratos, since) ? 1.0F : 0.0F;
+    }
+
+    /** He has got up without it: it goes back into the light where it is, in the ground. */
+    private static boolean stays(KratosEntity kratos, float since) {
+        return kratos.lastMove == Move.LAND && since < 7.0F && kratos.clientStart - kratos.lastStart < Move.SPEAKS && !kratos.hasSword();
+    }
+
+    /** Its point looks down, both hands are on it, and he drives it into the ground. */
+    private void plant(KratosModel model, KratosEntity kratos, PoseStack figure, float now, float since, float part) {
+        Move move = kratos.clientMove;
+        boolean stays = move != Move.FALL && move != Move.LAND;
+        // Whoever sees how he comes back sees how he turns it over; the others only see him for a moment.
+        float[] to = stays ? Move.plant(Move.LAND, kratos.clientStart - kratos.lastStart) : Move.plant(move, move == Move.FALL ? since - (Curtain.isUp() ? 21.0F : 3.0F) : since);
+        Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(now));
+        Vector3f fist = new Vector3f((float) (ahead.x * to[2] - ahead.z * to[0]), to[1], (float) (ahead.z * to[2] + ahead.x * to[0]));
+        model.reach(figure, fist, stays ? 1.0F - Move.smooth(since / 4.0F) : part, Move.RIGHT_HAND);
+        if (stays) {
+            at.set(fist);
+        } else {
+            at.set(KratosRenderer.fist(KratosRenderer.at(figure, model.forearm(Move.RIGHT_HAND))).at());
+        }
+        double up = Math.toRadians(to[3]);
+        Vector3f way = new Vector3f((float) (ahead.x * Math.cos(up)), (float) Math.sin(up), (float) (ahead.z * Math.cos(up)));
+        turn.slerp(KratosRenderer.turned(way, new Vector3f((float) -ahead.z, 0.0F, (float) ahead.x)), part); // its broad side to whoever stands before him
     }
 
     /** Where the fist is, is written down for this one, and as long as the sword is in somebody it points through his heart. */

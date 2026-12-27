@@ -301,12 +301,15 @@ public enum Move {
     /** Up into the air with it, over his shoulder, and down upon them like the wrath of the gods. */
     DOWNFALL(48, 37, "0 40 10 -.7; 4 66 -24 -.9; 7 44 60 -.9; 10 12 128 -1; 14 3 150 -1; 15.6 0 96 -1; 16.6 0 14 -1; 17.4 0 -36 -1; 25 2 -36 -1; 32 20 -22 -.9; 48 40 10 -.7", null,
             "0 40 0 0 0 0 7.5 0 -6 0 5 0; 4 46 20 2 0 0 9.4 0 -7 0 7 0; 6.5 6 12 0 0 0 1 8 -5 4 1 2; 9.5 -30 4 0 0 0 1.4 15 -7 6 1 5; 13 -36 0 0 0 0 1.6 16 -7 7 3 6; 15.6 14 0 0 0 0 3.6 8 -8 3 8 4; 17.4 62 0 0 0 0 9 0 -10 0 11 0; 20 68 0 0 0 0 10.6 0 -10 0 11 0; 27 58 0 0 0 0 8.8 0 -10 0 11 0; 36 40 4 0 0 0 6.2 0 -9 0 9 0; 48 28 6 0 0 0 4.5 0 -7 0 6 0", s(14, 18, 2.2F), wave(2.8F, 17, 2.7D)),
-    /** Out of the sky, with the Blade of Olympus over his head in both hands. */
+    /** Out of the sky, with the Blade of Olympus over his head in both hands; on the way he turns it over, and its point looks down. */
     FALL(400, 400, "0 2 92 -1; 6 2 104 -1; 400 2 104 -1", null,
             "0 -14 0 0 0 0 1.6 1.2 -7 6 3 5; 10 -20 0 0 0 0 1.4 1.2 -8 8 4 6; 400 -20 0 0 0 0 1.4 1.2 -8 8 4 6"),
-    /** He drives it into the ground, stays on his knee behind it, tears it out again and holds it up to those who sit up there. */
-    LAND(122, 114, "0 2 104 -1; 1.4 2 122 -1; 2.8 0 96 -1; 3.8 0 24 -1; 5 0 -40 -1; 50 0 -42 -1; 53 0 -40 -1; 57 2 6 -1; 62 5 78 -1; 67 4 116 -1; 72 6 104 -1; 98 8 100 -1; 108 24 30 -.9; 122 40 10 -.7", null,
-            "0 -20 0 0 0 0 1.4 1.2 -8 8 4 6; 1.5 -26 0 0 0 0 1.4 1.2 -8 8 4 6; 3 -6 0 0 0 0 2.4 1.2 -8 5 7 5; 5 58 0 0 0 0 8.6 0 -10 0 11 0; 7 72 0 0 0 0 11.2 0 -10 0 11 0; 14 66 0 0 0 0 10.6 0 -10 0 11 0; 34 62 0 0 0 0 10.2 0 -10 0 11 0; 50 64 0 0 0 0 10.4 0 -10 0 11 0; 55 52 -6 0 0 0 8.4 0 -10 0 10 0; 61 12 4 0 0 0 3.0 0 -8 0 8 0; 67 -14 4 0 0 0 1.0 0 -7 0 7 0; 98 -12 4 0 0 0 1.0 0 -7 0 7 0; 108 14 8 0 0 0 3.2 0 -7 0 7 0; 122 28 6 0 0 0 4.5 0 -7 0 6 0"),
+    /**
+     * He drives it into the ground up to the guard, with his whole weight, and stays on his knee behind it while the earth tears open.
+     * Then he pulls it straight out again and holds it up to those who sit up there. Where the sword is meanwhile, Plant says.
+     */
+    LAND(172, 164, "0 2 100 -1; 82 2 60 -1; 85 4 90 -1; 89 4 116 -1; 94 6 104 -1; 120 8 100 -1; 130 24 30 -.9; 144 40 10 -.7; 172 40 10 -.7", null,
+            "0 -20 0 0 0 0 1.4 1.2 -8 8 4 6; 2 -28 0 0 0 0 1.2 1.2 -8 8 4 6; 3.6 4 0 0 0 0 3 .8 -8 4 7 3; 5 40 0 0 0 0 8.2 0 -10 0 10 0; 7 48 0 0 0 0 9.6 0 -10 0 10 0; 13 40 0 0 0 0 9.0 0 -10 0 10 0; 26 38 0 0 0 0 8.8 0 -10 0 10 0; 28 47 0 0 0 0 9.8 0 -10 0 10 0; 38 40 0 0 0 0 9.0 0 -10 0 10 0; 68 37 0 0 0 0 8.8 0 -10 0 10 0; 73 45 0 0 0 0 9.6 0 -10 0 10 0; 77 24 0 0 0 0 5.6 0 -9 0 9 0; 81 0 0 0 0 0 1.6 0 -8 0 8 0; 89 -14 4 0 0 0 1.0 0 -7 0 7 0; 120 -12 4 0 0 0 1.0 0 -7 0 7 0; 130 14 8 0 0 0 3.2 0 -7 0 7 0; 144 24 6 0 0 0 4.2 0 -7 0 6 0; 158 22 6 0 0 0 4.0 0 -7 0 6 0; 172 28 6 0 0 0 4.5 0 -7 0 6 0"),
     /**
      * As his owner has shown it: he draws the sword back to his hip with both hands, drives it into the heart of somebody who is on his
      * knees, leans on it, and tears it up and out over his head.
@@ -485,7 +488,7 @@ public enum Move {
             case VERDICT -> span(tick, 3.0F, 24.0F, 3.0F);
             case DOWNFALL -> span(tick, 3.0F, 30.0F, 3.0F);
             case FALL -> 1.0F;
-            case LAND -> 1.0F - smooth((tick - 98.0F) / 8.0F);
+            case LAND -> 1.0F - smooth((tick - 120.0F) / 8.0F);
             case IMPALE -> span(tick, 1.5F, 60.0F, 3.0F);
             case UPSWEEP -> span(tick, 0.5F, 7.0F, 2.0F);
             case ICEFALL -> span(tick, 2.0F, 21.0F, 3.0F);
@@ -592,6 +595,22 @@ public enum Move {
         private static final Track FIST = Track.of(3, "0 .34 1.15 .45; 5 .30 1.02 .42; 10 .36 .98 -.10; 13 .36 .96 -.18; 15.5 .14 1.02 .52; 20 .13 1.02 .50; 24 .10 1.00 .66; 30 .11 1.00 .60; 33.5 .10 .90 .62; 35 .08 1.30 .66; 36.4 .06 1.76 .46; 38 .04 2.08 .12; 40 .02 2.16 -.04; 54 .02 2.12 -.02; 63 .24 1.5 .36; 72 .34 1.15 .45");
         /** How far he stands from him then, more than what is right for the thrust. */
         private static final Track AWAY = Track.of(1, "0 1.15; 10 1.2; 15 0; 22 0; 24.5 -.12; 33 -.12; 38 0; 48 .55; 72 .6");
+    }
+
+    /** In these ticks of LAND the sword goes into the ground, everything bursts, he speaks, and it is out again. */
+    public static final int PLUNGE = 5, BURST = 27, SPEAKS = 72, FREE = 80;
+    /** So far in front of his feet it goes in. */
+    public static final double REACH = 0.62D;
+
+    private static final class Plant {
+        /** His right fist, seen from his feet: to his right, up, ahead; and where the sword points: 90 is up, -90 down. */
+        private static final Track TURN = Track.of(4, "0 .05 2.24 .04 100; 2 .05 2.20 .34 52; 4 .04 2.06 .52 -12; 6 .04 2.14 .48 -70; 8 .03 2.20 .44 -89; 400 .03 2.20 .44 -89");
+        private static final Track DRIVE = Track.of(4, "0 .03 2.20 .44 -89; 2 .03 2.30 .36 -88; 3.4 .02 1.90 .60 -90; 5 .02 .84 .62 -90; 6.5 .02 .74 .62 -90; 26 .02 .77 .62 -90; 28 .02 .72 .62 -90; 68 .02 .77 .62 -90; 73 .02 .72 .62 -90; 76 .02 1.12 .62 -90; 78.5 .03 1.78 .58 -90; 80.5 .04 2.20 .50 -88; 83 .05 2.12 .52 -24; 86 .05 2.18 .26 62; 89 .05 2.22 .04 112; 144 .05 2.22 .04 112");
+    }
+
+    /** The sword while it is turned over in the air, and while it is driven in. */
+    public static float[] plant(Move move, float tick) {
+        return (move == LAND ? Plant.DRIVE : Plant.TURN).at(tick);
     }
 
     public static float[] fist(float tick) {
