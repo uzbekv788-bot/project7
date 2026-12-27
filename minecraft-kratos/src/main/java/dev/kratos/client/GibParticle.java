@@ -109,6 +109,24 @@ final class GibParticle extends Particle {
         }
     }
 
+    /** The game lets a particle hang wherever its way up is barred. These are heavy: they come down from the ceiling again, and off the walls. */
+    @Override
+    public void move(double x, double y, double z) {
+        Vec3 way = net.minecraft.world.entity.Entity.collideBoundingBox(null, new Vec3(x, y, z), getBoundingBox(), level, java.util.List.of());
+        setBoundingBox(getBoundingBox().move(way));
+        setLocationFromBoundingbox();
+        onGround = y < 0.0D && way.y != y;
+        if (y > 0.0D && way.y != y) {
+            yd = -0.02D;
+        }
+        if (way.x != x) {
+            xd *= -0.3D;
+        }
+        if (way.z != z) {
+            zd *= -0.3D;
+        }
+    }
+
     private void drop(double wild) {
         Minecraft.getInstance().particleEngine.add(new BloodParticle(level, x, y + half, z, xd * 0.4D + random.nextGaussian() * wild, Math.abs(random.nextGaussian()) * wild, zd * 0.4D + random.nextGaussian() * wild, blood, 0.03F + 0.05F * random.nextFloat()));
     }
