@@ -117,16 +117,32 @@ final class Grasp {
         motion.remember(now, kratos.getPosition(1.0F).add(kratos.getPosition(0.0F).subtract(kratos.getPosition(1.0F)).scale(1.0D - Mth.frac(now))), at, turn);
     }
 
+    /** The chains that are in the dragon, in both his fists: his arms go towards them, and up there he holds them like reins. */
+    static void reins(KratosModel model, KratosEntity kratos, float now, float yaw, float partial) {
+        Dragonride ride = Dragonride.of(kratos);
+        if (ride == null || kratos.clientMove != Move.MOUNT && kratos.clientMove != Move.RIDE) {
+            return;
+        }
+        float since = now - kratos.clientStart;
+        PoseStack figure = new PoseStack();
+        figure.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
+        figure.scale(-KratosEntity.SIZE, -KratosEntity.SIZE, KratosEntity.SIZE);
+        figure.translate(0.0F, -1.501F, 0.0F);
+        float up = kratos.clientMove == Move.RIDE ? 1.0F : Move.smooth((since - 18.0F) / 6.0F);
+        double t = ride.clock(partial);
+        Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(now));
+        for (int hand = -1; hand <= 1; hand += 2) {
+            Vec3 shoulder = new Vec3(0.0D, 1.42D, 0.0D), to = ride.flight.bites(t, hand).subtract(ride.flight.seat(t)).subtract(shoulder).normalize().scale(0.74D).add(shoulder);
+            Vector3f far = to.toVector3f().add((float) -ahead.z * 0.12F * hand, 0.0F, (float) ahead.x * 0.12F * hand);
+            float pull = 0.05F * Mth.sin(now * 0.31F + hand);
+            Vector3f near = new Vector3f((float) (ahead.x * (0.46F + pull) - ahead.z * 0.24F * hand), 1.12F + 0.5F * pull, (float) (ahead.z * (0.46F + pull) + ahead.x * 0.24F * hand));
+            model.reach(figure, far.lerp(near, up), Move.smooth(since / 3.0F + (kratos.clientMove == Move.RIDE ? 1.0F : 0.0F)), hand > 0 ? Move.RIGHT_HAND : Move.LEFT_HAND, 0.6F);
+        }
+    }
+
     /** Whether the sword is turned over, in the ground, or on its way out again. */
     private static float plants(KratosEntity kratos, float since) {
-        Move move = kratos.clientMove;
-        if (move == Move.FALL) {
-            return Move.smooth(since / 3.0F);
-        }
-        if (move == Move.LAND) {
-            return 1.0F - Move.smooth((since - 89.0F) / 5.0F);
-        }
-        return stays(kratos, since) ? 1.0F : 0.0F;
+        return Math.max(kratos.clientMove.planted(since), stays(kratos, since) ? 1.0F : 0.0F);
     }
 
     /** He has got up without it: it goes back into the light where it is, in the ground. */
@@ -142,7 +158,7 @@ final class Grasp {
     /** Its point looks down, both hands are on it, and he drives it into the ground. */
     private void plant(KratosModel model, KratosEntity kratos, PoseStack figure, float now, float since, float part) {
         Move move = kratos.clientMove;
-        boolean stays = move != Move.FALL && move != Move.LAND;
+        boolean stays = move.planted(since) <= 0.0F;
         Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(now));
         float[] to = stays ? Move.plant(Move.LAND, kratos.clientStart - kratos.lastStart, false) : Move.plant(move, since, before(kratos, ahead));
         Vector3f fist = new Vector3f((float) (ahead.x * to[2] - ahead.z * to[0]), to[1], (float) (ahead.z * to[2] + ahead.x * to[0]));
@@ -156,7 +172,7 @@ final class Grasp {
         Vector3f way = new Vector3f((float) (ahead.x * Math.cos(up)), (float) Math.sin(up), (float) (ahead.z * Math.cos(up)));
         // Its broad side to whoever stands before him; while it is driven in, to whoever stands beside him.
         Vector3f edge = new Vector3f((float) -ahead.z, 0.0F, (float) ahead.x);
-        float beside = stays ? 1.0F : move == Move.LAND ? Move.smooth(since / 3.5F) * (1.0F - Move.smooth((since - Move.FREE + 2.0F) / 10.0F)) : 0.0F;
+        float beside = stays ? 1.0F : move == Move.FALL ? 0.0F : Move.smooth((since + (move == Move.REIGN ? 68.0F : 0.0F)) / 3.5F) * (move == Move.SLAY ? 1.0F : 1.0F - Move.smooth((since + (move == Move.REIGN ? 68.0F : 0.0F) - Move.FREE + 2.0F) / 10.0F));
         edge.lerp(new Vector3f(edge).cross(way).normalize(), beside);
         turn.slerp(KratosRenderer.turned(way, edge), part);
     }

@@ -119,13 +119,14 @@ final class KratosModel extends EntityModel<KratosEntity> {
         float headX = down > 0.5F ? 0.5F : Mth.clamp(headPitch, -50.0F, 50.0F) * Mth.DEG_TO_RAD - torso.x * 0.9F;
         if (kratos.clientMove == Move.FALL) { // he looks where he is going
             headX = -0.95F;
-        } else if (kratos.clientMove == Move.LAND && now - kratos.clientStart > 4.0F && now - kratos.clientStart < Move.FREE - 6) {
+        } else if (kratos.clientMove == Move.LAND && now - kratos.clientStart > 4.0F && now - kratos.clientStart < Move.FREE - 6 || kratos.clientMove == Move.SLAY && now - kratos.clientStart > 12.0F) {
             headX = 0.28F; // at the sword
         }
         head.turn(motion.follow(headX, 0.7F), motion.follow(whirls ? -0.25F * Math.signum(turning) : Mth.clamp(look - torso.y, -1.25F, 1.25F), 0.7F), -torso.z);
         jaw.open = Lips.open(kratos, now);
         head.x -= 0.09F * jaw.open; // he throws his words at them
         grasp.solve(this, kratos, motion, now, yaw, drawn);
+        Grasp.reins(this, kratos, now, yaw, partial);
         skirt(motion, speed, age, turning, rising);
         super.young = false;
     }

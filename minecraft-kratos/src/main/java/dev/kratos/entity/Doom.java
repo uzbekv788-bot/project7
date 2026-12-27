@@ -70,6 +70,11 @@ public final class Doom {
         LivingEntity victim = event.getEntity();
         // Whoever burns because of him is his as well.
         net.minecraft.world.entity.Entity by = event.getSource().getEntity() == null && event.getSource().is(net.minecraft.tags.DamageTypeTags.IS_FIRE) ? victim.getLastHurtByMob() : event.getSource().getEntity();
+        if (victim instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon && event.getAmount() >= victim.getHealth()
+                && dev.kratos.rite.Dragonfall.begins(dragon, by instanceof KratosEntity kratos ? kratos : null)) { // it has an end of its own
+            event.setAmount(Math.max(0.0F, victim.getHealth() - 1.0F));
+            return;
+        }
         if (!victim.level().isClientSide && by instanceof KratosEntity kratos && event.getAmount() >= victim.getHealth() && kratos.dooms(victim)) {
             event.setAmount(Math.max(0.0F, victim.getHealth() - 1.0F));
         }

@@ -81,4 +81,10 @@
 - Рог выходит из земли там, где был меч, уже после катсцены: `rite/StuckHorn.java`, рисует `client/HornRenderer.java`. Удар или ПКМ, и он выскакивает.
 - Рог Спарты: `HornItem.java`, зовёт голос Зевса из God of War 2 (731-я секунда записи).
 - Проверки: `KCHECK_ONLY=altar`. Съёмка: `FILM_PART=rite` с миром в `FILM_WORLD` и местом в `FILM_AT`.
-- Осталось: финал для дракона Края (идея одобрена).
+
+## Финал дракона Края (27.12)
+
+- Последний удар перехватывает `entity/Doom.java`, дальше всё ведёт `rite/Dragonfall.java`. Работает и когда последним попал хозяин, если Кратос рядом.
+- Путь полёта считает `rite/Flight.java`, он один и тот же у сервера и у клиента. Часы: THROWS, HOLDS, MOUNTED, OUT, DRAWS, STABS, FALLS, CRASH, DIES, SPEAKS, LEAVES, DOWN, END.
+- Клиент: `client/Dragonride.java` ставит обоих на место, `client/Riding.java` камера, `client/Glare.java` небо и лучи. Общая основа катсцен: `client/Curtain.java`, призыв: `client/Returning.java`.
+- Проверки: `KCHECK_ONLY=dragonend` (только финал), `KCHECK_ONLY=dragon` (весь бой). Съёмка: `FILM_PART=dragonend`.

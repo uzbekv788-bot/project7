@@ -74,6 +74,8 @@ public final class Check {
                 altar();
                 altarAtHome();
                 worlds();
+            } else if ("dragonend".equals(System.getenv("KCHECK_ONLY"))) {
+                dragonEnd();
             } else if ("dragon".equals(System.getenv("KCHECK_ONLY"))) {
                 dragon();
             } else if ("wither".equals(System.getenv("KCHECK_ONLY"))) {
@@ -1087,6 +1089,76 @@ public final class Check {
             }
             return false;
         }, () -> "dragons " + end.getDragons().size() + " " + (end.getDragons().isEmpty() ? "" : end.getDragons().get(0).getHealth())));
+    }
+
+    /** The blow that would kill it does not: he rides on it, drives the sword into its neck, and stands on its head while it dies. Afterwards everything is as it has to be. */
+    private static void dragonEnd() {
+        ServerLevel end = level.getServer().getLevel(Level.END);
+        for (int x = -6; x <= 6; x++) {
+            for (int z = -6; z <= 6; z++) {
+                end.setChunkForced(x, z, true);
+                end.getChunk(x, z);
+            }
+        }
+        BlockPos feet = end.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, new BlockPos(14, 0, 14));
+        FakePlayer owner = new FakePlayer(end, new GameProfile(UUID.nameUUIDFromBytes("dragonend".getBytes(StandardCharsets.UTF_8)), "dragonend"));
+        owner.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D, 0.0F, 0.0F);
+        owner.setOnGround(true);
+        end.addNewPlayer(owner);
+        KratosEntity[] he = {KratosStore.place(owner, net.minecraft.world.phys.Vec3.atBottomCenterOf(feet))};
+        int[] at = {-1};
+        net.minecraft.world.entity.boss.enderdragon.EnderDragon[] it = {null};
+        double[] most = {0.0D, 0.0D};
+        CASES.add(new Case("makes an end of the dragon on its back", 2400, () -> {
+            var dragons = end.getDragons();
+            KratosEntity kratos = he[0];
+            if (at[0] < 0) {
+                if (dragons.isEmpty() || time < 80) {
+                    return false;
+                }
+                var dragon = it[0] = dragons.get(0);
+                KratosMod.LOG.info("KCHECK the last blow, the dragon at {} in {}", dragon.position(), dragon.getPhaseManager().getCurrentPhase().getPhase());
+                dragon.setHealth(6.0F);
+                kratos.finish(dragon);
+                if (!dragon.isAlive() || dragon.getPhaseManager().getCurrentPhase().getPhase() == net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase.DYING) {
+                    throw new IllegalStateException("it has died at once");
+                }
+                at[0] = time;
+                return false;
+            }
+            int since = time - at[0] - 1;
+            var dragon = it[0] == null || it[0].isRemoved() ? null : it[0]; // the world does not count a dying one any more
+            if (dragon != null && since > dev.kratos.rite.Flight.MOUNTED && since < dev.kratos.rite.Flight.LEAVES - 2) {
+                most[0] = Math.max(most[0], kratos.position().distanceTo(dragon.position()));
+                most[1] = Math.max(most[1], dragon.position().horizontalDistance());
+                for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(dragon.position().add(-1.5D, 0.5D, -1.5D)), BlockPos.containing(dragon.position().add(1.5D, 2.5D, 1.5D)))) {
+                    if (since < dev.kratos.rite.Flight.FALLS && end.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.OBSIDIAN)) {
+                        throw new IllegalStateException("they have flown into a tower at " + pos + " after " + since);
+                    }
+                }
+            }
+            if (since == 60 && (dragon == null || kratos.move() != Move.RIDE || kratos.hurt(end.damageSources().generic(), 30.0F) || dragon.hurt(dragon.head, end.damageSources().playerAttack(owner), 50.0F) && dragon.getHealth() < 1.0F)) {
+                throw new IllegalStateException("on its back: " + dragon + " " + kratos.move());
+            }
+            if (since == dev.kratos.rite.Flight.STABS && (kratos.move() != Move.SLAY || !kratos.hasSword())) {
+                throw new IllegalStateException("no sword: " + kratos.move() + " " + kratos.hasSword());
+            }
+            if (since == dev.kratos.rite.Flight.DIES + 30 && (dragon == null || !dragon.isDeadOrDying() || kratos.move() != Move.REIGN)) {
+                throw new IllegalStateException("it does not die: " + dragon + " " + kratos.move());
+            }
+            if (since < dev.kratos.rite.Flight.END + 40) {
+                return false;
+            }
+            boolean dead = end.getDragonFight() == null || end.getDragonFight().hasPreviouslyKilledDragon();
+            long portal = BlockPos.betweenClosedStream(new BlockPos(-4, 40, -4), new BlockPos(4, 90, 4)).filter(pos -> end.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.END_PORTAL)).count();
+            boolean stands = kratos.level() == end && kratos.isAlive() && !kratos.isNoGravity() && !kratos.isFalling() && !kratos.noPhysics && !kratos.hasSword() && kratos.onGround();
+            KratosMod.LOG.info("KCHECK the dragon is dead {}, {} blocks of portal, never further than {} from it, it never further out than {}, he stands {} at {}, orbs {}", dead, portal, most[0], most[1], stands, kratos.position(),
+                    end.getEntities(EntityType.EXPERIENCE_ORB, orb -> true).size());
+            if (!dead || dragon != null || portal < 10 || !stands || most[0] > 8.5D) {
+                throw new IllegalStateException("dead " + dead + " dragon " + dragon + " portal " + portal + " stands " + stands + " far " + most[0]);
+            }
+            return true;
+        }, () -> "since " + (time - at[0]) + " dragons " + end.getDragons().size() + " he " + he[0].move() + " " + he[0].position()));
     }
 
     private static void wither(int number) {

@@ -90,7 +90,7 @@ public final class Film {
                     on(minecraft, (level, player) -> stage(level, player));
                 }
             }
-            boolean end = "dragon".equals(System.getenv("FILM_PART"));
+            boolean end = String.valueOf(System.getenv("FILM_PART")).startsWith("dragon");
             if (end && waited == 80) {
                 on(minecraft, (level, player) -> intoTheEnd(level.getServer().getLevel(net.minecraft.world.level.Level.END), player));
             }
@@ -273,6 +273,10 @@ public final class Film {
         }
         if (only.equals("finales")) {
             finales(minecraft, t);
+            return;
+        }
+        if (only.equals("dragonend")) {
+            dragonEnd(minecraft, t);
             return;
         }
         if (only.equals("dragon")) {
@@ -862,6 +866,47 @@ public final class Film {
 
     private static void inTheEnd(Minecraft minecraft, BiConsumer<ServerLevel, ServerPlayer> task) {
         on(minecraft, (level, player) -> task.accept(player.serverLevel(), player));
+    }
+
+    /** The last blow against the dragon, and what becomes of it; seen as his owner sees it. */
+    private static void dragonEnd(Minecraft minecraft, int t) throws Exception {
+        Vec3 at = Vec3.atBottomCenterOf(island);
+        if (t < 40) {
+            eye = at.add(5.0D, 2.4D, -6.0D);
+            look = at.add(0.0D, 1.4D, 0.0D);
+        }
+        if (t == 5) {
+            inTheEnd(minecraft, (end, player) -> {
+                for (var crystal : end.getEntities(EntityType.END_CRYSTAL, crystal -> true)) {
+                    crystal.discard();
+                }
+                KratosStore.place(player, at);
+            });
+        }
+        if (t == 34) {
+            inTheEnd(minecraft, (end, player) -> {
+                KratosEntity kratos = KratosStore.live(player);
+                var dragon = end.getDragons().get(0);
+                KratosMod.LOG.info("FILM the last blow: dragon at {} he at {} player {}", dragon.position(), kratos.position(), player.position());
+                dragon.setHealth(8.0F);
+                kratos.finish(dragon);
+            });
+        }
+        if (t == 40) {
+            KratosMod.LOG.info("FILM the scene is on: {}", dev.kratos.client.Curtain.isUp());
+        }
+        if (t > 40 && !dev.kratos.client.Curtain.isUp()) {
+            minecraft.options.hideGui = false;
+            for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+                if (entity instanceof KratosEntity) {
+                    eye = minecraft.player.getEyePosition();
+                    look = eye.add(entity.position().add(0.0D, 1.3D, 0.0D).subtract(eye).normalize().scale(3.0D));
+                }
+            }
+        }
+        if (t == 34 + dev.kratos.rite.Flight.END + 60) {
+            cut(minecraft);
+        }
     }
 
     /** Out of the egg, and at once at the dragon. */

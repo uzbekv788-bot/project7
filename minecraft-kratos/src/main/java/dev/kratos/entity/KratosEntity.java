@@ -1462,7 +1462,7 @@ public class KratosEntity extends TamableAnimal {
                     return;
                 }
             }
-            if (move.sword()) {
+            if (move.sword() && move != Move.MOUNT && move != Move.RIDE) {
                 shine(level, move);
             }
             edge.tick(move, moveTick);
@@ -2348,13 +2348,17 @@ public class KratosEntity extends TamableAnimal {
                 begin(Move.SHOUT, getYRot());
             }
             if (isAlive() && !isKneeling()) {
-                tickHeading();
-                tickMove(level);
-                tickFall(level);
-                tickDoom(level);
-                tickDragon(level);
-                tickRage(level);
-                tickCalm();
+                if (ridden != null) {
+                    tickMove(level);
+                } else {
+                    tickHeading();
+                    tickMove(level);
+                    tickFall(level);
+                    tickDoom(level);
+                    tickDragon(level);
+                    tickRage(level);
+                    tickCalm();
+                }
             }
             if (tickCount % 100 == 0) {
                 KratosStore.track(this);
@@ -2728,7 +2732,79 @@ public class KratosEntity extends TamableAnimal {
 
     /** Whether he is on his way down, or still on his knee where he has come down. */
     public boolean isFalling() {
-        return falls > 0 || move() == Move.LAND;
+        return falls > 0 || move() == Move.LAND || ridden != null;
+    }
+
+    // ------------------------------------------------------------------ on the dragon
+
+    /** The one he stands on. Everything he does there Dragonfall decides. */
+    private EnderDragon ridden;
+
+    /** Whether he can make an end of the dragon as it is due to it. */
+    public boolean mayFinish() {
+        return isAlive() && !isKneeling() && !isFalling() && doomed == null && !isVehicle() && !isPassenger() && (getTarget() instanceof EnderDragon || level().dimension() == net.minecraft.world.level.Level.END);
+    }
+
+    public void ride(@Nullable EnderDragon dragon) {
+        ridden = dragon;
+        noPhysics = dragon != null;
+        setNoGravity(dragon != null);
+        setDeltaMovement(Vec3.ZERO);
+        fallDistance = 0.0F;
+        entityData.set(SWORD, false);
+        if (dragon == null) {
+            stopMove();
+            return;
+        }
+        getNavigation().stop();
+        rageLeft = 0;
+        fury = 0;
+        entityData.set(RAGING, false);
+        entityData.set(AXE, false);
+        entityData.set(DRAWN, true);
+    }
+
+    /** There, and looking that way. */
+    public void steer(Vec3 at, float yaw) {
+        setPos(at.x, at.y, at.z);
+        setDeltaMovement(Vec3.ZERO);
+        fallDistance = 0.0F;
+        heading += Mth.wrapDegrees(yaw - heading);
+        headingBefore = goal = heading;
+        turning = 0.0F;
+        entityData.set(HEADING, heading);
+        setYRot(heading);
+        setYBodyRot(heading);
+        setYHeadRot(heading);
+    }
+
+    /** The same for the one who watches, without waiting for the news. */
+    public void show(Vec3 at, float yaw) {
+        lerpSteps = 0;
+        setPos(at.x, at.y, at.z);
+        shown += Mth.wrapDegrees(yaw - shown);
+        headings[Math.floorMod(tickCount, headings.length)] = shown;
+        setYRot(shown);
+        yBodyRot = shown;
+        yHeadRot = shown;
+    }
+
+    public void takeSword(boolean takes) {
+        entityData.set(SWORD, takes);
+    }
+
+    public void shouts(Voice voice) {
+        throat.shout(voice, 1.0F);
+    }
+
+    public void speaks(Voice voice) {
+        throat.answer(List.of(voice));
+    }
+
+    /** The last blow, with all that is in him. */
+    public void finish(EnderDragon dragon) {
+        hit(dragon, 10000.0F);
+        triumph = null; // he says it at the right moment
     }
 
     /** The ground is there, and that is where. */
