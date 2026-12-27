@@ -47,6 +47,11 @@ final class Rig {
             return new org.joml.Vector3f(px, py, pz);
         }
 
+        /** Which way it is turned round by itself. */
+        float yaw() {
+            return ry;
+        }
+
         void reset() {
             x = y = z = dx = dy = dz = 0.0F;
             aim = null;

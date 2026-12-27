@@ -27,7 +27,11 @@ final class KratosModel extends EntityModel<KratosEntity> {
     final Rig.Bone rightArm = rig.bone("right_arm"), rightForearm = rig.bone("right_forearm"), leftArm = rig.bone("left_arm"), leftForearm = rig.bone("left_forearm");
     final Rig.Bone rightLeg = rig.bone("right_leg"), rightShin = rig.bone("right_shin"), rightFoot = rig.bone("right_foot");
     final Rig.Bone leftLeg = rig.bone("left_leg"), leftShin = rig.bone("left_shin"), leftFoot = rig.bone("left_foot");
-    private final Rig.Bone front = rig.bone("cloth_front"), back = rig.bone("cloth_back"), rightFlap = rig.bone("cloth_right"), leftFlap = rig.bone("cloth_left");
+    /** The skirt: how many strips, how long they are, how long one fold of the cloth in front is, and how steeply they can stand out. */
+    static final int STRIPS = 14;
+    private static final float LONG = 6.5F, FOLD = 3.1F, STEEP = 1.35F;
+    private final Rig.Bone[] strips = java.util.stream.IntStream.range(0, STRIPS).mapToObj(i -> rig.bone("strip_" + i)).toArray(Rig.Bone[]::new);
+    private final Rig.Bone[] front = {rig.bone("cloth_front"), rig.bone("cloth_front_1"), rig.bone("cloth_front_2")};
     /** So many pixels of the figure are a block of the world. */
     private static final double PIXELS = 16.0D / KratosEntity.SIZE;
     private float partial;
@@ -117,7 +121,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
         jaw.open = Lips.open(kratos, now);
         head.x -= 0.09F * jaw.open; // he throws his words at them
         grasp.solve(this, kratos, motion, now, yaw, drawn);
-        cloth(motion, speed, age, turning, rising);
+        skirt(motion, speed, age, turning, rising);
         super.young = false;
     }
 
@@ -348,22 +352,60 @@ final class KratosModel extends EntityModel<KratosEntity> {
         return new Quaternionf().rotationTo(0.0F, 0.0F, -1.0F, to.x, to.y, to.z).rotateX(-Mth.HALF_PI);
     }
 
-    /** The cloth lies on the thighs that push it, flies when he runs or whirls, and swings on when he stops. */
-    private void cloth(Motion motion, float speed, float age, float turning, float rising) {
-        float forward = Math.min(0.0F, Math.min(rightLeg.x, leftLeg.x));
-        float backward = Math.max(0.0F, Math.max(rightLeg.x, leftLeg.x));
-        float wind = Mth.sin(age * 0.11F) * 0.03F + Mth.sin(age * 0.55F) * 0.05F * speed;
-        float whirl = Math.min(1.05F, Math.abs(turning) * 0.032F);
-        float fall = Mth.clamp(-rising * 0.10F, -0.12F, 0.5F);
-        float tilt = hips.x; // it hangs down, however he bends
-        front.x = motion.hang(0, Math.min(forward * 0.60F, -tilt) - 0.04F + wind - whirl - fall, 0.0F);
-        back.x = motion.hang(1, Math.max(backward * 0.85F, 0.05F - tilt) + 0.35F * speed + wind + whirl + fall, 0.0F);
-        rightFlap.z = motion.hang(2, 0.10F + 0.10F * speed + whirl + fall * 0.6F + Math.max(0.0F, rightLeg.z), 0.0F);
-        leftFlap.z = motion.hang(3, -0.10F - 0.10F * speed - whirl - fall * 0.6F + Math.min(0.0F, leftLeg.z), 0.0F);
-        front.x = Math.min(front.x, forward * 0.52F + 0.02F);
-        back.x = Math.max(back.x, backward * 0.80F);
-        rightFlap.x = rightLeg.x * 0.55F;
-        leftFlap.x = leftLeg.x * 0.55F;
+    /**
+     * Leather strips hang all round him, and a red cloth in front. Each of them lies on the thigh below it and goes wherever that goes:
+     * wind and speed only move them a little further out. tools/kratos_model.py reckons in the same way in drape().
+     */
+    private void skirt(Motion motion, float speed, float age, float turning, float rising) {
+        float loose = 0.10F + 0.05F * speed + Math.min(0.22F, Math.abs(turning) * 0.008F) + Mth.clamp(-rising * 0.05F, 0.0F, 0.20F);
+        Vector3f right = new Vector3f(0.0F, 1.0F, 0.0F).rotate(rightLeg.turned()), left = new Vector3f(0.0F, 1.0F, 0.0F).rotate(leftLeg.turned());
+        float inner = 0.0F;
+        for (int i = 0; i < strips.length; i++) {
+            Rig.Bone strip = strips[i];
+            float way = -strip.yaw();
+            // Straight down, however he bends; and never into the thigh.
+            float rest = loose + hips.x * Mth.cos(way) + 0.025F * Mth.sin(age * 0.45F + i * 1.7F) * (0.3F + speed);
+            float need = lies(strip.pivot(), way, 1.0F, right, left);
+            float now = Math.max(need, motion.hang(i, Mth.clamp(Math.max(rest, need), 0.02F, STEEP), 0.0F));
+            strip.x = -Math.min(now, Math.max(need, rest) + 0.20F);
+            Vector3f at = strip.pivot();
+            if (at.z < 0.0F && Math.abs(at.x) < 3.0F) {
+                inner = Math.max(inner, -strip.x);
+            }
+        }
+        Vector3f at = front[0].pivot();
+        float before = 0.0F;
+        for (int k = 0; k < front.length; k++) {
+            float need = Math.max(lies(at, 0.0F, 1.9F, right, left), k < 2 ? inner + 0.02F : 0.0F); // it lies on the strips
+            float rest = Math.max(0.0F, hips.x) + 0.04F + 0.03F * (k + 1) * Mth.sin(age * 0.13F + k * 0.6F) + 0.06F * speed * Mth.sin(age * 0.55F - k * 0.9F);
+            float now = Math.max(need, motion.hang(strips.length + k, Mth.clamp(Math.max(rest, need), 0.0F, STEEP), 0.0F));
+            now = Math.min(now, Math.max(need, rest) + 0.16F + 0.08F * k);
+            front[k].x = -(now - before);
+            at.add(0.0F, FOLD * Mth.cos(now), -FOLD * Mth.sin(now));
+            before = now;
+        }
+    }
+
+    /** How far something that hangs at that place, facing that way, has to stand off so that it lies on the thighs. */
+    private static float lies(Vector3f at, float way, float wide, Vector3f right, Vector3f left) {
+        float sin = Mth.sin(way), cos = Mth.cos(way), need = 0.0F;
+        for (int leg = -1; leg <= 1; leg += 2) {
+            Vector3f axis = leg < 0 ? right : left;
+            for (float far = 0.5F; far < 8.1F; far += 0.75F) {
+                float x = 2.15F * leg + axis.x * far - at.x, y = 1.4F + axis.y * far - at.y, z = axis.z * far - at.z;
+                float thick = 0.12F + (far < 2.4F ? 2.45F : 2.45F - (far - 2.4F) * 0.20F);
+                float off = Math.max(0.0F, Math.abs(x * cos + z * sin) - wide);
+                if (off >= thick) {
+                    continue;
+                }
+                float round = Mth.sqrt(thick * thick - off * off), out = x * sin - z * cos;
+                float apart = Mth.sqrt(out * out + y * y);
+                if (apart > 0.8F * round && apart < LONG + 2.0F) { // the line that touches the thigh
+                    need = Math.max(need, (float) (Math.atan2(out, y) + Math.asin(Math.min(1.0F, round / apart))));
+                }
+            }
+        }
+        return Math.min(STEEP, need);
     }
 
     @Override

@@ -20,6 +20,7 @@ import org.joml.Vector3f;
 /** Draws him, and then the blades: on his back, in his fists, or at the end of a chain. */
 final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
     private static final ResourceLocation SKIN = new ResourceLocation(KratosMod.ID, "textures/entity/kratos.png");
+    private static boolean fine;
     private static final float TURNS = 3.0F;
     private static final int LINE = 26;
 
@@ -81,6 +82,12 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
 
     @Override
     public void render(KratosEntity kratos, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
+        if (!fine) { // his skin is painted finely: it takes smaller copies of the picture for whoever stands further away
+            fine = true;
+            var textures = net.minecraft.client.Minecraft.getInstance().getTextureManager();
+            textures.register(SKIN, new Leviathan.Fine(SKIN));
+            textures.register(Fury.BURNING, new Leviathan.Fine(Fury.BURNING));
+        }
         super.render(kratos, yaw, partial, pose, buffers, light);
         if (kratos.isInvisible()) {
             return;

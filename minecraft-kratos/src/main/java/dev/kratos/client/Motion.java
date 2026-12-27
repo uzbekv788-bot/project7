@@ -13,7 +13,7 @@ import java.util.WeakHashMap;
  */
 final class Motion {
     private static final Map<KratosEntity, Motion> ALL = new WeakHashMap<>();
-    private static final int CLOTHS = 4;
+    private static final int CLOTHS = KratosModel.STRIPS + 3;
 
     private final float[] joints = new float[64];
     private final Quaternionf[] arms = {new Quaternionf(), new Quaternionf()};

@@ -267,6 +267,14 @@ public final class Film {
             dragon(minecraft, t);
             return;
         }
+        if (only.equals("near")) {
+            near(minecraft, t);
+            return;
+        }
+        if (only.equals("figure")) {
+            figure(minecraft, t);
+            return;
+        }
         if (only.equals("warden")) {
             warden(minecraft, t);
             return;
@@ -526,6 +534,65 @@ public final class Film {
     private static volatile Vec3 seen = Vec3.ZERO;
 
     /** One against one, and nobody is helped. The hearts of both are written down, to be drawn over the film. */
+    private static final Move[] NEAR = {Move.STAB, Move.WHIRL, Move.WHEEL, Move.RISE, Move.CYCLONE, Move.HYPERION, Move.SKYFALL, Move.FROSTWHEEL, Move.HEL, Move.DOWNFALL, Move.RAKE};
+
+    /** Blow after blow, so near that every piece of cloth can be seen: now from in front of him, now from behind. */
+    private static void near(Minecraft minecraft, int t) throws Exception {
+        int at = 12;
+        for (int i = 0; i < NEAR.length; i++) {
+            Move move = NEAR[i];
+            int length = Math.min(46, move.ticks) + 4;
+            if (t == at) {
+                KratosMod.LOG.info("FILM {} from {}", move, t);
+                kratos(minecraft, (level, kratos) -> {
+                    kratos.goalSelector.removeAllGoals(goal -> true);
+                    kratos.targetSelector.removeAllGoals(goal -> true);
+                    level.setDayTime(5000);
+                    kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 0.5D, 180.0F, 0.0F);
+                    kratos.begin(move, 180.0F);
+                });
+            }
+            if (t >= at && t < at + length) {
+                Vec3 he = Vec3.atBottomCenterOf(STAGE);
+                for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+                    if (entity instanceof KratosEntity) {
+                        he = entity.position();
+                    }
+                }
+                middle = t < 14 ? he : middle.lerp(he, 0.5D);
+                double turn = Math.toRadians(i % 2 == 0 ? 35.0D : 150.0D);
+                eye = middle.add(Math.sin(turn) * 3.1D, 1.0D, -Math.cos(turn) * 3.1D);
+                look = middle.add(0.0D, 0.95D, 0.0D);
+            }
+            at += length;
+        }
+        if (t == at) {
+            cut(minecraft);
+        }
+    }
+
+    /** All round him, near by; then his back, his arm and his face. */
+    private static void figure(Minecraft minecraft, int t) throws Exception {
+        if (t == 2) {
+            kratos(minecraft, (level, kratos) -> {
+                kratos.goalSelector.removeAllGoals(goal -> true);
+                kratos.targetSelector.removeAllGoals(goal -> true);
+                kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() + 0.5D, 180.0F, 0.0F);
+                kratos.yBodyRot = 180.0F;
+                kratos.setYHeadRot(180.0F);
+                level.setDayTime(6000);
+            });
+        }
+        double part = Math.min(1.0D, t / 170.0D);
+        double turn = t < 170 ? 360.0D * part : t < 215 ? 180.0D : t < 260 ? 115.0D : 20.0D;
+        double far = t < 170 ? 3.4D : t < 215 ? 2.1D : t < 260 ? 2.0D : 1.7D;
+        double at = t < 170 ? 1.15D : t < 260 ? 1.45D : 1.75D;
+        orbit(turn, far, at + 0.25D, at);
+        if (t == 300) {
+            cut(minecraft);
+        }
+    }
+
     private static BlockPos island = BlockPos.ZERO;
 
     /** The End as it is; only that some of the crystals are gone already, or it would be a long film. */

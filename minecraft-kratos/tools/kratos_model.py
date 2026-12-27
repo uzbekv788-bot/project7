@@ -13,7 +13,8 @@ import numpy as np
 from PIL import Image
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'main', 'resources', 'assets', 'kratos')
-SHEET = 512
+WIDE, HIGH = 2048, 1024
+FINER = 4.4  # so many times finer than the figure was painted at first
 rng = np.random.default_rng(7)
 
 
@@ -26,6 +27,7 @@ RED = ramp((46, 8, 12), (72, 13, 17), (98, 19, 21), (122, 26, 26), (144, 36, 33)
 GOLD = ramp((44, 25, 9), (82, 50, 17), (124, 80, 27), (166, 114, 40), (204, 151, 60), (235, 194, 98), (255, 234, 168))
 BRONZE = ramp((32, 16, 10), (58, 30, 18), (92, 49, 27), (128, 71, 39), (164, 98, 55), (198, 132, 80), (228, 172, 118))
 CLOTH = ramp((26, 6, 8), (46, 11, 12), (68, 17, 17), (92, 24, 22), (118, 34, 29))
+HIDE = ramp((14, 6, 6), (34, 13, 12), (58, 23, 19), (84, 36, 28), (112, 54, 41), (146, 82, 62))
 LINEN = ramp((74, 70, 66), (108, 104, 97), (142, 138, 128), (174, 170, 158), (202, 198, 186), (224, 221, 210))
 LEATHER = ramp((20, 11, 8), (38, 21, 15), (60, 34, 22), (84, 49, 31), (110, 66, 42), (136, 86, 56))
 BLACK = ramp((9, 7, 8), (20, 16, 17), (34, 28, 29), (50, 42, 43))
@@ -42,15 +44,32 @@ def bone(name, parent, pivot, rot=(0, 0, 0)):
 
 # ------------------------------------------------------------------------------------------------ colours
 def tone(palette, shade, fine=2):
-    """Shade 0..1 along a palette, in steps so that it looks painted and not photographed, with a little dither at the borders."""
-    steps = (len(palette) - 1) * fine
-    value = np.clip(shade, 0, 1) * steps
-    value = np.floor(value + 0.5 + rng.uniform(-0.28, 0.28, value.shape))
-    value = np.clip(value, 0, steps) / fine
-    low = np.floor(value).astype(int)
-    high = np.minimum(low + 1, len(palette) - 1)
+    """Shade 0..1 along a palette."""
+    value = np.clip(shade, 0, 1) * (len(palette) - 1)
+    low = np.minimum(np.floor(value).astype(int), len(palette) - 2)
     part = (value - low)[:, None]
-    return palette[low] * (1 - part) + palette[high] * part
+    return palette[low] * (1 - part) + palette[low + 1] * part
+
+
+def cloudy(p, scale=1.0, seed=0, octaves=3):
+    """Soft blotches of several sizes, about -1..1."""
+    total, much = np.zeros(len(p)), 0.62
+    p = np.asarray(p, float)
+    if p.shape[1] == 2:
+        p = np.concatenate([p, np.zeros((len(p), 1))], 1)
+    for o in range(octaves):
+        q = p * np.asarray(scale, float) * 2 ** o + seed * 17.31 + o * 31.7
+        i = np.floor(q)
+        f = q - i
+        f = f * f * (3 - 2 * f)
+        value = np.zeros(len(p))
+        for corner in range(8):
+            c = np.array([corner & 1, corner >> 1 & 1, corner >> 2])
+            h = np.sin((i + c) @ np.array([127.1, 311.7, 74.7])) * 43758.5453
+            value += (h - np.floor(h)) * np.prod(np.where(c, f, 1 - f), axis=1)
+        total += much * (value * 2 - 1)
+        much *= 0.5
+    return total
 
 
 def relief(p, bumps):
@@ -93,6 +112,57 @@ def mix(colour, where, other):
     return colour
 
 
+def spline(points):
+    """A smooth line through some points."""
+    q = np.array(points, float)
+    if len(q) < 3:
+        return q
+    q = np.concatenate([[2 * q[0] - q[1]], q, [2 * q[-1] - q[-2]]])
+    out = []
+    for a, b, c, d in zip(q, q[1:], q[2:], q[3:]):
+        for t in np.linspace(0, 1, 9)[:-1]:
+            out.append(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - 3 * c + d - a) * t ** 3))
+    return np.array(out + [q[-2]])
+
+
+def within(q, *edges):
+    """How far inside of an outline each point lies; the outline is made of smooth lines that meet at corners."""
+    ring = np.concatenate([spline(e) for e in edges])
+    ring = ring[np.concatenate([[True], np.linalg.norm(np.diff(ring, axis=0), axis=1) > 1e-6])]
+    a, b = ring, np.roll(ring, -1, 0)
+    best, inside = np.full(len(q), 1e9), np.zeros(len(q), bool)
+    for (ax, ay), (bx, by) in zip(a, b):
+        dx, dy = bx - ax, by - ay
+        t = np.clip(((q[:, 0] - ax) * dx + (q[:, 1] - ay) * dy) / max(1e-12, dx * dx + dy * dy), 0, 1)
+        best = np.minimum(best, np.hypot(q[:, 0] - ax - t * dx, q[:, 1] - ay - t * dy))
+        if ay != by:
+            inside ^= ((ay > q[:, 1]) != (by > q[:, 1])) & (q[:, 0] < dx * (q[:, 1] - ay) / dy + ax)
+    return np.where(inside, best, -best)
+
+
+def brush(q, strokes):
+    """The same for a stroke of a brush: points of its line, each with its half width."""
+    line = spline(strokes)
+    best = np.full(len(q), -1e9)
+    for x, y, wide in line:
+        best = np.maximum(best, wide - np.hypot(q[:, 0] - x, q[:, 1] - y))
+    return best
+
+
+def ink(p, colour, shade, deep):
+    """The red on his skin. The edge is drawn by hand, and the colour is not quite even, as it is with old paint; but there are no holes in it."""
+    cover = np.clip(0.5 + (deep + 0.05 * cloudy(p, 1.6, 21, 2)) / 0.13, 0, 1)
+    red = tone(RED, 0.95 * (shade - 0.27) + 0.13 * cloudy(p, 0.8, 11) + 0.08 * cloudy(p, 3.0, 12, 3)) * np.array([0.96, 1.02, 1.10])
+    much = (cover * np.clip(0.90 + 0.13 * cloudy(p, 1.1, 13) + 0.05 * cloudy(p, 5.0, 14, 2), 0.74, 1.0))[:, None]
+    return colour * (1 - much) + red * much, cover > 0.5
+
+
+def ashes(p, shade):
+    """What makes it skin: blotches of ash, and pores."""
+    shade = np.where(shade < 0.30, 0.30 - 0.16 * np.tanh((0.30 - shade) / 0.16), shade)  # no hollow is black
+    return shade + 0.070 * cloudy(p, 0.45, 1) + 0.055 * cloudy(p, 1.5, 2) + 0.050 * np.minimum(0, cloudy(p, 3.6, 4)) + 0.032 * cloudy(p, 8.0, 3, 2)
+
+
 def alpha(colour, solid=None):
     a = np.full(len(colour), 255.0) if solid is None else np.where(solid, 255.0, 0.0)
     return np.concatenate([colour, a[:, None]], 1)
@@ -120,6 +190,7 @@ def ring_points(ring, n, angles=None):
     return np.array(points)
 
 
+
 def surface(owner, grid, paint, density, inwards=False, bumps=(), closed=True):
     """A net of quads. Every texel knows where it is, which way it looks, and how far along it lies in both directions."""
     grid = np.array(grid, float)  # rows, columns, 3
@@ -142,6 +213,7 @@ def surface(owner, grid, paint, density, inwards=False, bumps=(), closed=True):
         smooth = normals(grid)
     else:
         base, smooth = grid, n
+    density = density * FINER if density < 10 else density * 1.25
     widths = np.linalg.norm(np.diff(base, axis=1), axis=2).max(0)
     heights = np.linalg.norm(np.diff(base, axis=0), axis=2).max(1)
     xs, ys = np.concatenate([[0], np.cumsum(widths)]), np.concatenate([[0], np.cumsum(heights)])
@@ -224,7 +296,7 @@ bone('skull', 'head', (0, 4, -0.3))  # drawn where it belongs, turned round the 
 # ------------------------------------------------------------------------------------------------ the body
 BODY = [  # muscles: centre, radii, height
     ((-2.5, -0.9, -2.9), (2.1, 1.35, 1.6), 0.62), ((2.5, -0.9, -2.9), (2.1, 1.35, 1.6), 0.62),  # chest
-    ((0, -0.8, -3.0), (0.32, 2.0, 1.0), -0.42), ((0, 0.75, -2.9), (4.4, 0.34, 1.5), -0.36),
+    ((0, -0.9, -3.0), (0.26, 1.7, 1.0), -0.30),
     ((-3.2, -3.0, -1.8), (2.0, 0.28, 1.2), 0.16), ((3.2, -3.0, -1.8), (2.0, 0.28, 1.2), 0.16),  # collar bones
     ((0, -3.0, -2.0), (0.5, 0.5, 0.8), -0.25),
     ((0, 3.0, -2.6), (0.24, 3.2, 1.0), -0.26),
@@ -236,33 +308,55 @@ BODY = [  # muscles: centre, radii, height
     ((0, 0.6, 2.9), (0.34, 5.0, 1.0), -0.42), ((-1.1, 3.2, 2.4), (0.7, 2.2, 0.9), 0.26), ((1.1, 3.2, 2.4), (0.7, 2.2, 0.9), 0.26),
     ((-2.4, -3.4, 0.8), (1.6, 0.8, 1.4), 0.32), ((2.4, -3.4, 0.8), (1.6, 0.8, 1.4), 0.32),
 ]
+for side in (-1, 1):  # the lower edge of the chest: two arches that run up to the armpits
+    arch = [(0.30, 0.42), (0.95, 0.86), (1.9, 1.02), (2.9, 0.84), (3.8, 0.38), (4.6, -0.40), (5.1, -1.3)]
+    for (ax, ay), (bx, by) in zip(arch, arch[1:]):
+        for k in range(3):
+            t = (k + 0.5) / 3
+            BODY.append(((side * (ax + (bx - ax) * t), ay + (by - ay) * t, -2.6), (0.40, 0.20, 1.3), -0.155))
+    for k in range(4):  # the ribs show between the muscles of his sides
+        BODY.append(((side * (3.75 - 0.22 * k), 1.35 + 0.78 * k, -1.7), (0.75, 0.24, 0.9), 0.15))
+    BODY.append(((side * 3.3, 2.0, 2.0), (1.2, 2.6, 1.0), 0.16))  # the broad muscle of the back runs down to the waist
+    BODY.append(((side * 3.9, -1.9, 2.3), (1.3, 0.8, 1.0), 0.20))
+    blade = [(1.15, -1.7), (1.5, -0.7), (2.4, -0.05), (3.4, -0.25), (4.3, -1.1)]  # round the shoulder blade
+    for (ax, ay), (bx, by) in zip(blade, blade[1:]):
+        for k in range(3):
+            t = (k + 0.5) / 3
+            BODY.append(((side * (ax + (bx - ax) * t), ay + (by - ay) * t, 2.7), (0.42, 0.34, 1.0), -0.075))
 for row, y in enumerate((1.7, 2.95, 4.2)):  # six muscles on the belly
     for x in (-1.15, 1.15):
-        BODY.append(((x, y, -2.6), (0.95 - 0.05 * row, 0.52, 0.9), 0.27))
+        BODY.append(((x, y, -2.6), (0.92 - 0.05 * row, 0.47, 0.9), 0.36))
 
 
 def tattoo_front(p):
-    return near(p[:, :2], [(4.6, -4.4), (3.6, -2.4), (1.2, 0.5), (0.75, 1.6), (1.35, 3.2), (2.4, 5.2), (2.9, 6.5)]) < 1.02 + 0.10 * np.sin(p[:, 1] * 2.1)
+    """From his left shoulder to the middle of the chest, there a corner, and down to his left side."""
+    return within(p[:, :2], [(3.5, -4.8), (3.25, -3.3), (2.25, -2.15), (1.15, -1.15), (0.12, -0.10)], [(0.12, -0.10), (0.34, 0.8), (0.84, 1.7), (1.2, 2.8), (1.85, 3.9), (2.6, 5.0), (3.0, 6.6)],
+                  [(3.0, 6.6), (7.2, 6.6)], [(7.2, 6.6), (7.2, 3.15)], [(7.2, 3.15), (4.6, 3.0), (3.2, 2.5), (2.35, 1.75), (2.0, 0.85)], [(2.0, 0.85), (3.0, -0.45), (4.3, -1.8), (5.5, -2.9), (6.6, -4.8)], [(6.6, -4.8), (3.5, -4.8)])
 
 
 def tattoo_back(p):
+    """From the neck: broad between the shoulder blades, with a corner on the right one, and slanting down to his left side. And the end of what comes over the shoulder."""
     q = p[:, :2]
-    return (near(q, [(0.9, -5.0), (1.2, -2.6), (0.9, 0.2), (0.4, 4.8)]) < 0.98 - 0.09 * np.clip(q[:, 1], 0, 6)) | (near(q, [(1.0, -2.2), (3.6, -1.5), (6.0, -2.4)]) < 0.72)
+    band = within(q, [(0.80, -5.4), (0.86, -4.0), (1.45, -2.4), (2.25, -0.9), (2.85, 0.5), (3.4, 1.6), (4.2, 2.6), (4.8, 3.0), (7.2, 3.15)], [(7.2, 3.15), (7.2, 6.6)], [(7.2, 6.6), (2.3, 6.6)],
+                  [(2.3, 6.6), (1.9, 4.6), (1.1, 3.0), (0.2, 1.6), (-0.9, -0.1), (-1.95, -1.75)], [(-1.95, -1.75), (-1.2, -3.0), (-0.72, -4.0), (-0.60, -5.4)], [(-0.60, -5.4), (0.80, -5.4)])
+    over = within(q, [(3.6, -4.9), (7.2, -4.9)], [(7.2, -4.9), (7.2, -0.7)], [(7.2, -0.7), (6.0, -1.0), (4.9, -2.1), (4.15, -3.2), (3.6, -4.9)])
+    return np.maximum(band, over)
 
 
 def skin_body(p, n, s, t, size):
-    shade = 0.59 + carve(p, n, BODY, 1.5) - 0.012 * np.clip(p[:, 1], 0, 9)
-    colour = tone(SKIN, shade + rng.normal(0, 0.018, len(p)))
-    front, back = n[:, 2] < 0.25, n[:, 2] >= 0.25
-    marked = (front & tattoo_front(p)) | (back & tattoo_back(p)) | (p[:, 1] < -3.0) & (np.abs(p[:, 0] - 3.4 + 0.2 * p[:, 2]) < 0.95) & (np.abs(n[:, 1]) > 0.35)
-    worn = rng.random(len(p)) < 0.05
-    mix(colour, marked & ~worn, tone(RED, (shade - 0.25) * 1.05))
+    shade = ashes(p, 0.560 + carve(p, n, BODY, 1.65) - 0.012 * np.clip(p[:, 1], 0, 9))
+    colour = tone(SKIN, shade)
+    front = n[:, 2] < 0.25
+    colour, marked = ink(p, colour, shade, np.where(front, tattoo_front(p), tattoo_back(p)))
     # The wound of the Blade of Olympus, sewn up.
-    y, x = p[:, 1], p[:, 0] + 0.12 * np.sin(p[:, 1] * 3)
-    scar = front & (y > 0.9) & (y < 4.7)
-    mix(colour, scar & (np.abs(x) < 0.16), tone(SKIN, np.full(len(p), 0.02)))
-    mix(colour, scar & (np.abs(x) < 0.62) & (np.abs(x) >= 0.16) & (np.mod(y, 0.62) < 0.25), tone(BLACK, np.full(len(p), 0.55)))
-    return glowing(alpha(colour), marked & ~worn)
+    y, x = p[:, 1], p[:, 0] + 0.10 * np.sin(p[:, 1] * 3) + 0.03 * np.sin(p[:, 1] * 11)
+    deep = front * np.clip((y - 0.8) / 0.4, 0, 1) * np.clip((4.8 - y) / 0.4, 0, 1)
+    colour *= (1 - 0.30 * deep * np.exp(-(x / 0.42) ** 2))[:, None]
+    colour *= (1 - 0.80 * deep * np.exp(-(x / 0.085) ** 2))[:, None]
+    k = np.mod(y, 0.52) / 0.52
+    stitch = deep * (np.abs(x) < 0.40) * np.exp(-((k - 0.5 - 0.22 * x) / 0.10) ** 2)
+    colour *= (1 - 0.85 * stitch)[:, None]
+    return glowing(alpha(colour), marked & (stitch < 0.3))
 
 
 loft('body', [(-4.0, 1.9, 1.7, 0, 0.5), (-3.5, 3.3, 2.0, 0, 0.4), (-2.9, 4.7, 2.3, 0, 0.25, 2.5), (-2.0, 5.5, 2.6, 0, 0.1, 2.6), (-0.6, 5.55, 2.75, 0, 0, 2.7),
@@ -272,10 +366,11 @@ loft('body', [(-4.0, 1.9, 1.7, 0, 0.5), (-3.5, 3.3, 2.0, 0, 0.4), (-2.9, 4.7, 2.
 
 def neck(p, n, s, t, size):
     cords = [((-0.75, -4.2, -1.1), (0.28, 1.6, 0.8), 0.2), ((0.75, -4.2, -1.1), (0.28, 1.6, 0.8), 0.2), ((0, -4.4, -1.3), (0.3, 1.2, 0.7), -0.16)]
-    shade = 0.60 + carve(p, n, cords, 1.2) - 0.16 * (p[:, 1] < -4.6)
-    colour = tone(SKIN, shade)
-    band = (n[:, 2] > 0.3) & (np.abs(p[:, 0] - 0.95) < 0.62)
-    return glowing(alpha(mix(colour, band, tone(RED, shade - 0.1))), band)
+    shade = ashes(p, 0.57 + carve(p, n, cords, 1.4) - 0.16 * np.clip((-4.4 - p[:, 1]) / 0.5, 0, 1))
+    y = p[:, 1]
+    middle, half = 0.12 + 0.30 * np.clip((-4.6 - y) / 1.4, 0, 1), 0.70 - 0.06 * np.clip((-4.6 - y) / 1.4, 0, 1)
+    colour, marked = ink(p, tone(SKIN, shade), shade, np.where(n[:, 2] > 0.2, half - np.abs(p[:, 0] - middle), -1.0))
+    return glowing(alpha(colour), marked)
 
 
 loft('body', [(-6.0, 1.55, 1.55, 0, 0.75), (-4.6, 1.72, 1.65, 0, 0.6), (-3.2, 2.3, 1.95, 0, 0.45)], neck, n=14)
@@ -337,9 +432,12 @@ def stripe(p):
     down = np.clip((y + 8.0) / 2.05, 0, 1)
     middle = np.where(y > -8.0, 0.80 + 0.86 * down, middle)
     half = np.where(y > -8.0, 0.66 * (1 - down) ** 0.8, half)
-    front = (z < 0.4) & (np.abs(x - middle + 0.04 * np.sin(y * 7)) < half) & (y < -5.95)
-    back = (z >= 0.4) & (np.abs(x - 1.20 + 0.30 * np.clip((y + 10.4) / 5, 0, 1)) < 0.56)
-    return front | back
+    fall = np.clip((y + 10.2) / 4.8, 0, 1)
+    over = np.clip((z + 0.8) / 2.4, 0, 1)  # over the top of the head the one runs into the other
+    over = over * over * (3 - 2 * over)
+    middle = middle * (1 - over) + (1.20 - 0.80 * fall * fall * (3 - 2 * fall)) * over
+    half = half * (1 - over) + (0.54 + 0.10 * fall) * over
+    return (np.abs(x - middle + 0.03 * np.sin(y * 7) * (1 - over)) < half) & ((y < -5.95) | (z > 0.4))
 
 
 def skin_head(p, n, s, t, size):
@@ -347,7 +445,7 @@ def skin_head(p, n, s, t, size):
     m, one = np.abs(x), np.ones(len(p))
     q, flat = np.stack([m, y], 1), np.stack([x, y], 1)
     front = z < -0.9
-    shade = 0.60 + np.clip(carve(p, n, FACE, 1.0), -0.42, 0.20) + 0.045 * mottled(p) + rng.normal(0, 0.012, len(p))
+    shade = 0.585 + np.clip(carve(p, n, FACE, 1.0), -0.42, 0.20) + 0.030 * mottled(p) + 0.050 * cloudy(p, 1.5, 2) + 0.045 * np.minimum(0, cloudy(p, 3.6, 4)) + 0.05 * cloudy(p, 5.0, 61, 2)
     shade -= 0.16 * np.clip((y + 5.6) / 0.9, 0, 1)  # under the jaw
     shade += front * (0.10 * np.exp(-(x / 0.20) ** 2 - ((y + 7.25) / 0.55) ** 2) + 0.07 * np.exp(-((m - 1.5) / 0.3) ** 2 - ((y + 7.12) / 0.2) ** 2))
     shade += front * 0.08 * np.exp(-((m - 0.9) / 0.6) ** 2 - ((y + 8.62) / 0.14) ** 2)  # light on the brow
@@ -364,8 +462,7 @@ def skin_head(p, n, s, t, size):
     shade -= dark
     colour = tone(FLESH, shade, 3)
     red = stripe(p)
-    ragged = rng.random(len(p)) > 0.008 + 0.03 * (mottled(p, 1.7) > 0.6)
-    mix(colour, red & ragged, tone(RED, 0.98 * shade - 0.06, 3))
+    mix(colour, red, tone(RED, 0.95 * shade - 0.14 + 0.13 * cloudy(p, 0.8, 11) + 0.08 * cloudy(p, 3.0, 12, 3)) * np.array([0.96, 1.02, 1.10]))
     # Brows: black, thin at the temples, thick and low at the nose.
     brow = near(q, [(0.30, -8.00), (0.72, -8.16), (1.22, -8.38), (1.72, -8.42)])
     mix(colour, front & (brow < 0.122 - 0.060 * np.clip((m - 0.5) / 1.2, 0, 1) + 0.010 * np.sin(m * 40 + y * 25)), tone(BLACK, 0.12 + 0.5 * rng.random(len(p))))
@@ -397,7 +494,7 @@ def skin_head(p, n, s, t, size):
     strip = front & (y > -5.70) & (y < -5.0) & (m < 0.17 + 0.16 * np.clip((y + 5.62) / 0.4, 0, 1) + rough)
     tip = front & (y > -5.18 - 0.30 * np.clip((m - 0.35) / 0.4, 0, 1) + rough) & (m < 0.86 + rough)
     mix(colour, strip | tip, tone(BLACK, 0.05 + 0.65 * rng.random(len(p)) * (np.sin(x * 30 + y * 6) > -0.2)))
-    return glowing(alpha(colour), red & ragged & ~eye, eye)
+    return glowing(alpha(colour), red & ~eye, eye)
 
 
 FRONT = [math.pi + math.copysign(math.pi * abs(u) ** 1.55, u) for u in np.linspace(-1, 1, 57)]  # most of the points where the face is
@@ -443,8 +540,8 @@ loft('skull', [(-5.10, 0.52, 0.26, 0, -2.52), (-4.85, 0.68, 0.48, 0, -2.28), (-4
 KEY = np.array([[c == '1' for c in row] for row in ('11111110', '10000010', '10111010', '10101010', '10001010', '11111010')])
 
 
-def bronze(p, n, s, t, size, light=0.58):
-    dents = 0.06 * np.sin(s * 5.1 + 1.3 * np.sin(t * 4.3)) + rng.normal(0, 0.03, len(p))
+def bronze(p, n, s, t, size, light=0.50):
+    dents = 0.05 * np.sin(s * 5.1 + 1.3 * np.sin(t * 4.3)) + 0.12 * cloudy(p, 1.3, 31) + 0.05 * cloudy(p, 6.0, 32, 2)
     return tone(BRONZE, light + dents - 0.10 * (n[:, 1] > 0.5) + 0.10 * (n[:, 1] < -0.5))
 
 
@@ -458,15 +555,15 @@ def belt(p, n, s, t, size):
     row = np.floor((y - 0.19) / 0.62 * 6).astype(int)
     inside = (row >= 0) & (row < 6)
     raised = KEY[np.clip(row, 0, 5), column]
-    colour = np.where(inside[:, None], tone(BRONZE, np.where(raised, 0.80, 0.10)), colour)
+    colour = np.where(inside[:, None], tone(BRONZE, np.where(raised, 0.66 + 0.16 * cloudy(p, 1.8, 33), 0.08)), colour)
     rim = (y < 0.12) | (y > 0.88)
-    return alpha(np.where(rim[:, None], tone(BRONZE, np.where(np.mod(s, 0.5) < 0.12, 0.45, 0.86)), colour))
+    return alpha(np.where(rim[:, None], tone(BRONZE, 0.42 + 0.36 * np.abs(np.sin(s * 6.3)) + 0.12 * cloudy(p, 2.0, 34)), colour))
 
 
 loft('body', [(4.45, 4.15, 2.35, 0, 0, 2.5), (4.9, 4.4, 2.6, 0, 0, 2.5)], lambda p, n, s, t, size: alpha(tone(CLOTH, 0.55 + 0.35 * np.sin(s * 3.0 + t * 9))), n=20)
 loft('body', [(4.75, 4.35, 2.55, 0, 0, 2.5), (4.8, 4.85, 3.0, 0, 0, 2.5), (5.2, 4.75, 2.9, 0, 0, 2.5), (6.9, 4.85, 3.0, 0, 0, 2.5), (7.3, 5.0, 3.15, 0, 0, 2.5), (7.4, 4.4, 2.6, 0, 0, 2.5)],
      belt, n=20)
-loft('hips', [(0.0, 4.2, 2.35, 0, 0, 2.4), (1.6, 4.35, 2.5, 0, 0, 2.4), (2.6, 2.4, 1.9, 0, 0, 2.4)], lambda p, n, s, t, size: alpha(tone(LINEN, 0.30 + 0.2 * np.sin(s * 2.6))), n=16, caps=(False, True))
+loft('hips', [(0.0, 4.2, 2.35, 0, 0, 2.4), (1.6, 4.35, 2.5, 0, 0, 2.4), (2.6, 2.4, 1.9, 0, 0, 2.4)], lambda p, n, s, t, size: alpha(tone(HIDE, 0.16 + 0.06 * np.sin(s * 2.6) + 0.08 * cloudy(p, 1.5, 81))), n=16, caps=(False, True))
 
 
 def folds(p, k=2.3, phase=0.0):
@@ -479,46 +576,118 @@ def torn(p, length, rag):
 
 
 def cloth_front(p, n, s, t, size):
-    """Dark red with golden stripes and a broad band of the Greek key."""
+    """Dark red with golden stripes and a broad band of the Greek key; heavy folds, and worn at the lower end."""
     x, y = p[:, 0], p[:, 1]
-    shade = 0.62 + folds(p) - 0.016 * y
-    colour = tone(CLOTH, shade)
+    fold = 0.17 * np.sin(x * 2.1 + 0.4 * np.sin(y * 0.5)) + 0.07 * np.sin(x * 5.3 + 0.10 * y + 1.0) + 0.08 * cloudy(p * np.array([1, 0.25, 1]), 1.5, 91)
+    weave = 0.03 * np.sin(x * 60) * np.sin(y * 60)
+    colour = tone(CLOTH, 0.62 + fold + weave - 0.030 * y)
     face = n[:, 2] < -0.5
-    for at in (-2.15, -1.45):
-        mix(colour, face & (np.abs(x - at) < 0.17), tone(GOLD, 0.42 + folds(p)))
-    column = np.floor((x + 0.75) / 2.7 * 8).astype(int)
-    row = np.floor(y / 0.3375).astype(int)
-    big = np.array([[c == '1' for c in r] for r in ('11111111', '10000001', '10111101', '10100101', '10101101', '10100001', '10111111', '10000000')])
-    on = (column >= 0) & (column < 8) & big[np.mod(row, 8), np.clip(column, 0, 7)]
-    mix(colour, face & on, tone(GOLD, 0.34 + folds(p)))
-    mix(colour, (np.abs(np.abs(x) - 2.68) < 0.14), tone(GOLD, 0.30 + folds(p)))
-    return alpha(colour, torn(p, 10.2, 0.8))
+    worn = 0.40 + fold + 0.12 * cloudy(p, 2.5, 92)
+
+    def gold(cover, shade):
+        much = (np.clip(cover, 0, 1) * face * 0.92)[:, None]
+        return colour * (1 - much) + tone(GOLD, shade) * much
+    for at in (-2.0, -1.35):
+        colour = gold((0.15 - np.abs(x - at)) / 0.05, worn + 0.04)
+    big = ('11111111', '10000001', '10111101', '10100101', '10101101', '10100001', '10111111', '10000000')
+    u, v = (x + 0.75) / 2.7 * 8, y / 0.3375
+    cover = np.zeros(len(p))
+    for k in range(9):  # softly, so that no steps can be seen
+        du, dv = (k % 3 - 1) * 0.14, (k // 3 - 1) * 0.14
+        column, row = np.floor(u + du).astype(int), np.floor(v + dv).astype(int)
+        on = np.array([[c == '1' for c in line] for line in big])[np.mod(row, 8), np.clip(column, 0, 7)]
+        cover += on * (column >= 0) * (column < 8) / 9
+    colour = gold(cover, worn - 0.04)
+    colour = gold((0.12 - np.abs(np.abs(x) - 2.55)) / 0.05, worn - 0.06)
+    return alpha(colour, torn(p, 9.3, 0.7))
 
 
-def cloth_back(p, n, s, t, size):
-    return alpha(tone(CLOTH, 0.52 + folds(p, 1.9, 0.7) - 0.02 * p[:, 1]), torn(p, 9.4, 1.7))
+# It hangs in three pieces, so that it can lie on a thigh and fall down from the knee.
+FOLD, FRONT_LONG = 3.1, 9.4
+for k in range(3):
+    name = 'cloth_front' + ('_%d' % k if k else '')
+    bone(name, 'hips' if k == 0 else 'cloth_front' + ('_%d' % (k - 1) if k > 1 else ''), (0.2, 0.2, -3.16) if k == 0 else (0, FOLD, 0))
+    slab(name, (-2.15 - 0.05 * k, -0.06 if k else 0, -0.26), (2.15 + 0.05 * k, FOLD + 0.06 if k < 2 else FRONT_LONG - 2 * FOLD, 0),
+         lambda p, n, s, t, size, k=k: cloth_front((p + np.array([0, FOLD * k, 0])) * np.array([1.25, 1, 1]), n, s, t, size), 5)
+
+STRIPS, LONG = 14, 6.5
 
 
-def flap(p, n, s, t, size):
-    """Leather strips with rivets at his sides."""
-    strip = np.mod(s / 1.15, 1)
-    shade = 0.52 - 0.35 * (strip < 0.12) + 0.10 * np.sin(p[:, 1] * 2 + s) + rng.normal(0, 0.04, len(p))
-    colour = tone(LEATHER, shade)
-    if size[1] > 2:
-        rivet = np.hypot(strip - 0.56, np.mod(p[:, 1], 2.4) / 1.15 - 0.6) < 0.16
-        mix(colour, rivet, tone(GOLD, np.full(len(p), 0.7)))
-        return alpha(colour, p[:, 1] < 5.9 - 1.1 * np.abs(strip - 0.56))
-    return alpha(colour)
+def strip(number):
+    """One of the leather strips that hang all round him: a red cloth over its upper part, rivets at its lower end."""
+    def paint(p, n, s, t, size):
+        x, y = p[:, 0], p[:, 1]
+        q = p + number * np.array([7.7, 3.1, 0])
+        half = 1.06 + 0.17 * np.clip(y / LONG, 0, 1)
+        edge = half - np.abs(x)
+        grain = 0.10 * cloudy(q * np.array([1, 0.22, 1]), 3.2, 93) + 0.12 * cloudy(q, 0.9, 94) + 0.04 * cloudy(q, 7.0, 95, 2)
+        shade = 0.44 + grain + 0.10 * np.cos(np.clip(x / half, -1, 1) * 1.4) - 0.022 * y
+        shade = np.where(edge < 0.13, 0.62 * shade, shade) + 0.10 * np.exp(-((edge - 0.19) / 0.05) ** 2)
+        for seam in (2.9, 4.55):  # two layers are sewn on each other
+            shade -= 0.13 * np.exp(-((y - seam - 0.25 * (number % 3)) / 0.05) ** 2)
+        colour = tone(HIDE, shade)
+        for at in (LONG - 0.85, LONG - 2.55 if number % 2 else LONG - 0.85):
+            d = np.hypot(x - (0.12 if number % 3 else -0.18), y - at)
+            colour *= (1 - 0.55 * np.exp(-((d - 0.31) / 0.07) ** 2))[:, None]
+            dome = tone(BLACK, 0.55 + 0.9 * np.clip(0.5 - (x - 0.0) * 0.9 - (y - at) * 1.6, 0, 1))
+            cover = np.clip((0.27 - d) / 0.04, 0, 1)[:, None]
+            colour = colour * (1 - cover) + (dome + 60 * np.exp(-((x + 0.02) / 0.07) ** 2 - ((y - at + 0.10) / 0.07) ** 2)[:, None]) * cover
+        # The red cloth is torn off, now here, now there.
+        rag = 1.95 + 0.75 * math.sin(number * 2.4 + 0.6) + 0.40 * np.sin(x * 2.0 + number) + 0.22 * cloudy(q, 1.5, 96)
+        red = np.clip((rag - y) / 0.05, 0, 1)[:, None]
+        colour *= (1 - 0.55 * np.exp(-np.clip(y - rag, 0, 9) / 0.28))[:, None]
+        cloth = tone(CLOTH, 0.66 + 0.16 * np.sin(x * 3.1 + number * 1.3 + 0.3 * y) + 0.12 * cloudy(q, 1.2, 97) - 0.05 * y - 0.25 * np.exp(-y / 0.25))
+        colour = colour * (1 - red) + cloth * red
+        round_off = 0.5 * np.clip(np.abs(x) - half + 0.45, 0, 1) ** 2 / 0.45
+        return alpha(colour, y < LONG - 0.06 - 0.55 * (0.5 + 0.5 * math.sin(number * 1.9)) - round_off)
+    return paint
 
 
-bone('cloth_front', 'hips', (0.3, 0.2, -2.75))
-slab('cloth_front', (-2.8, 0, -0.35), (2.8, 10.3, 0), cloth_front, 5, bottom=(1.06, 1))
-bone('cloth_back', 'hips', (0, 0.2, 2.75))
-slab('cloth_back', (-3.7, 0, 0), (3.7, 9.5, 0.3), cloth_back, 4, bottom=(1.05, 1))
-bone('cloth_right', 'hips', (-3.4, 0.2, 0))
-shell('cloth_right', [(0, 1.45, 2.95), (3, 1.75, 3.15), (6, 1.95, 3.3)], (208, 332), flap, n=6, thick=0.25)
-bone('cloth_left', 'hips', (3.4, 0.2, 0))
-shell('cloth_left', [(0, 1.45, 2.95), (3, 1.75, 3.15), (6, 1.95, 3.3)], (28, 152), flap, n=6, thick=0.25)
+def belt_line(count, wide, deep, square=2.5):
+    """Places round the belt, all equally far from each other: x, z, and which way is outwards (0 in front, to his left positive)."""
+    a = np.linspace(0, math.tau, 4001)
+    x, z = wide * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** (2 / square), -deep * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** (2 / square)
+    far = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(z)))])
+    out = []
+    for k in range(count):
+        at = (k + 0.5) / count * far[-1]
+        px, pz = np.interp(at, far, x), np.interp(at, far, z)
+        dx, dz = np.interp(at + 0.3, far, x) - np.interp(at - 0.3, far, x), np.interp(at + 0.3, far, z) - np.interp(at - 0.3, far, z)
+        out.append((px, pz, math.atan2(dz, dx)))
+    return out
+
+
+for number, (x, z, way) in enumerate(belt_line(STRIPS, 4.55, 2.72)):
+    bone('strip_%d' % number, 'hips', (x, 0.15, z), (0, -way, 0))
+    lift = -0.14 * (number % 2)
+    slab('strip_%d' % number, (-1.06, 0, lift - 0.24), (1.06, LONG, lift), strip(number), 4, bottom=(1.16, 1))
+
+
+def drape(pose):
+    """Every strip lies on the thigh below it: the same reckoning as in KratosModel.skirt()."""
+    def lies(a, way, wide):
+        ahead, side, need = np.array([math.sin(way), 0, -math.cos(way)]), np.array([math.cos(way), 0, math.sin(way)]), 0.0
+        for leg, k in (('right_leg', -1), ('left_leg', 1)):
+            axis = turn(pose.get(leg, (0, 0, 0))) @ np.array([0, 1.0, 0])
+            for far in np.arange(0.5, 8.1, 0.75):
+                q = np.array([2.15 * k, 1.4, 0]) + axis * far - a
+                thick = 0.12 + (2.45 if far < 2.4 else 2.45 - (far - 2.4) * 0.20)
+                off = max(0.0, abs(q @ side) - wide)
+                if off < thick:
+                    round_, out_, down = math.sqrt(thick ** 2 - off ** 2), q @ ahead, q[1]
+                    apart = math.hypot(out_, down)
+                    if 0.8 * round_ < apart < LONG + 2:  # the line that touches the thigh
+                        need = max(need, math.atan2(out_, down) + math.asin(min(1.0, round_ / apart)))
+        return min(1.35, need)
+    out, at, before = {}, np.array([0.2, 0.2, -3.16]), 0.0
+    for number, (x, z, way) in enumerate(belt_line(STRIPS, 4.55, 2.72)):
+        out['strip_%d' % number] = (-max(0.10, lies(np.array([x, 0.15, z]), way, 1.0)), 0, 0)
+    inner = max(-out['strip_%d' % number][0] for number, (x, z, way) in enumerate(belt_line(STRIPS, 4.55, 2.72)) if z < 0 and abs(x) < 3)
+    for k in range(3):
+        now = max(0.04, lies(at, 0.0, 1.9), inner + 0.02 if k < 2 else 0)  # it lies on the strips
+        out['cloth_front' + ('_%d' % k if k else '')] = (-(now - before), 0, 0)
+        at, before = at + FOLD * np.array([0, math.cos(now), -math.sin(now)]), now
+    return {**pose, **out}
 
 
 # ------------------------------------------------------------------------------------------------ arms
@@ -526,16 +695,17 @@ def forged(p, n, s, t, size, coil=True):
     """The Golden Fleece: beaten gold with a bright rim, a coil like a ram's horn in the middle, and old blood."""
     x, y = s / size[0], t / size[1]
     if min(size) < 1:
-        return alpha(tone(GOLD, 0.80 + rng.normal(0, 0.05, len(p))))
+        return alpha(tone(GOLD, 0.80 + 0.10 * cloudy(p, 2.0, 41)))
     rim = np.minimum(np.minimum(s, size[0] - s), np.minimum(t, size[1] - t))
     dx, dy = s - size[0] * 0.5, (t - size[1] * 0.52)
     far, turn = np.hypot(dx, dy), np.arctan2(dy, dx)
     wave = np.sin(far * 4.6 - turn) if coil else np.sin(t * 5.0)
-    shade = 0.50 + 0.22 * wave * (rim > 0.45) - 0.10 * (rim > 0.45) + rng.normal(0, 0.03, len(p))
-    shade = np.where(rim < 0.32, 0.90, np.where(rim < 0.48, 0.16, shade))
+    shade = 0.50 + 0.22 * wave * (rim > 0.45) - 0.10 * (rim > 0.45) + 0.13 * cloudy(p, 1.1, 42) + 0.05 * cloudy(p, 5.0, 43, 2)
+    shade += 0.06 * np.sin(turn * 26 + far * 3) * (rim > 0.45) * (far > 0.5) if coil else 0  # the grooves of the horn
+    shade = np.where(rim < 0.30, 0.84 + 0.12 * np.sin(np.clip(rim / 0.30, 0, 1) * np.pi), np.where(rim < 0.42, 0.14, shade))
     colour = tone(GOLD, shade)
-    blood = np.sin(s * 3.1 + 2) * np.sin(t * 2.3 + 1) + 0.6 * rng.random(len(p)) > 0.98 + 0.12 * t
-    return alpha(mix(colour, blood & (rim > 0.3) & (n[:, 1] < 0.4), tone(RED, 0.45 + 0.3 * rng.random(len(p)))))
+    blood = np.clip((cloudy(p, 0.8, 44) - 0.30 - 0.03 * t) / 0.16, 0, 1) * (rim > 0.36) * 0.75
+    return alpha(colour * (1 - blood[:, None]) + tone(RED, 0.30 + 0.3 * shade) * blood[:, None])
 
 
 def band(p, n, s, t, size):
@@ -548,8 +718,9 @@ def bracer(p, n, s, t, size):
     if size[1] < 1:
         return alpha(tone(BRONZE, np.full(len(p), 0.5)))
     y = t / size[1]
-    shade = 0.52 + 0.20 * np.sin(t * 4.2 + 0.7 * np.sin(s * 1.7)) + rng.normal(0, 0.03, len(p))
-    shade = np.where((y < 0.10) | (y > 0.90), 0.86, shade)
+    shade = 0.50 + 0.17 * np.sin(t * 4.2 + 0.7 * np.sin(s * 1.7)) + 0.14 * cloudy(p, 1.2, 51) + 0.06 * cloudy(p, 5.0, 52, 2)
+    edge = np.minimum(y, 1 - y)
+    shade = np.where(edge < 0.10, 0.62 + 0.30 * np.sin(np.clip(edge / 0.10, 0, 1) * np.pi), np.where(edge < 0.125, 0.12, shade))
     return alpha(tone(BRONZE, shade))
 
 
@@ -557,25 +728,32 @@ for name, side in (('right', -1), ('left', 1)):
     ARM = [
         ((side * 1.5, 0.3, 0), (1.3, 1.7, 1.9), 0.42), ((0, 2.9, -1.6), (1.1, 1.6, 1.0), 0.46), ((side * 0.4, 2.2, 1.6), (1.1, 1.9, 1.0), 0.40),
         ((side * 1.6, 2.6, -0.3), (0.7, 1.3, 0.28), -0.26), ((side * 0.6, 1.75, -1.6), (1.4, 0.26, 0.9), -0.20), ((0, 4.7, -1.2), (1.0, 0.4, 0.7), -0.12),
+        ((side * 1.5, 1.5, 0.95), (0.8, 0.24, 0.9), -0.16), ((-side * 0.35, 2.7, 1.7), (0.14, 1.5, 0.7), -0.16), ((side * 1.75, 0.5, -0.75), (0.7, 1.2, 0.20), -0.12),
     ]
 
     def skin_arm(p, n, s, t, size, side=side, muscles=ARM):
-        shade = 0.59 + carve(p, n, muscles, 1.5) - 0.10 * (n[:, 1] > 0.5)
-        colour = tone(SKIN, shade + rng.normal(0, 0.018, len(p)))
-        if side > 0:  # the hook round his left arm, and the end of the band over the shoulder
-            around = np.degrees(np.arctan2(p[:, 0], -p[:, 2]))  # 0 in front, 90 outside, 180 behind
-            q = np.stack([around / 38.0, p[:, 1]], 1)
-            hook = near(q, [(0.75, 0.9), (0.55, 2.4), (0.9, 3.9), (2.1, 4.35), (3.2, 3.5), (3.5, 2.0), (3.1, 0.9)]) < 0.42
-            over = (p[:, 1] < 0.1) & (np.abs(p[:, 2] + 0.25 - 0.5 * p[:, 0]) < 0.95)
-            drawn = (hook | over) & (rng.random(len(p)) > 0.05)
-            mix(colour, drawn, tone(RED, (shade - 0.25) * 1.05))
-            return glowing(alpha(colour), drawn)
+        around = np.degrees(np.arctan2(side * p[:, 0], -p[:, 2]))  # 0 in front, 90 outside, 180 behind
+        around = np.mod(around + 60, 360) - 60
+        q = np.stack([np.radians(around) * 1.75, p[:, 1]], 1)
+        vein = 0.0
+        for path in ([(0.1, 1.3), (0.35, 2.4), (0.15, 3.4), (0.45, 4.6), (0.3, 5.6)], [(0.35, 2.4), (0.95, 3.3), (1.05, 4.5)]):
+            d = near(q, spline(path))
+            vein = vein + 0.05 * np.exp(-(d / 0.07) ** 2) - 0.035 * np.exp(-((d - 0.13) / 0.06) ** 2)
+        shade = ashes(p, 0.57 + carve(p, n, muscles, 1.8) - 0.10 * np.clip(n[:, 1], 0, 1) + vein)
+        colour = tone(SKIN, shade)
+        if side > 0:  # over the shoulder, down behind the arm to a point, and from there a hook that comes round to the front
+            deg = math.radians(1) * 1.75
+            band = brush(q, [(190 * deg, -1.9, 1.2), (180 * deg, -0.9, 1.15), (171 * deg, 0.5, 1.05), (157 * deg, 1.9, 0.95), (139 * deg, 3.1, 0.72), (121 * deg, 4.15, 0.34), (113 * deg, 4.7, 0.04)])
+            hook = brush(q, [(142 * deg, 3.0, 0.60), (110 * deg, 3.85, 0.58), (78 * deg, 3.78, 0.52), (54 * deg, 2.95, 0.46), (43 * deg, 1.80, 0.42), (47 * deg, 0.70, 0.41)])
+            hook = np.minimum(hook, q[:, 1] - 0.66)  # cut off straight
+            colour, marked = ink(p, colour, shade, np.maximum(band, hook))
+            return glowing(alpha(colour), marked)
         return alpha(colour)
 
     bone(name + '_arm', 'torso', (6.1 * side, -9.0, 0.1))
     inwards = -0.45 * side
     loft(name + '_arm', [(-1.45, 0.5, 0.5, inwards, 0), (-1.2, 1.35, 1.35, inwards, 0), (-0.5, 1.85, 1.85, inwards * 0.6, 0), (0.6, 1.95, 1.95, 0, 0), (1.9, 1.62, 1.72, 0, 0),
-                         (3.1, 1.52, 1.62, 0, 0), (4.4, 1.38, 1.45, 0, 0), (5.7, 1.25, 1.28, 0, 0)], skin_arm, n=14, bumps=ARM, fine=2)
+                         (3.1, 1.52, 1.62, 0, 0), (4.4, 1.38, 1.45, 0, 0), (5.7, 1.25, 1.28, 0, 0)], skin_arm, n=20, bumps=ARM, fine=3)
     bone(name + '_forearm', name + '_arm', (0, 5.5, 0))
     LOW = [((side * 0.9, 1.1, -0.6), (0.9, 1.5, 1.0), 0.30), ((-side * 0.8, 1.2, 0.3), (0.8, 1.6, 1.0), 0.22)]
 
@@ -587,18 +765,47 @@ for name, side in (('right', -1), ('left', 1)):
 
     loft(name + '_forearm', [(-0.5, 1.2, 1.2), (0.3, 1.4, 1.4), (1.4, 1.52, 1.52), (3.0, 1.25, 1.28), (4.4, 0.98, 1.05), (5.4, 0.88, 1.0)], skin_forearm, n=12, bumps=LOW)
     loft(name + '_forearm', [(0.35, 1.45, 1.45), (0.40, 1.85, 1.85), (1.5, 1.88, 1.88), (3.4, 1.55, 1.58), (4.55, 1.38, 1.42), (4.6, 1.0, 1.05)], bracer, n=12)
-    loft(name + '_forearm', [(-0.05, 1.45, 1.45), (0.1, 1.72, 1.72), (0.45, 1.72, 1.72)], lambda p, n, s, t, size: alpha(tone(CLOTH, 0.7 + 0.2 * np.sin(s * 4))), n=12)
+    loft(name + '_forearm', [(-0.42, 1.38, 1.40), (-0.25, 1.62, 1.64), (0.0, 1.78, 1.80), (0.45, 1.80, 1.82)], lambda p, n, s, t, size: alpha(tone(CLOTH, 0.60 + 0.14 * np.sin(t * 9 + 0.8 * np.sin(s * 1.4)) + 0.14 * cloudy(p, 2.0, 55))), n=18)
 
-    def fist(p, n, s, t, size, side=side):
-        """Fingers closed round a handle; the palm is wrapped in red cloth."""
-        cloth = p[:, 1] < 6.35
-        knuckle = np.mod((p[:, 2] + 1.15) / 0.575, 1)
-        shade = 0.68 - 0.42 * (knuckle < 0.16) - 0.16 * (p[:, 1] > 7.3) + 0.10 * (n[:, 0] * side > 0.5)
-        return alpha(mix(tone(SKIN, shade), cloth, tone(CLOTH, 0.62 + 0.3 * np.sin(p[:, 1] * 8 + p[:, 2] * 2))))
+    def palm(p, n, s, t, size, side=side):
+        """The back of the hand; the palm and the wrist are wrapped in red cloth."""
+        wound = np.sin(p[:, 1] * 7.5 + 1.6 * p[:, 2] + 0.5 * np.sin(p[:, 2] * 2.0))
+        shade = 0.58 + 0.20 * wound + 0.12 * cloudy(p, 2.0, 71) + 0.10 * n[:, 0] * side
+        tendons = 0.10 * np.cos((p[:, 2] + 0.84) / 0.56 * math.tau) * np.clip((p[:, 1] - 5.9) / 0.6, 0, 1)
+        bare = np.clip((p[:, 1] - 6.42 - 0.05 * np.sin(p[:, 2] * 6)) / 0.06, 0, 1)[:, None]
+        return alpha(tone(CLOTH, shade) * (1 - bare) + tone(SKIN, ashes(p, 0.62 + tendons + 0.10 * n[:, 0] * side)) * bare)
 
-    slab(name + '_forearm', (-0.85, 5.1, -1.15), (0.85, 7.75, 1.15), fist, 5, top=(0.95, 0.85), bottom=(0.9, 0.95))
-    inner = -side * 0.85
-    slab(name + '_forearm', (min(inner, inner - side * 0.5), 5.7, -1.5), (max(inner, inner - side * 0.5), 7.2, -0.55), fist, 5, bottom=(1, 0.8))
+    loft(name + '_forearm', [(5.0, 0.80, 0.92, 0, 0, 2.6), (5.5, 0.74, 0.98, side * 0.06, 0, 2.8), (6.1, 0.66, 1.12, side * 0.20, 0, 3.0), (6.6, 0.58, 1.16, side * 0.34, 0, 3.0), (6.95, 0.36, 1.08, side * 0.42, 0, 3.0)], palm, n=16, caps=(False, True))
+
+    def tube(owner, path, wide, paint, n=10):
+        """A finger: round about a line, with a rounded tip."""
+        line = spline(path)
+        far = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+        ways = unit(np.gradient(line, axis=0))
+        first = np.array([0.0, 0.0, 1.0]) if abs(ways[0][2]) < 0.8 else np.array([1.0, 0.0, 0.0])
+        rings = []
+        for c, w, f in zip(line, ways, far):
+            thick = np.interp(f / far[-1], np.linspace(0, 1, len(wide)), wide) * math.sqrt(max(0.02, 1 - max(0.0, (f - far[-1] + wide[-1]) / wide[-1]) ** 2))
+            b = unit(first - w * (first @ w))
+            a = np.cross(b, w)
+            rings.append([c + thick * (math.cos(k) * a + math.sin(k) * b) for k in np.linspace(0, math.tau, n + 1)])
+        surface(owner, rings, paint, 4)
+
+    def finger(joints):
+        def paint(p, n, s, t, size):
+            along = t / size[1]
+            shade = ashes(p, 0.66 + 0.10 * n[:, 0] * side)
+            for joint in joints:  # the skin folds and shines on the knuckles
+                shade += 0.13 * np.exp(-((along - joint) / 0.07) ** 2) - 0.11 * np.exp(-((along - joint - 0.10) / 0.025) ** 2)
+            return alpha(tone(SKIN, shade - 0.12 * np.clip(-n[:, 1], 0, 1)))
+        return paint
+
+    for k, z in enumerate((-0.86, -0.29, 0.28, 0.83)):  # the first finger is in front
+        big = (0.31, 0.33, 0.31, 0.27)[k]
+        reach = (0.0, 0.10, 0.06, -0.10)[k]
+        tube(name + '_forearm', [(side * 0.52, 6.55, z), (side * 0.62, 7.05 + reach * 0.5, z), (side * 0.36, 7.56 + reach, z * 0.98), (-side * 0.22, 7.66 + reach, z * 0.96), (-side * 0.66, 7.30 + reach * 0.6, z * 0.95), (-side * 0.68, 6.72, z * 0.95)],
+             (big, big * 1.04, big, big * 0.95, big * 0.84), finger((0.20, 0.52, 0.78)))
+    tube(name + '_forearm', [(-side * 0.20, 5.75, -0.62), (-side * 0.55, 6.10, -1.08), (-side * 0.72, 6.62, -1.30), (-side * 0.62, 7.14, -1.22), (-side * 0.36, 7.50, -1.02)], (0.40, 0.40, 0.35, 0.31, 0.27), finger((0.45, 0.72)))
 
 # The armour on his right arm: the Golden Fleece.
 bone('pauldron', 'right_arm', (0, 0, 0), (0, 0, 0.05))
@@ -621,24 +828,23 @@ for name, side in (('right', -1), ('left', 1)):
     CALF = [((side * 0.45, 2.1, 1.5), (0.75, 1.7, 0.9), 0.46), ((-side * 0.5, 2.5, 1.45), (0.65, 1.7, 0.9), 0.38), ((0, 3.0, -1.4), (0.28, 3.0, 0.7), 0.20)]
 
     def skin_thigh(p, n, s, t, size, muscles=THIGH):
-        shade = 0.58 + carve(p, n, muscles, 1.6)
-        return alpha(tone(SKIN, shade + rng.normal(0, 0.018, len(p))))
+        return alpha(tone(SKIN, ashes(p, 0.555 + carve(p, n, muscles, 1.8))), p[:, 1] > 4.6)
 
     def shorts(p, n, s, t, size):
-        wrap = np.sin(p[:, 1] * 3.6 + 0.35 * np.sin(s * 1.3) + 0.12 * s)
-        return alpha(tone(LINEN, 0.60 + 0.24 * wrap + rng.normal(0, 0.03, len(p))), p[:, 1] < 3.35 + 0.25 * np.sin(s * 3.1))
+        """Dark, so that nothing shines out from under the skirt."""
+        return alpha(tone(HIDE, 0.22 + 0.10 * np.sin(s * 3.4 + 0.5 * np.sin(p[:, 1] * 1.7)) + 0.12 * cloudy(p, 1.6, 82)), p[:, 1] < 5.05 + 0.14 * np.sin(s * 3.1))
 
     def skin_shin(p, n, s, t, size, muscles=CALF):
-        return alpha(tone(SKIN, 0.62 + carve(p, n, muscles, 1.3)))
+        return alpha(tone(SKIN, ashes(p, 0.58 + carve(p, n, muscles, 1.5))))
 
     def greave(p, n, s, t, size):
         """Bronze over leather: a ridge in front, laces behind."""
         if size[1] < 1.2:
             return alpha(tone(BRONZE, np.full(len(p), 0.6)))
         front, y = n[:, 2] < -0.35, p[:, 1]
-        shade = 0.55 + 0.30 * np.exp(-(p[:, 0] / 0.32) ** 2) - 0.12 * np.abs(p[:, 0]) + 0.08 * np.sin(y * 3.4) + rng.normal(0, 0.03, len(p))
+        shade = 0.55 + 0.30 * np.exp(-(p[:, 0] / 0.32) ** 2) - 0.12 * np.abs(p[:, 0]) + 0.08 * np.sin(y * 3.4) + 0.05 * cloudy(p, 5.0, 61, 2)
         plate = tone(BRONZE, np.where(np.abs(y - 0.95) < 0.2, 0.92, np.where(np.abs(np.mod(y, 1.9) - 0.3) < 0.10, 0.18, shade)))
-        hide = tone(LEATHER, 0.50 + 0.14 * np.sin(y * 5 + s) + rng.normal(0, 0.03, len(p)))
+        hide = tone(LEATHER, 0.50 + 0.14 * np.sin(y * 5 + s) + 0.05 * cloudy(p, 5.0, 61, 2))
         laces = (n[:, 2] > 0.75) & (np.abs(np.abs(p[:, 0]) - np.abs(np.mod(y, 1.0) - 0.5)) < 0.12)
         mix(hide, laces, tone(LINEN, np.full(len(p), 0.35)))
         edge = np.abs(n[:, 2] + 0.35) < 0.09
@@ -650,12 +856,14 @@ for name, side in (('right', -1), ('left', 1)):
 
     bone(name + '_leg', 'hips', (2.15 * side, 1.4, 0))
     loft(name + '_leg', [(-1.0, 1.9, 2.1), (0.6, 2.12, 2.28), (2.4, 2.05, 2.2), (4.4, 1.75, 1.9), (6.2, 1.42, 1.55), (7.4, 1.32, 1.42), (8.1, 1.2, 1.25)], skin_thigh, n=14, bumps=THIGH, fine=2)
-    loft(name + '_leg', [(-0.9, 2.1, 2.3), (0.6, 2.42, 2.58), (2.2, 2.38, 2.52), (3.7, 2.14, 2.28)], shorts, n=14)
+    loft(name + '_leg', [(-0.9, 2.02, 2.2), (0.6, 2.30, 2.46), (2.2, 2.26, 2.40), (4.4, 1.92, 2.07), (5.2, 1.72, 1.88)], shorts, n=16, bumps=THIGH[:5], fine=2)
     bone(name + '_shin', name + '_leg', (0, 7.5, 0))
     loft(name + '_shin', [(-0.5, 1.25, 1.3), (0.5, 1.28, 1.32), (1.8, 1.40, 1.48, 0, 0.1), (3.4, 1.22, 1.32, 0, 0.1), (5.0, 0.92, 1.0), (6.6, 0.82, 0.95), (7.4, 0.86, 1.1)], skin_shin, n=12, bumps=CALF, fine=2)
     loft(name + '_shin', [(0.55, 1.5, 1.6, 0, -0.05), (0.62, 1.88, 2.05, 0, -0.05), (1.8, 1.82, 2.02, 0, 0.12), (3.4, 1.60, 1.80, 0, 0.08), (5.2, 1.28, 1.42, 0, -0.02), (6.3, 1.30, 1.42, 0, -0.05), (6.35, 0.95, 1.05)],
          greave, n=14, bumps=[((0, 3.0, -1.9), (0.35, 3.0, 0.8), 0.22)])
     shell(name + '_shin', [(-0.95, 1.15, 1.62, 0, -0.15), (-0.2, 1.5, 1.95, 0, -0.12), (0.7, 1.75, 2.2, 0, -0.05)], (122, 238), forged, n=6, density=5, thick=0.25)
+    loft(name + '_shin', [(-0.15, 1.42, 1.50, 0, 0.0), (0.05, 1.72, 1.86, 0, 0.02), (0.35, 1.92, 2.08, 0, 0.0), (0.75, 1.92, 2.10, 0, -0.02)],
+         lambda p, n, s, t, size: alpha(tone(CLOTH, 0.46 + 0.14 * np.sin(t * 8 + 0.8 * np.sin(s * 1.4)) + 0.14 * cloudy(p, 2.0, 56))), n=18)
     loft(name + '_shin', [(1.45, 1.8, 2.0, 0, 0.1), (1.5, 2.08, 2.28, 0, 0.1), (1.95, 2.04, 2.26, 0, 0.1), (2.0, 1.7, 1.9, 0, 0.1)], strap, n=14)
     loft(name + '_shin', [(4.75, 1.3, 1.45), (4.8, 1.52, 1.68), (5.2, 1.48, 1.64), (5.25, 1.2, 1.35)], strap, n=14)
 
@@ -666,7 +874,7 @@ for name, side in (('right', -1), ('left', 1)):
         z = p[:, 2]
         straps = (np.abs(np.mod(z + 0.1, 1.15) - 0.5) < 0.27) & (z < 0.9)
         shade = 0.70 - 0.10 * np.abs(p[:, 0]) - 0.14 * (np.abs(n[:, 0]) > 0.6)
-        return alpha(mix(tone(SKIN, shade), straps, tone(LEATHER, 0.62 + rng.normal(0, 0.05, len(p)))))
+        return alpha(mix(tone(SKIN, shade), straps, tone(LEATHER, 0.62 + 0.05 * cloudy(p, 5.0, 61, 2))))
 
     def toe(p, n, s, t, size):
         nail = (n[:, 1] < -0.5) & (p[:, 2] < -3.62)
@@ -689,21 +897,21 @@ for name, side in (('right', -1), ('left', 1)):
 # ------------------------------------------------------------------------------------------------ the sheet
 def pack():
     """Puts all the patches on the sheet, the tallest first, with a border so that no colour bleeds in from next door."""
-    sheet = np.zeros((SHEET, SHEET, 4))
+    sheet = np.zeros((HIGH, WIDE, 4))
     x = y = row = 0
     for patch in sorted(patches, key=lambda p: (-p['h'], -p['w'])):
         w, h = patch['w'], patch['h']
-        if x + w + 2 > SHEET:
+        if x + w + 2 > WIDE:
             x, y, row = 0, y + row, 0
-        if y + h + 2 > SHEET:
+        if y + h + 2 > HIGH:
             raise SystemExit('the sheet is too small')
         colour = patch['fill']()
         sheet[y:y + h + 2, x:x + w + 2] = np.pad(colour, ((1, 1), (1, 1), (0, 0)), mode='edge')
         for owner, corners, uvs, normals in patch['quads']:
-            quads.append((owner, corners, [((x + 1 + u * w) / SHEET, (y + 1 + v * h) / SHEET) for u, v in uvs], normals))
+            quads.append((owner, corners, [((x + 1 + u * w) / WIDE, (y + 1 + v * h) / HIGH) for u, v in uvs], normals))
         x += w + 2
         row = max(row, h + 2)
-    print('sheet used down to', y + row, 'of', SHEET)
+    print('sheet used down to', y + row, 'of', HIGH)
     return Image.fromarray(np.clip(np.round(sheet), 0, 255).astype('uint8'), 'RGBA')
 
 
@@ -742,6 +950,7 @@ def place(name, pose, cache):
 
 
 def preview(sheet, yaw, pitch=0.10, scale=21, pose=None, size=(560, 800), centre=(0, 7)):
+    pose = drape(pose or {})
     tex, cache = np.asarray(sheet).astype(float), {}
     image = np.zeros((size[1], size[0], 3))
     image[:] = (112, 122, 134)
@@ -772,7 +981,7 @@ def preview(sheet, yaw, pitch=0.10, scale=21, pose=None, size=(560, 800), centre
             w = np.stack([1 - u - v, u, v], 1)
             z = w @ points[list(tri), 2]
             st = w @ np.array([uvs[i] for i in tri])
-            colour = tex[np.clip((st[:, 1] * SHEET).astype(int), 0, SHEET - 1), np.clip((st[:, 0] * SHEET).astype(int), 0, SHEET - 1)]
+            colour = tex[np.clip((st[:, 1] * HIGH).astype(int), 0, HIGH - 1), np.clip((st[:, 0] * WIDE).astype(int), 0, WIDE - 1)]
             ok = (z < depth[gy, gx]) & (colour[:, 3] > 0)
             gx, gy = gx[ok], gy[ok]
             depth[gy, gx] = z[ok]
