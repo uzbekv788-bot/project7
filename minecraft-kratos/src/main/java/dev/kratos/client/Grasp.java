@@ -117,26 +117,80 @@ final class Grasp {
         motion.remember(now, kratos.getPosition(1.0F).add(kratos.getPosition(0.0F).subtract(kratos.getPosition(1.0F)).scale(1.0D - Mth.frac(now))), at, turn);
     }
 
-    /** The chains that are in the dragon, in both his fists: his arms go towards them, and up there he holds them like reins. */
+    /** So long he takes from one grip of a hand to its next one, on his way along the neck: two steps. */
+    private static final float GRIP = 12.0F, PULLS = 0.58F;
+
+    /** Where a hand is between two grips: right out along the chain when it takes hold, at his ribs at PULLS, then out again. */
+    private static float grip(float since, int hand) {
+        return Mth.frac((since - (hand > 0 ? 10.0F : 4.0F)) / GRIP); // the arm goes with the foot of the other side
+    }
+
+    /** How loose the chain is in that hand: not at all as long as he pulls at it. */
+    static float slack(float since, int hand) {
+        float at = grip(since, hand);
+        return at < PULLS ? 0.0F : Mth.sin((at - PULLS) / (1.0F - PULLS) * Mth.PI) * (1.0F - Move.smooth((since - 26.0F) / 5.0F));
+    }
+
+    /**
+     * The chains that are in the dragon, in both his fists. Everything is reckoned from the shoulder, wherever his body has it at
+     * that moment: on its back he hangs on to them with long arms and heaves when it tears at them; along the neck he pulls himself
+     * forwards, one hand after the other, out along the chain and back to the ribs; at last he tears the blades out, and the same
+     * swing brings his hands together at the hilt of the sword.
+     */
     static void reins(KratosModel model, KratosEntity kratos, float now, float yaw, float partial) {
         Dragonride ride = Dragonride.of(kratos);
-        if (ride == null || kratos.clientMove != Move.MOUNT && kratos.clientMove != Move.RIDE && kratos.clientMove != Move.TREAD) {
+        Move move = kratos.clientMove;
+        float since = now - kratos.clientStart;
+        boolean slays = move == Move.SLAY && since < 9.0F;
+        if (ride == null || !slays && move != Move.MOUNT && move != Move.RIDE && move != Move.TREAD) {
             return;
         }
-        float since = now - kratos.clientStart;
         PoseStack figure = new PoseStack();
         figure.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
         figure.scale(-KratosEntity.SIZE, -KratosEntity.SIZE, KratosEntity.SIZE);
         figure.translate(0.0F, -1.501F, 0.0F);
-        float up = kratos.clientMove != Move.MOUNT ? 1.0F : Move.smooth((since - 18.0F) / 6.0F);
         float fights = (float) dev.kratos.rite.Flight.fights(ride.clock(partial));
-        Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(now));
+        Vec3 origin = kratos.getPosition(partial);
         for (int hand = -1; hand <= 1; hand += 2) {
-            Vec3 shoulder = new Vec3(0.0D, 1.42D, 0.0D), to = ride.bite(hand, partial).subtract(kratos.getPosition(partial)).subtract(shoulder).normalize().scale(0.74D).add(shoulder);
-            Vector3f far = to.toVector3f().add((float) -ahead.z * 0.12F * hand, 0.0F, (float) ahead.x * 0.12F * hand);
-            float pull = kratos.clientMove == Move.TREAD ? 0.15F * Mth.sin(now * 0.52F + hand * 1.57F) : 0.05F * Mth.sin(now * 0.31F + hand) + 0.12F * fights * Mth.sin(now * 0.9F + hand * 1.2F); // it tears at them
-            Vector3f near = new Vector3f((float) (ahead.x * (0.46F + pull) - ahead.z * 0.24F * hand), 1.12F + 0.5F * pull, (float) (ahead.z * (0.46F + pull) + ahead.x * 0.24F * hand));
-            model.reach(figure, far.lerp(near, up), Move.smooth(since / 3.0F + (kratos.clientMove != Move.MOUNT ? 1.0F : 0.0F)), hand > 0 ? Move.RIGHT_HAND : Move.LEFT_HAND, 0.6F);
+            Rig.Bone arm = model.arm(hand);
+            org.joml.Matrix4f torso = KratosRenderer.at(figure, arm.parent);
+            Vector3f shoulder = arm.pivot().div(16.0F).mulPosition(torso), ribs = arm.pivot().add(-0.7F * hand, 7.0F, -4.4F).div(16.0F).mulPosition(torso);
+            Vector3f way = KratosRenderer.pommel(ride, hand, partial, origin).sub(shoulder);
+            float length = (model.forearm(hand).pivot().y + 6.7F) / 16.0F * KratosEntity.SIZE, far = way.length();
+            way.div(far);
+            float most = Math.min(length * 0.96F, Math.max(length * 0.45F, far - 0.05F));
+            Vector3f out = new Vector3f(way).mul(most).add(shoulder); // as far as he gets along the chain
+
+            // On its back: the arms are long, and when it tears at them he heaves, now more with the one, now more with the other.
+            float tears = Mth.sin(now * 0.62F + hand * 1.1F);
+            float bent = move == Move.MOUNT ? 0.16F * Move.smooth((since - 18.0F) / 6.0F) : 0.16F + 0.05F * Mth.sin(now * 0.23F + hand) + fights * (tears > 0.0F ? 0.42F * tears : 0.14F * tears);
+            Vector3f to = new Vector3f(out).lerp(ribs, bent);
+            float part = move == Move.MOUNT ? Move.smooth(since / 3.0F) : 1.0F;
+
+            if (move == Move.TREAD || slays) {
+                float at = grip(since, hand), back = at < PULLS ? Move.smooth(at / PULLS) : 1.0F - Move.smooth((at - PULLS) / (1.0F - PULLS));
+                float lifts = slack(since, hand), stops = slays ? 1.0F : Move.smooth((since - 26.0F) / 5.0F);
+                back = Mth.lerp(stops, back, 0.12F);
+                Vector3f pulls = new Vector3f(out).lerp(ribs, back).add(0.0F, 0.13F * lifts, 0.0F);
+                float into = slays ? 1.0F : Move.smooth(since / 4.0F);
+                to.lerp(pulls, into);
+                bent = Mth.lerp(into, bent, back);
+            }
+            if (slays) {
+                if (hand > 0 && model.grasp.held) {
+                    continue; // the sword has it
+                }
+                Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(now));
+                float[] hilt = Move.plant(move, since, false);
+                double up = Math.toRadians(hilt[3]), low = hand > 0 ? 0.0D : -0.13D; // the left one below the right one
+                double front = hilt[2] + low * Math.cos(up), high = hilt[1] + low * Math.sin(up);
+                to.lerp(new Vector3f((float) (ahead.x * front - ahead.z * hilt[0]), (float) high, (float) (ahead.z * front + ahead.x * hilt[0])), Move.smooth(since / 5.6F));
+                part = hand > 0 ? 1.0F : 1.0F - Move.smooth((since - 6.0F) / 3.0F);
+                bent *= 1.0F - Move.smooth(since / 4.0F);
+            }
+            // A long arm hangs through a little at the elbow; one that pulls has it behind him.
+            Vector3f elbow = new Vector3f(-0.55F * hand, 1.0F, 0.35F).lerp(new Vector3f(-0.42F * hand, 0.20F, 1.0F), Math.min(1.0F, bent * 1.4F));
+            model.reach(figure, to, part, hand, elbow);
         }
     }
 

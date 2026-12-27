@@ -307,6 +307,11 @@ final class KratosModel extends EntityModel<KratosEntity> {
 
     /** The elbow hangs down, and so far outwards. */
     void reach(PoseStack figure, Vector3f target, float part, int side, float outwards) {
+        reach(figure, target, part, side, new Vector3f(-side * outwards, 1.0F, 0.35F));
+    }
+
+    /** The elbow goes that way: outwards, down and back, as seen from his chest. */
+    void reach(PoseStack figure, Vector3f target, float part, int side, Vector3f wanted) {
         Rig.Bone arm = arm(side), forearm = forearm(side);
         Matrix4f back = new Matrix4f(KratosRenderer.at(figure, arm.parent)).invert();
         Vector3f way = new Vector3f(target).mulPosition(back).mul(16.0F).sub(arm.pivot());
@@ -319,7 +324,7 @@ final class KratosModel extends EntityModel<KratosEntity> {
         Quaternionf turn = new Quaternionf().rotationTo(hand, way);
         Vector3f elbow = new Vector3f(0.0F, 1.0F, 0.0F).rotate(turn);
         elbow.sub(new Vector3f(way).mul(elbow.dot(way)));
-        Vector3f wanted = new Vector3f(-side * outwards, 1.0F, 0.35F);
+        wanted = new Vector3f(wanted);
         wanted.sub(new Vector3f(way).mul(wanted.dot(way)));
         if (elbow.lengthSquared() > 1.0E-4F && wanted.lengthSquared() > 1.0E-4F) {
             elbow.normalize();

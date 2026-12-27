@@ -117,7 +117,7 @@ final class Riding extends Curtain {
         } else if (t < ALONG) { // beside its neck: step by step towards the head
             double since = t - PASSES;
             Vec3 way = Flight.way((float) goes), neck = it.add(way.scale(3.4D + 0.05D * since)).add(0.0D, 3.3D, 0.0D);
-            at = beside(neck, goes + (72.0D - 0.5D * since) * flight.side, 6.0D, 0.9D);
+            at = beside(neck, goes + (72.0D - 0.5D * since) * flight.side, 5.2D, 0.8D);
             look = neck.lerp(he, 0.55D);
             fov = 1.0D;
         } else if (t < NEAR) { // right before its head: he draws the sword, and it goes in

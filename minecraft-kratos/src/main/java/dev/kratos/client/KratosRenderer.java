@@ -128,8 +128,19 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             float back = (now - kratos.clientStart) / 6.0F;
             if (ride != null && slays && back < 1.0F) { // out of the head of the dragon they fly behind his back, without his hands
                 Held stuck = stuck(ride, hand, partial, origin);
-                float part = Move.smooth(back);
-                held = new Held(new Vector3f(stuck.at).lerp(held.at, part).add(0.0F, 0.9F * Mth.sin(part * Mth.PI), 0.0F), new Quaternionf(stuck.turn).slerp(held.turn, part));
+                float part = Move.smooth(back), wide = Mth.sin(part * Mth.PI); // low and in a wide curve round his hips, far from his hands
+                Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(now));
+                held = new Held(new Vector3f(stuck.at).lerp(held.at, part).add((float) -ahead.z * 0.85F * wide * hand, -0.30F * wide, (float) ahead.x * 0.85F * wide * hand), new Quaternionf(stuck.turn).slerp(held.turn, part));
+                float tail = 1.0F - 1.5F * back; // the chain runs after them
+                if (tail > 0.05F) {
+                    Vector3f pommel = new Vector3f(Smithy.pommel(held.at, held.turn)), end = new Vector3f(pommel).lerp(wrist, tail);
+                    Vector3f[] line = new Vector3f[LINE];
+                    for (int i = 0; i < line.length; i++) {
+                        float u = i / (line.length - 1.0F);
+                        line[i] = new Vector3f(end).lerp(pommel, u).add(0.0F, -0.4F * u * (1.0F - u) * tail, 0.0F);
+                    }
+                    Smithy.chain(pose, buffers, origin, line, 0.9F, 1.0F);
+                }
             }
             if (ride != null && (kratos.clientMove == Move.MOUNT || kratos.clientMove == Move.RIDE || kratos.clientMove == Move.TREAD)) {
                 rein(kratos, hand, ride, partial, pose, buffers, origin, held, wrist);
@@ -461,6 +472,12 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         return new Held(new Vector3f(into).mul(-0.62F).add(ride.bite(hand, partial).subtract(origin).toVector3f()), turned(into, new Vector3f((float) ahead.x * 0.3F, -1.0F, (float) ahead.z * 0.3F)));
     }
 
+    /** Where the chain is fastened to it. */
+    static Vector3f pommel(Dragonride ride, int hand, float partial, Vec3 origin) {
+        Held stuck = stuck(ride, hand, partial, origin);
+        return new Vector3f(Smithy.pommel(stuck.at, stuck.turn));
+    }
+
     /** One of the blades is in the head of the dragon, and the chain goes from it into his fist. */
     private void rein(KratosEntity kratos, int hand, Dragonride ride, float partial, PoseStack pose, MultiBufferSource buffers, Vec3 origin, Held held, Vector3f wrist) {
         double t = ride.clock(partial);
@@ -478,7 +495,7 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         Smithy.blade(pose, buffers, origin, at, facing, 0.9F * free);
         Vector3f pommel = Smithy.pommel(at, facing), side = new Vector3f(way).cross(0.0F, 1.0F, 0.0F).normalize(), up = new Vector3f(side).cross(way);
         Vector3f[] line = new Vector3f[LINE * 2];
-        float wave = 0.16F * (1.0F - sticks), hangs = Mth.lerp(sticks, 0.20F, kratos.clientMove == Move.MOUNT ? 0.04F : (0.14F + 0.05F * Mth.sin((float) t * 0.5F + hand)) * (1.0F - 0.8F * (float) dev.kratos.rite.Flight.fights(t)));
+        float wave = 0.16F * (1.0F - sticks), hangs = Mth.lerp(sticks, 0.20F, kratos.clientMove == Move.MOUNT ? 0.04F : kratos.clientMove == Move.TREAD ? 0.03F + 0.22F * Grasp.slack((float) t - dev.kratos.rite.Flight.OUT, hand) : (0.14F + 0.05F * Mth.sin((float) t * 0.5F + hand)) * (1.0F - 0.8F * (float) dev.kratos.rite.Flight.fights(t)));
         for (int i = 0; i < line.length; i++) {
             float u = i / (line.length - 1.0F), fade = 4.0F * u * (1.0F - u), turn = u * length * 1.9F - (float) t * 1.5F;
             line[i] = new Vector3f(wrist).lerp(pommel, u).add(new Vector3f(side).mul(Mth.cos(turn) * wave * fade)).add(new Vector3f(up).mul(Mth.sin(turn) * wave * fade)).add(0.0F, -hangs * fade, 0.0F);

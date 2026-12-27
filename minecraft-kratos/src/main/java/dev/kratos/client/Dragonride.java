@@ -145,7 +145,7 @@ public final class Dragonride {
         tops[6] = point(it, pose, x, y, z, 0.0F, yaw, roll, 0.0F, -7.0F, 9.0F);
         tops[7] = point(it, pose, x, y, z, 0.0F, yaw, roll, 0.0F, -8.0F, -2.0F);
         for (int hand = 0; hand < 2; hand++) {
-            bite[hand] = point(it, pose, x, y, z, 0.0F, yaw, roll, hand == 0 ? 7.0F : -7.0F, -7.0F, 1.0F);
+            bite[hand] = point(it, pose, x, y, z, 0.0F, yaw, roll, hand == 0 ? 7.0F : -7.0F, -7.0F, -4.0F);
             if (biteBefore[hand] == null) {
                 biteBefore[hand] = bite[hand];
             }
