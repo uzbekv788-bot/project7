@@ -87,10 +87,14 @@ public final class Film {
             if (++waited == 40) {
                 on(minecraft, (level, player) -> stage(level, player));
             }
-            if (waited < 110) {
+            boolean end = "dragon".equals(System.getenv("FILM_PART"));
+            if (end && waited == 80) {
+                on(minecraft, (level, player) -> intoTheEnd(level.getServer().getLevel(net.minecraft.world.level.Level.END), player));
+            }
+            if (waited < (end ? 420 : 110)) {
                 return;
             }
-            minecraft.options.hideGui = true;
+            minecraft.options.hideGui = !end;
             minecraft.options.fov().set(60);
             minecraft.options.bobView().set(false);
             minecraft.options.fovEffectScale().set(0.0D);
@@ -252,6 +256,10 @@ public final class Film {
         }
         if (only.equals("finales")) {
             finales(minecraft, t);
+            return;
+        }
+        if (only.equals("dragon")) {
+            dragon(minecraft, t);
             return;
         }
         if (only.equals("warden")) {
@@ -512,6 +520,108 @@ public final class Film {
     private static int over = -1;
 
     /** One against one, and nobody is helped. The hearts of both are written down, to be drawn over the film. */
+    private static BlockPos island = BlockPos.ZERO;
+
+    /** The End as it is; only that some of the crystals are gone already, or it would be a long film. */
+    private static void intoTheEnd(ServerLevel end, ServerPlayer player) {
+        KratosEntity before = KratosStore.live(player);
+        if (before != null) {
+            before.discard();
+        }
+        for (int x = -4; x <= 4; x++) {
+            for (int z = -4; z <= 4; z++) {
+                end.setChunkForced(x, z, true);
+                end.getChunk(x, z);
+            }
+        }
+        island = end.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, new BlockPos(12, 0, 12));
+        player.setGameMode(GameType.CREATIVE);
+        player.teleportTo(end, island.getX() + 0.5D, island.getY() + 1.0D, island.getZ() - 4.5D, 0.0F, 0.0F);
+        player.getAbilities().flying = true;
+        player.onUpdateAbilities();
+        player.getInventory().clearContent();
+        player.getInventory().setItem(0, new ItemStack(KratosMod.EGG.get()));
+        player.getInventory().setItem(1, new ItemStack(KratosMod.BLADES.get()));
+        player.getInventory().selected = 0;
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(0));
+    }
+
+    private static void inTheEnd(Minecraft minecraft, BiConsumer<ServerLevel, ServerPlayer> task) {
+        on(minecraft, (level, player) -> task.accept(player.serverLevel(), player));
+    }
+
+    /** Out of the egg, and at once at the dragon. */
+    private static void dragon(Minecraft minecraft, int t) throws Exception {
+        Vec3 at = Vec3.atBottomCenterOf(island);
+        if (t < 60) {
+            eye = at.add(0.0D, 1.9D, -4.6D);
+            look = at.add(0.0D, 0.7D + 0.35D * Mth.clamp((t - 22) / 12.0D, 0.0D, 1.0D), 0.0D);
+        }
+        if (t == 5) {
+            inTheEnd(minecraft, (end, player) -> {
+                int left = 3;
+                for (var crystal : end.getEntities(EntityType.END_CRYSTAL, crystal -> true)) {
+                    if (left-- <= 0) {
+                        crystal.discard();
+                    }
+                }
+                KratosMod.LOG.info("FILM dragons {} player {}", end.getDragons().size(), player.blockPosition());
+            });
+        }
+        if (t == 22) {
+            minecraft.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+            inTheEnd(minecraft, (end, player) -> player.getMainHandItem().useOn(new net.minecraft.world.item.context.UseOnContext(end, player, net.minecraft.world.InteractionHand.MAIN_HAND, player.getMainHandItem(),
+                    new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(island), net.minecraft.core.Direction.UP, island.below(), false))));
+        }
+        if (t == 60) {
+            minecraft.options.hideGui = true;
+            inTheEnd(minecraft, (end, player) -> player.setGameMode(GameType.SPECTATOR));
+            middle = at;
+        }
+        if (t % 20 == 0 && t > 60) {
+            inTheEnd(minecraft, (end, player) -> {
+                KratosEntity kratos = KratosStore.live(player);
+                var dragon = end.getDragons().isEmpty() ? null : end.getDragons().get(0);
+                KratosMod.LOG.info("FILM dragon {} {} {} {} crystals {} he {} {} {}", t, dragon == null ? -1 : dragon.getHealth(), dragon == null ? "" : dragon.getPhaseManager().getCurrentPhase().getPhase(), dragon == null ? "" : dragon.blockPosition().toShortString(),
+                        end.getEntities(EntityType.END_CRYSTAL, crystal -> true).size(), kratos == null ? -1 : kratos.getHealth(), kratos == null ? "" : kratos.move(), kratos == null ? "" : kratos.blockPosition().toShortString());
+                if (over < 0 && dragon != null && dragon.getPhaseManager().getCurrentPhase().getPhase() == net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase.DYING && dragon.getHealth() <= 0.0F) {
+                    over = t + 190;
+                }
+            });
+        }
+        if (t >= 60) {
+            KratosEntity he = null;
+            net.minecraft.world.entity.Entity it = null;
+            for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+                if (entity instanceof KratosEntity kratos) {
+                    he = kratos;
+                } else if (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon) {
+                    it = entity;
+                }
+            }
+            if (he != null) {
+                Vec3 a = he.position();
+                boolean throwing = he.hooked() instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal && (he.move() == Move.THROW || he.move() == Move.RECALL);
+                Vec3 b = throwing ? he.hooked().position() : it == null ? a.add(0.0D, 6.0D, 10.0D) : it.position();
+                middle = middle.add(a.subtract(middle).scale(0.14D));
+                double to = Math.toDegrees(Math.atan2(-(b.x - a.x), b.z - a.z));
+                axis += Mth.clamp(Mth.wrapDegrees(to - axis) * 0.08D, -4.0D, 4.0D);
+                double turn = Math.toRadians(axis + 24.0D);
+                double far = Math.max(1.0D, a.distanceTo(b));
+                Vec3 want = middle.add(Math.sin(turn) * 7.0D, 2.0D, -Math.cos(turn) * 7.0D);
+                int floor = minecraft.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, Mth.floor(want.x), Mth.floor(want.z));
+                want = new Vec3(want.x, Mth.clamp(floor + 0.9D, want.y, want.y + 5.0D), want.z);
+                eye = eye.lerp(want, 0.12D);
+                Vec3 up = b.subtract(eye).normalize().scale(9.0D);
+                Vec3 near = a.add(0.0D, 1.4D, 0.0D).subtract(eye);
+                look = look.lerp(eye.add(near.lerp(up, Mth.clamp((far - 6.0D) / 60.0D, 0.0D, 0.46D))), 0.14D);
+            }
+        }
+        if (t == 1700 || over > 0 && t >= over) {
+            cut(minecraft);
+        }
+    }
+
     private static void warden(Minecraft minecraft, int t) throws Exception {
         if (t == 12) {
             middle = Vec3.atBottomCenterOf(STAGE);

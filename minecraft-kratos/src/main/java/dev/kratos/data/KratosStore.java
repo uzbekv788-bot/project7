@@ -117,6 +117,18 @@ public final class KratosStore extends SavedData {
 
     /** Through the fire, right beside the owner, however near he is: he has got stuck, or it is too far to walk. */
     public static KratosEntity step(ServerPlayer owner) {
+        return step(owner, null);
+    }
+
+    /** Exactly there, and as good as new. */
+    public static KratosEntity place(ServerPlayer owner, @Nullable Vec3 spot) {
+        KratosEntity kratos = step(owner, spot);
+        kratos.refresh();
+        track(kratos);
+        return kratos;
+    }
+
+    private static KratosEntity step(ServerPlayer owner, @Nullable Vec3 where) {
         KratosEntity kratos = live(owner);
         MinecraftServer server = owner.serverLevel().getServer();
         KratosStore store = of(server);
@@ -138,7 +150,7 @@ public final class KratosStore extends SavedData {
         }
         fresh.setGeneration(entry.generation);
         fresh.tame(owner);
-        Vec3 spot = spotNear(owner, fresh);
+        Vec3 spot = where != null ? where : spotNear(owner, fresh);
         fresh.moveTo(spot.x, spot.y, spot.z, owner.getYRot() + 180.0F, 0.0F);
         fresh.setDeltaMovement(Vec3.ZERO);
         fresh.order(false);

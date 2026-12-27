@@ -70,7 +70,14 @@ public final class Check {
                 for (int i = 0; i < 10; i++) {
                     duel(i);
                 }
+            } else if ("dragon".equals(System.getenv("KCHECK_ONLY"))) {
+                dragon();
+            } else if ("wither".equals(System.getenv("KCHECK_ONLY"))) {
+                for (int i = 0; i < 3; i++) {
+                    wither(i);
+                }
             } else {
+                egg();
                 crowd();
                 hands();
                 ramStops();
@@ -882,6 +889,114 @@ public final class Check {
             }
             return false;
         }, () -> "he " + kratos.getHealth() + " the Warden " + warden.getHealth() + " far " + kratos.distanceTo(warden)));
+    }
+
+    /** Where one clicks, there he stands; a second egg brings the same one, as good as new, and there are never two of him. */
+    private static void egg() {
+        BlockPos feet = arena();
+        FakePlayer owner = player(feet, "egg");
+        owner.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        int[] at = {-1};
+        KratosEntity[] first = {null};
+        CASES.add(new Case("comes out of the egg", 200, () -> {
+            net.minecraft.world.item.ItemStack eggs = owner.getMainHandItem();
+            if (at[0] < 0) {
+                at[0] = time;
+                eggs = new net.minecraft.world.item.ItemStack(KratosMod.EGG.get(), 3);
+                owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, eggs);
+                click(owner, eggs, feet.offset(6, -1, 4));
+                first[0] = KratosStore.live(owner);
+                if (first[0] == null || first[0].distanceToSqr(feet.getX() + 6.5D, feet.getY(), feet.getZ() + 4.5D) > 0.5D || !owner.getUUID().equals(first[0].getOwnerUUID()) || eggs.getCount() != 2) {
+                    throw new IllegalStateException("the first: " + first[0] + " eggs " + eggs);
+                }
+                first[0].addSouls(70);
+                first[0].setHealth(9.0F);
+            }
+            if (time == at[0] + 20) {
+                click(owner, eggs, feet.offset(-7, -1, 3));
+                eggs.use(level, owner, net.minecraft.world.InteractionHand.MAIN_HAND); // and into the air
+            }
+            if (time < at[0] + 30) {
+                return false;
+            }
+            List<KratosEntity> all = level.getEntitiesOfClass(KratosEntity.class, new AABB(feet).inflate(60.0D), kratos -> owner.getUUID().equals(kratos.getOwnerUUID()));
+            if (all.size() != 1 || all.get(0).getHealth() < all.get(0).getMaxHealth() || all.get(0).bladeLevel() != 2 || !eggs.isEmpty()) {
+                throw new IllegalStateException("then: " + all + " eggs " + eggs);
+            }
+            return true;
+        }, () -> "at " + at[0]));
+    }
+
+    private static void click(FakePlayer owner, net.minecraft.world.item.ItemStack stack, BlockPos on) {
+        stack.useOn(new net.minecraft.world.item.context.UseOnContext(level, owner, net.minecraft.world.InteractionHand.MAIN_HAND, stack,
+                new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(on).add(0.0D, 0.5D, 0.0D), net.minecraft.core.Direction.UP, on, false)));
+    }
+
+    /** The real one, in the real End, with its crystals: his owner only stands there and watches. */
+    private static void dragon() {
+        ServerLevel end = level.getServer().getLevel(Level.END);
+        for (int x = -9; x <= 9; x++) {
+            for (int z = -9; z <= 9; z++) {
+                end.setChunkForced(x, z, true);
+                end.getChunk(x, z);
+            }
+        }
+        BlockPos feet = end.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, new BlockPos(14, 0, 14));
+        FakePlayer owner = new FakePlayer(end, new GameProfile(UUID.nameUUIDFromBytes("dragon".getBytes(StandardCharsets.UTF_8)), "dragon"));
+        owner.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D, 0.0F, 0.0F);
+        owner.setOnGround(true);
+        end.addNewPlayer(owner);
+        KratosStore.place(owner, net.minecraft.world.phys.Vec3.atBottomCenterOf(feet));
+        int[] at = {-1, 0, 0, 0};
+        float[] last = {200.0F};
+        CASES.add(new Case("beats the dragon", 14000, () -> {
+            KratosEntity kratos = KratosStore.live(owner);
+            var dragons = end.getDragons();
+            var crystals = end.getEntities(EntityType.END_CRYSTAL, crystal -> true);
+            if (kratos == null) {
+                throw new IllegalStateException("he is gone");
+            }
+            if (at[0] < 0 && !dragons.isEmpty()) {
+                at[0] = time;
+                at[1] = crystals.size();
+                KratosMod.LOG.info("KCHECK the dragon is there at {}, {} crystals", time, crystals.size());
+            }
+            at[2] += kratos.isRaging() ? 1 : 0;
+            at[3] += kratos.isKneeling() ? 1 : 0;
+            if (at[0] >= 0 && time % 200 == 0) {
+                var dragon = dragons.isEmpty() ? null : dragons.get(0);
+                KratosMod.LOG.info("KCHECK dragon {} at {}: {} in {}, {} crystals; he {} at {} move {} target {} raging {} kneeling {}", time - at[0], dragon == null ? "" : dragon.blockPosition().toShortString(), dragon == null ? -1 : dragon.getHealth(),
+                        dragon == null ? "" : dragon.getPhaseManager().getCurrentPhase().getPhase(), crystals.size(), kratos.getHealth(), kratos.blockPosition().toShortString(), kratos.move(), kratos.getTarget() == null ? "none" : kratos.getTarget().getType().toShortString(), kratos.isRaging(), kratos.isKneeling());
+            }
+            if (at[0] >= 0 && end.getDragonFight() != null && end.getDragonFight().hasPreviouslyKilledDragon()) {
+                KratosMod.LOG.info("KCHECK THE DRAGON IS DEAD after {} ticks, {} of {} crystals are left, he has {} of {}, raging for {}, on his knees for {}", time - at[0], crystals.size(), at[1], kratos.getHealth(), kratos.getMaxHealth(), at[2], at[3]);
+                return true;
+            }
+            return false;
+        }, () -> "dragons " + end.getDragons().size() + " " + (end.getDragons().isEmpty() ? "" : end.getDragons().get(0).getHealth())));
+    }
+
+    private static void wither(int number) {
+        BlockPos feet = arena();
+        FakePlayer owner = player(feet, "wither" + number);
+        KratosStore.call(owner);
+        var wither = EntityType.WITHER.create(level);
+        wither.moveTo(feet.getX() + 0.5D, feet.getY() + 1.0D, feet.getZ() + 12.5D, 0.0F, 0.0F);
+        level.addFreshEntity(wither);
+        int[] at = {0, 0};
+        CASES.add(new Case("beats the Wither " + number, 6000, () -> {
+            KratosEntity kratos = KratosStore.live(owner);
+            at[0] += kratos.isRaging() ? 1 : 0;
+            at[1] += kratos.isKneeling() ? 1 : 0;
+            if (time % 200 == 0) {
+                KratosMod.LOG.info("KCHECK wither {} at {}: {} high {}, he {} far {} move {} target {}", number, time, wither.getHealth(), wither.getY() - kratos.getY(), kratos.getHealth(), kratos.distanceTo(wither), kratos.move(), kratos.getTarget() == null ? "none" : kratos.getTarget().getType().toShortString());
+            }
+            if (!wither.isAlive()) {
+                KratosMod.LOG.info("KCHECK THE WITHER IS DEAD after {} ticks, he has {}, raging for {}, on his knees for {}", time, kratos.getHealth(), at[0], at[1]);
+                return true;
+            }
+            return false;
+        }, () -> "it has " + wither.getHealth()));
     }
 
     /** It breaks out by itself in a long fight, nothing hurts him in it, it ends, and rock flies apart while a chest and planks stay. */

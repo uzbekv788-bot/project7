@@ -2,6 +2,7 @@ package dev.kratos.entity;
 
 import dev.kratos.KratosMod;
 import dev.kratos.data.KratosStore;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -36,6 +37,8 @@ import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.OwnerHurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.OwnerHurtTargetGoal;
 import net.minecraft.world.entity.animal.AbstractGolem;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.npc.AbstractVillager;
 import net.minecraft.world.entity.player.Player;
@@ -261,6 +264,14 @@ public class KratosEntity extends TamableAnimal {
             return enemy.position().distanceTo(post()) < WATCH;
         }
         return owner == null || owner.level() != level() || owner.distanceTo(enemy) < SIGHT + 6.0F;
+    }
+
+    /** As good as new. */
+    public void refresh() {
+        kneel = 0;
+        entityData.set(KNEELING, false);
+        clearFire();
+        setHealth(getMaxHealth());
     }
 
     public void leaveAlone(LivingEntity enemy) {
@@ -687,14 +698,14 @@ public class KratosEntity extends TamableAnimal {
     }
 
     /** Throws the axe at somebody: simply, as a lance of frost, or straight through him and all behind him. */
-    public void hurl(Move move, LivingEntity target) {
+    public void hurl(Move move, Entity target) {
         leaps = move == Move.STORM; // the Returning Storm begins with a throw
         if (leaps) {
             move = Move.THROW;
         }
         entityData.set(HOOKED, target.getId());
-        entityData.set(FLIGHT, move == Move.SKADI ? Mth.clamp((int) Math.ceil((distanceTo(target) + 9.0D) / SKADI_SPEED), 4, 9) : Math.max(2, (int) Math.ceil(distanceTo(target) / (move == Move.LANCE ? 3.0D : 1.9D))));
-        throwRest = 90;
+        entityData.set(FLIGHT, move == Move.SKADI ? Mth.clamp((int) Math.ceil((distanceTo(target) + 9.0D) / SKADI_SPEED), 4, 9) : Math.max(2, (int) Math.ceil(distanceTo(target) / (move == Move.LANCE || target instanceof EndCrystal ? 3.0D : 1.9D))));
+        throwRest = target instanceof EndCrystal || target instanceof LivingEntity enemy && flies(enemy) ? 48 : 90; // what flies he can do nothing else to
         begin(move, yawTo(target));
     }
 
@@ -741,11 +752,18 @@ public class KratosEntity extends TamableAnimal {
             return;
         }
         if (target != null) {
-            axeAt = target.getBoundingBox().getCenter();
+            axeAt = target instanceof EnderDragon ? mark(target, 1.0F) : target.getBoundingBox().getCenter();
+        }
+        if (hooked() instanceof EndCrystal crystal) {
+            axeAt = mark(crystal, 1.0F);
+            if (since == hookFlight()) {
+                burst(level, axeAt, 60, 0.9D);
+                crystal.hurt(damageSources().mobAttack(this), 20.0F);
+            }
         }
         if (since == hookFlight()) {
             boolean lance = move == Move.LANCE;
-            if (target != null && hasLineOfSight(target) && distanceTo(target) < THROW_RANGE + 4.0D) {
+            if (target != null && hasLineOfSight(target) && (distanceTo(target) < THROW_RANGE + 4.0D || flies(target) && distanceTo(target) < 48.0F)) {
                 strike(target, new Move.Strike(0, 0, lance ? 3.0F : 1.9F, false, false, -1, 0.0D));
                 freeze(target, lance ? 90 : 55);
                 if (lance) {
@@ -956,6 +974,16 @@ public class KratosEntity extends TamableAnimal {
 
     private final List<Wave> waves = new java.util.ArrayList<>();
 
+    /** Up to somebody who thinks that he is safe there. */
+    private void ray(ServerLevel level, LivingEntity enemy) {
+        Vec3 from = position().add(0.0D, 1.6D, 0.0D);
+        Vec3 way = mark(enemy, 1.0F).subtract(from).normalize().scale(1.7D);
+        waves.add(new Wave(from, way, 3.4F, 0.0F, tickCount, 1.8F, new java.util.HashSet<>()));
+        ice(level, IceOptions.BLADE, from, way, 3.4F, 90.0F, yawTo(enemy), 0);
+        ice(level, IceOptions.FLASH, from, Vec3.ZERO, 2.4F, 0.0F, 0.0F, 0);
+        burst(level, from, 30, 0.7D);
+    }
+
     private void wave(ServerLevel level, float yaw, float size, float tilt, double fast, float power) {
         Vec3 way = Move.direction(Vec3.ZERO, yaw).scale(fast);
         Vec3 from = position().add(0.0D, 1.25D, 0.0D).add(way.normalize().scale(1.1D));
@@ -995,7 +1023,7 @@ public class KratosEntity extends TamableAnimal {
             } else if (low != null && age % 2 == 0) {
                 ice(level, IceOptions.CRYSTAL, low, Vec3.ZERO, 0.55F + 0.4F * random.nextFloat(), 26.0F, (float) Math.toDegrees(Math.atan2(-ahead.x, ahead.z)), 0);
             }
-            return age >= 15 || level.clip(new net.minecraft.world.level.ClipContext(a, b, net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, this)).getType() != net.minecraft.world.phys.HitResult.Type.MISS;
+            return age >= (Math.abs(wave.way.y) > 0.2D ? 22 : 15) || level.clip(new net.minecraft.world.level.ClipContext(a, b, net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, this)).getType() != net.minecraft.world.phys.HitResult.Type.MISS;
         });
     }
 
@@ -1212,7 +1240,7 @@ public class KratosEntity extends TamableAnimal {
             if (chill.getOrDefault(enemy.getId(), 0) <= tickCount && crosses(enemy, 0.75D, from, to)) {
                 chill.put(enemy.getId(), tickCount + 5);
                 enemy.invulnerableTime = 0;
-                enemy.hurt(damageSources().mobAttack(this), power() * 0.32F * (enemy.fireImmune() ? 1.6F : 1.0F));
+                hit(enemy, power() * 0.32F * (enemy.fireImmune() ? 1.6F : 1.0F));
                 if (enemy.canFreeze() && enemy.getTicksFrozen() < ICE) {
                     enemy.setTicksFrozen(enemy.getTicksFrozen() + 60);
                     if (enemy.getTicksFrozen() >= ICE) {
@@ -1250,7 +1278,7 @@ public class KratosEntity extends TamableAnimal {
             chill.put(enemy.getId(), tickCount + every);
             if (power > 0.0F) {
                 enemy.invulnerableTime = 0;
-                enemy.hurt(damageSources().mobAttack(this), power() * power * (enemy.fireImmune() ? 1.6F : 1.0F));
+                hit(enemy, power() * power * (enemy.fireImmune() ? 1.6F : 1.0F));
             }
             if (enemy.canFreeze()) {
                 enemy.clearFire();
@@ -1277,7 +1305,7 @@ public class KratosEntity extends TamableAnimal {
                         ice(level, IceOptions.FLASH, low.add(0.0D, 0.5D, 0.0D), Vec3.ZERO, 1.4F, 0.0F, 0.0F, 0);
                         splinters(level, low.add(0.0D, 0.4D, 0.0D), 4, new Vec3(0.0D, 0.12D, 0.0D), 0.1D);
                         enemy.invulnerableTime = 0;
-                        enemy.hurt(damageSources().mobAttack(this), power() * 0.6F * (enemy.fireImmune() ? 1.6F : 1.0F));
+                        hit(enemy, power() * 0.6F * (enemy.fireImmune() ? 1.6F : 1.0F));
                         enemy.setDeltaMovement(enemy.getDeltaMovement().x * 0.3D, 0.34D, enemy.getDeltaMovement().z * 0.3D);
                         enemy.hurtMarked = true;
                     }
@@ -1308,7 +1336,7 @@ public class KratosEntity extends TamableAnimal {
                 if (Math.abs(to.dot(cloud.way)) < 0.9D && Math.abs(to.dot(side)) < 3.7D && chill.getOrDefault(enemy.getId(), 0) <= tickCount) {
                     chill.put(enemy.getId(), tickCount + 40);
                     enemy.invulnerableTime = 0;
-                    enemy.hurt(damageSources().mobAttack(this), power() * 1.1F);
+                    hit(enemy, power() * 1.1F);
                     freeze(enemy, 45);
                     enemy.setDeltaMovement(enemy.getDeltaMovement().add(cloud.way.scale(0.3D)));
                     enemy.hurtMarked = true;
@@ -1319,7 +1347,7 @@ public class KratosEntity extends TamableAnimal {
 
     /** Turns somebody into ice for so many ticks, if there is anything in him that can freeze. */
     private void freeze(LivingEntity enemy, int ticks) {
-        if (!enemy.canFreeze() || !enemy.isAlive() || enemy == doomed) {
+        if (!enemy.canFreeze() || !enemy.isAlive() || enemy == doomed || flies(enemy)) {
             return;
         }
         enemy.clearFire();
@@ -1553,9 +1581,8 @@ public class KratosEntity extends TamableAnimal {
                 float yaw = Mth.lerp((i + 0.5F) / 6.0F, headingBefore, heading);
                 Vec3 tip = move.fist() ? shoulder.add(edge(move, hand, tick, yaw, fists)) : position().add(tip(move, hand, tick, yaw));
                 for (LivingEntity enemy : level().getEntitiesOfClass(LivingEntity.class, new AABB(shoulder, tip).inflate(1.0D), this::mayHit)) {
-                    AABB body = enemy.getBoundingBox().inflate(0.4D, 0.5D, 0.4D);
                     int key = enemy.getId() * 16 + number;
-                    if (!struck.contains(key) && (body.contains(shoulder) || body.clip(shoulder, tip).isPresent()) && hasLineOfSight(enemy)) {
+                    if (!struck.contains(key) && bodies(enemy).stream().map(box -> box.inflate(0.4D, 0.5D, 0.4D)).anyMatch(body -> body.contains(shoulder) || body.clip(shoulder, tip).isPresent()) && hasLineOfSight(enemy)) {
                         struck.add(key);
                         sweep = move.fist() && !fists ? edge(move, hand, tick + 0.25F, yaw, false).subtract(edge(move, hand, tick - 0.25F, yaw, false)).normalize() : null;
                         strike(enemy, strike);
@@ -1578,6 +1605,130 @@ public class KratosEntity extends TamableAnimal {
 
     private boolean mayHit(LivingEntity entity) {
         return entity.isAlive() && entity != doomed && entity.isAttackable() && !isFriend(entity) && (entity == getTarget() || isThreat(entity));
+    }
+
+    private static final net.minecraft.resources.ResourceKey<net.minecraft.world.damagesource.DamageType> BLADES = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DAMAGE_TYPE, new net.minecraft.resources.ResourceLocation(KratosMod.ID, "blades"));
+
+    /** The dragon only feels players and explosions. And him. */
+    private boolean hit(LivingEntity enemy, float amount) {
+        if (enemy instanceof EnderDragon dragon) {
+            DamageSource blades = new DamageSource(level().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE).getHolderOrThrow(BLADES), this);
+            return dragon.hurt(dragon.head, blades, amount);
+        }
+        return enemy.hurt(damageSources().mobAttack(this), amount);
+    }
+
+    /** What one can touch of somebody. The dragon is made of several pieces with much air in between. */
+    private static List<AABB> bodies(LivingEntity enemy) {
+        if (enemy instanceof EnderDragon dragon) {
+            return java.util.Arrays.stream(dragon.getSubEntities()).map(Entity::getBoundingBox).toList();
+        }
+        return List.of(enemy.getBoundingBox());
+    }
+
+    /** The piece of him that is nearest. */
+    private AABB nearest(LivingEntity enemy) {
+        return bodies(enemy).stream().min(java.util.Comparator.comparingDouble(box -> box.distanceToSqr(position().add(0.0D, 1.0D, 0.0D)))).orElseGet(enemy::getBoundingBox);
+    }
+
+    /** How far it is to him, over the ground if he is the dragon. */
+    public double gapTo(LivingEntity enemy) {
+        if (enemy instanceof EnderDragon) {
+            AABB box = nearest(enemy);
+            double x = Math.max(0.0D, Math.max(box.minX - getX(), getX() - box.maxX)), z = Math.max(0.0D, Math.max(box.minZ - getZ(), getZ() - box.maxZ));
+            return Math.sqrt(x * x + z * z);
+        }
+        return distanceTo(enemy) - enemy.getBbWidth() / 2.0F;
+    }
+
+    /** And how much higher he is. */
+    public double highTo(LivingEntity enemy) {
+        if (enemy instanceof EnderDragon) {
+            AABB box = nearest(enemy);
+            return box.minY > getY() + 1.9D ? box.minY - getY() : box.maxY < getY() ? box.maxY - getY() : 0.0D;
+        }
+        return enemy.getY() - getY();
+    }
+
+    /** Where the axe is meant to hit. */
+    public static Vec3 mark(Entity target, float partial) {
+        Vec3 at = target.getPosition(partial);
+        return target instanceof EnderDragon dragon ? at.add(dragon.getSubEntities()[2].getBoundingBox().getCenter().subtract(dragon.position()))
+                : target instanceof EndCrystal ? at.add(0.0D, 1.1D, 0.0D) : at.add(0.0D, target.getBbHeight() * 0.62D, 0.0D);
+    }
+
+    /** One who stays up in the air. */
+    public static boolean flies(LivingEntity enemy) {
+        return enemy instanceof net.minecraft.world.entity.FlyingMob || enemy instanceof EnderDragon || enemy instanceof net.minecraft.world.entity.boss.wither.WitherBoss;
+    }
+
+    private int fleesUntil;
+
+    /** He is on his way out of the dragon's breath: everything else has to wait. */
+    public boolean flees() {
+        return tickCount < fleesUntil;
+    }
+
+    private static boolean breathed(List<net.minecraft.world.entity.AreaEffectCloud> clouds, Vec3 at, double spare) {
+        return clouds.stream().anyMatch(cloud -> Math.abs(cloud.getY() - at.y) < 2.5D && cloud.position().subtract(at).horizontalDistance() < cloud.getRadius() + spare);
+    }
+
+    private boolean leavesBreath(ServerLevel level) {
+        List<net.minecraft.world.entity.AreaEffectCloud> clouds = level.getEntitiesOfClass(net.minecraft.world.entity.AreaEffectCloud.class, getBoundingBox().inflate(24.0D, 6.0D, 24.0D), cloud -> !(cloud.getOwner() instanceof Player));
+        if (!breathed(clouds, position(), 0.6D)) {
+            fleesUntil = 0;
+            return false;
+        }
+        if (flees() && !getNavigation().isDone()) {
+            return true;
+        }
+        for (int far = 4; far <= 16; far += 3) {
+            int first = random.nextInt(12);
+            for (int i = 0; i < 12; i++) {
+                Vec3 to = position().add(Move.direction(Vec3.ZERO, (first + i) * 30.0F).scale(far));
+                BlockPos top = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.containing(to));
+                Vec3 spot = Vec3.atBottomCenterOf(top);
+                if (Math.abs(top.getY() - getY()) < 4.0D && !breathed(clouds, spot, 1.2D) && getNavigation().moveTo(spot.x, spot.y, spot.z, 1.7D)) {
+                    fleesUntil = tickCount + 40;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /** In the End, as long as the dragon lives. He goes for it whenever it comes near enough, and for the crystals that heal it when it does not. */
+    private void tickDragon(ServerLevel level) {
+        if (tickCount % 5 != 0 || level.dimension() != net.minecraft.world.level.Level.END || isKneeling()) {
+            return;
+        }
+        if (!isRaging() && leavesBreath(level) || level.getDragons().isEmpty()) {
+            return;
+        }
+        LivingEntity enemy = getTarget();
+        if (enemy == null || !enemy.isAlive() || flies(enemy) && !(enemy instanceof EnderDragon)) {
+            for (EnderDragon dragon : level.getDragons()) {
+                if (dragon.isAlive() && !dragon.isDeadOrDying() && gapTo(dragon) < THROW_RANGE && highTo(dragon) < 24.0D) {
+                    setTarget(dragon);
+                    enemy = dragon;
+                }
+            }
+        }
+        if (!mayStrike() || move() != Move.NONE || throwRest > 0 || isRaging() || enemy != null && enemy.isAlive() && gapTo(enemy) < 6.0D && Math.abs(highTo(enemy)) < 3.0D) {
+            return;
+        }
+        EndCrystal nearest = null;
+        for (EndCrystal crystal : level.getEntitiesOfClass(EndCrystal.class, getBoundingBox().inflate(80.0D, 70.0D, 80.0D))) {
+            // It flies in an arc, over the edge of the tower.
+            boolean free = level.clip(new net.minecraft.world.level.ClipContext(getEyePosition(), crystal.position().add(0.0D, 7.0D, 0.0D), net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, this)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
+            if (free && (nearest == null || distanceToSqr(crystal) < distanceToSqr(nearest))) {
+                nearest = crystal;
+            }
+        }
+        if (nearest != null) {
+            getNavigation().stop();
+            hurl(Move.THROW, nearest);
+        }
     }
 
     private float power() {
@@ -1606,7 +1757,7 @@ public class KratosEntity extends TamableAnimal {
             }
             enemy.setSecondsOnFire(2 + bladeLevel());
         }
-        if (!enemy.hurt(damageSources().mobAttack(this), power)) {
+        if (!hit(enemy, power)) {
             return;
         }
         anger(tickCount == blowAt ? 4 : 11); // one blow through five of them is still one blow
@@ -1623,7 +1774,9 @@ public class KratosEntity extends TamableAnimal {
         double back = strike.pushes() ? 0.45D : strike.lifts() ? 0.08D : 0.14D;
         double up = strike.lifts() ? 0.62D : strike.pushes() ? 0.18D : 0.05D;
         Vec3 speed = enemy.getDeltaMovement();
-        enemy.setDeltaMovement(speed.x * 0.2D + away.x * back * hold, strike.lifts() ? up * hold : speed.y + up * hold, speed.z * 0.2D + away.z * back * hold);
+        if (!(enemy instanceof EnderDragon)) {
+            enemy.setDeltaMovement(speed.x * 0.2D + away.x * back * hold, strike.lifts() ? up * hold : speed.y + up * hold, speed.z * 0.2D + away.z * back * hold);
+        }
         enemy.hasImpulse = true;
         if (level() instanceof ServerLevel level) {
             Vec3 spot = enemy.getBoundingBox().getCenter();
@@ -1731,7 +1884,7 @@ public class KratosEntity extends TamableAnimal {
         for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(spot, spot).inflate(wide, 2.0D, wide), this::mayHit)) {
             enemy.invulnerableTime = 0;
             enemy.setSecondsOnFire(4 + bladeLevel());
-            if (enemy.hurt(damageSources().mobAttack(this), power() * strike.power() * 0.6F)) {
+            if (hit(enemy, power() * strike.power() * 0.6F)) {
                 double hold = 1.0D - enemy.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
                 Vec3 speed = enemy.getDeltaMovement();
                 enemy.setDeltaMovement(speed.x, Math.max(speed.y, Math.min(0.46D, speed.y + 0.42D)) * hold, speed.z);
@@ -1780,7 +1933,11 @@ public class KratosEntity extends TamableAnimal {
         } else if (move == Move.REND && moveTick == 6) {
             wave(level, heading, 2.5F, 26.0F, 1.05D, 1.6F);
         } else if (move == Move.SOAR && moveTick == 7) {
-            wave(level, heading, 2.9F, 90.0F, 1.10D, 1.8F);
+            if (getTarget() != null && flies(getTarget()) && highTo(getTarget()) > 2.5D) {
+                ray(level, getTarget());
+            } else {
+                wave(level, heading, 2.9F, 90.0F, 1.10D, 1.8F);
+            }
         } else if (move == Move.GYRE && (moveTick == 7 || moveTick == 12)) {
             for (int i = 0; i < 6; i++) {
                 wave(level, heading + (moveTick == 7 ? 0.0F : 30.0F) + i * 60.0F, 1.9F, i % 2 == 0 ? 6.0F : -6.0F, 0.80D, 1.4F);
@@ -1827,7 +1984,7 @@ public class KratosEntity extends TamableAnimal {
         for (LivingEntity enemy : level.getEntitiesOfClass(LivingEntity.class, new AABB(spot, spot).inflate(wide, 2.0D, wide), this::mayHit)) {
             enemy.invulnerableTime = 0;
             freeze(enemy, 40);
-            if (enemy.hurt(damageSources().mobAttack(this), power() * strength * 0.6F) && enemy.isDeadOrDying()) {
+            if (hit(enemy, power() * strength * 0.6F) && enemy.isDeadOrDying()) {
                 slice(level, enemy);
             }
         }
@@ -2059,7 +2216,7 @@ public class KratosEntity extends TamableAnimal {
         enemy.invulnerableTime = 0;
         Doom.finishing = true;
         try {
-            enemy.hurt(damageSources().mobAttack(this), Math.max(power() * 4.0F, enemy.getHealth() * 6.0F));
+            hit(enemy, Math.max(power() * 4.0F, enemy.getHealth() * 6.0F));
         } finally {
             Doom.finishing = false;
         }
@@ -2216,6 +2373,7 @@ public class KratosEntity extends TamableAnimal {
                 tickHeading();
                 tickMove(level);
                 tickDoom(level);
+                tickDragon(level);
                 tickRage(level);
                 tickCalm();
             }
@@ -2284,11 +2442,11 @@ public class KratosEntity extends TamableAnimal {
      */
     public boolean breaksOut() {
         LivingEntity enemy = getTarget();
-        if (isRaging() || fury < FULL || enemy == null || !enemy.isAlive() || !mayStrike() || distanceTo(enemy) >= 9.0F || !(level() instanceof ServerLevel level)) {
+        if (isRaging() || fury < FULL || enemy == null || !enemy.isAlive() || !mayStrike() || (flies(enemy) ? gapTo(enemy) >= THROW_RANGE : distanceTo(enemy) >= 9.0F) || !(level() instanceof ServerLevel level)) {
             return false;
         }
         // Not over a single small one, and not before he has fought for ten seconds: unless it is going badly.
-        boolean trifle = enemiesWithin(10.0D).size() <= 1 && enemy.getHealth() <= 30.0F || fightingSince < 0 || tickCount - fightingSince < 200;
+        boolean trifle = !(enemy instanceof EnderDragon) && (enemiesWithin(10.0D).size() <= 1 && enemy.getHealth() <= 30.0F || fightingSince < 0 || tickCount - fightingSince < 200);
         if (trifle && getHealth() >= getMaxHealth() * 0.5F) {
             return false;
         }
@@ -2317,7 +2475,7 @@ public class KratosEntity extends TamableAnimal {
         for (LivingEntity enemy : enemiesWithin(5.0D)) {
             Vec3 away = enemy.position().subtract(position()).multiply(1.0D, 0.0D, 1.0D).normalize();
             double hold = 1.0D - enemy.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE);
-            enemy.hurt(damageSources().mobAttack(this), power() * 0.5F);
+            hit(enemy, power() * 0.5F);
             enemy.setDeltaMovement(away.x * 0.8D * hold, 0.36D * hold, away.z * 0.8D * hold);
             enemy.hurtMarked = true;
         }
@@ -2449,6 +2607,14 @@ public class KratosEntity extends TamableAnimal {
                 throat.remark(Voice.STRUCK, 1.0F);
             }
             return false;
+        }
+        if (source.getDirectEntity() instanceof net.minecraft.world.entity.AreaEffectCloud cloud && !level().isClientSide) { // the dragon's breath: out of it, the shortest way that has ground
+            float out = distanceToSqr(cloud) < 0.04D ? getYRot() : yawTo(cloud) + 180.0F;
+            for (float turn : new float[]{0.0F, 50.0F, -50.0F, 100.0F, -100.0F}) {
+                if (roll(out + turn)) {
+                    break;
+                }
+            }
         }
         boolean hurt = super.hurt(source, amount);
         if (hurt && !level().isClientSide && !isKneeling() && amount >= 2.0F) {

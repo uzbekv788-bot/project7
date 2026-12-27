@@ -53,6 +53,7 @@ public final class KratosMod {
     public static final RegistryObject<EntityType<KratosEntity>> KRATOS = ENTITIES.register("kratos",
             () -> EntityType.Builder.of(KratosEntity::new, MobCategory.MISC).sized(0.75F, 1.95F).fireImmune().clientTrackingRange(10).updateInterval(2).build("kratos"));
     public static final RegistryObject<Item> BLADES = ITEMS.register("blades_of_chaos", BladesItem::new);
+    public static final RegistryObject<Item> EGG = ITEMS.register("kratos_spawn_egg", KratosEggItem::new);
     public static final RegistryObject<ParticleType<SoulOptions>> SOUL = PARTICLES.register("soul", SoulOptions.Type::new);
     /** A ball of fire, and a small flame. */
     public static final RegistryObject<SimpleParticleType> BLAZE = PARTICLES.register("blaze", () -> new SimpleParticleType(true));
@@ -76,6 +77,8 @@ public final class KratosMod {
         bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
             if (event.getTabKey() == CreativeModeTabs.COMBAT) {
                 event.accept(BLADES);
+            } else if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+                event.accept(EGG);
             }
         });
         MinecraftForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> KratosCommand.register(event.getDispatcher()));

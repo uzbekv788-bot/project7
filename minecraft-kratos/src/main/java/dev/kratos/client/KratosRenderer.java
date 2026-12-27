@@ -498,7 +498,7 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             if (move == Move.SKADI) {
                 kratos.hookEnd = kratos.getPosition(partial).add(0.0D, 1.35D, 0.0D).add(kratos.skadi(100.0F));
             } else if (away && target != null) {
-                kratos.hookEnd = target.getPosition(partial).add(0.0D, target.getBbHeight() * 0.62D, 0.0D);
+                kratos.hookEnd = KratosEntity.mark(target, partial);
             } else if (away && since < move.release()) {
                 kratos.hookEnd = kratos.getPosition(partial).add(0.0D, 1.2D, 0.0D).add(Move.direction(Vec3.ZERO, yaw).scale(9.0D));
             }

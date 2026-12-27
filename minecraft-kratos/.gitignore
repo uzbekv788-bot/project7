@@ -5,3 +5,4 @@ run-client/
 voice/
 run-check/
 __pycache__/
+run-*

@@ -98,5 +98,9 @@
   "subtitles.kratos.choice": "Kratos: A choice from the gods is as useless as the gods themselves.",
   "subtitles.kratos.walk": "Kratos: I no longer walk with the gods.",
   "subtitles.kratos.shadow": "Kratos: I have lived in the shadow of the gods for long enough.",
-  "subtitles.kratos.stomached": "Kratos: I have stomached their betrayal for the last time!"
+  "subtitles.kratos.stomached": "Kratos: I have stomached their betrayal for the last time!",
+  "item.kratos.kratos_spawn_egg": "Kratos Spawn Egg",
+  "item.kratos.kratos_spawn_egg.hint": "Right-click a block: Kratos stands there. One for each player.",
+  "death.attack.kratos.blades": "%1$s fell to the Blades of Chaos",
+  "death.attack.kratos.blades.player": "%1$s fell to the Blades of Chaos"
 }

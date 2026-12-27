@@ -23,12 +23,12 @@ final class FollowGoal extends Goal {
     @Override
     public boolean canUse() {
         owner = kratos.getOwner();
-        return owner != null && !owner.isSpectator() && !kratos.isStaying() && kratos.distanceTo(owner) > 5.0F;
+        return owner != null && !owner.isSpectator() && !kratos.isStaying() && !kratos.flees() && kratos.distanceTo(owner) > 5.0F;
     }
 
     @Override
     public boolean canContinueToUse() {
-        return owner != null && owner.isAlive() && !kratos.isStaying() && kratos.distanceTo(owner) > 2.8F;
+        return owner != null && owner.isAlive() && !kratos.isStaying() && !kratos.flees() && kratos.distanceTo(owner) > 2.8F;
     }
 
     @Override

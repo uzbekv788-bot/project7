@@ -1,6 +1,7 @@
 package dev.kratos.entity;
 
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.Creeper;
@@ -67,6 +68,7 @@ final class BladeGoal extends Goal {
     /** When he has gone too far, he goes back until then, or until he is so near the owner again. */
     private int homeward;
     private int nextFall;
+    private int nextRay;
     private static final double NEAR = 22.0D;
     private LivingEntity target;
     private Move[] combo = {};
@@ -85,7 +87,7 @@ final class BladeGoal extends Goal {
     @Override
     public boolean canUse() {
         target = kratos.getTarget();
-        if (kratos.tickCount < homeward && astray() > NEAR) {
+        if (kratos.flees() || kratos.tickCount < homeward && astray() > NEAR) {
             return false;
         }
         return target != null && target.isAlive() && !kratos.isKneeling() && !kratos.isFriend(target);
@@ -95,7 +97,7 @@ final class BladeGoal extends Goal {
     public boolean canContinueToUse() {
         if (!canUse()) {
             // The nearest of the others, at once, so that the blades do not have to stop.
-            LivingEntity other = kratos.isKneeling() ? null : best(kratos.reach() + 2.5D);
+            LivingEntity other = kratos.isKneeling() || kratos.flees() ? null : best(kratos.reach() + 2.5D);
             if (other == null) {
                 return false;
             }
@@ -103,6 +105,9 @@ final class BladeGoal extends Goal {
             target = other;
         }
         boolean tooFar = kratos.isStaying() ? target.position().distanceTo(kratos.post()) > KratosEntity.WATCH + 4.0F : astray() > KratosEntity.SIGHT + 1.0D && kratos.mayStrike();
+        if (target instanceof EnderDragon) {
+            return true; // wherever it goes
+        }
         if (tooFar && !kratos.isStaying()) {
             homeward = kratos.tickCount + 100; // whoever wants to fight him has to come along
         }
@@ -212,9 +217,13 @@ final class BladeGoal extends Goal {
         foughtAt = kratos.tickCount;
         boolean seen = kratos.hasLineOfSight(target);
         unseen = seen ? 0 : unseen + 1;
-        double gap = kratos.distanceTo(target) - target.getBbWidth() / 2.0F;
+        double gap = kratos.gapTo(target);
         double reach = kratos.reach();
-        double high = target.getY() - kratos.getY();
+        double high = kratos.highTo(target);
+        if (target instanceof EnderDragon && (gap > KratosEntity.THROW_RANGE + 8.0D || target.isDeadOrDying())) {
+            kratos.setTarget(null); // it comes back by itself
+            return;
+        }
         Move move = kratos.move();
         if (move != Move.NONE && !kratos.mayStrike()) {
             // In the middle of it: he steps into the light swings, as long as he is not too close already.
@@ -275,6 +284,13 @@ final class BladeGoal extends Goal {
 
     /** In his rage: whoever is near is cut down, and to the others he leaps. */
     private void sword(double gap, double high, boolean seen) {
+        if (seen && KratosEntity.flies(target) && high > 2.6D && gap < 26.0D && kratos.tickCount >= nextRay) {
+            nextRay = kratos.tickCount + 24;
+            kratos.getNavigation().stop();
+            step = combo.length;
+            begin(Move.SOAR);
+            return;
+        }
         if (seen && gap < 3.4D && Math.abs(high) < 2.6D) {
             kratos.getNavigation().stop();
             if (!busy()) {
@@ -338,7 +354,7 @@ final class BladeGoal extends Goal {
         if (gap < nearest - 0.4D) {
             nearest = gap;
             vain = 0;
-        } else if (++vain > 110) {
+        } else if (++vain > 110 && !(target instanceof EnderDragon)) {
             kratos.leaveAlone(target);
             return;
         }
@@ -425,7 +441,7 @@ final class BladeGoal extends Goal {
             }
             return;
         }
-        if (kratos.canThrow() && (busy() ? gap > 9.0D : gap > 4.2D) && gap < KratosEntity.THROW_RANGE || Math.abs(high) > 1.8D && kratos.canThrow()) {
+        if (kratos.canThrow() && (busy() ? gap > 9.0D : gap > 4.2D) && gap < KratosEntity.THROW_RANGE || Math.abs(high) > 1.8D && kratos.canThrow() && gap < KratosEntity.THROW_RANGE + 8.0D) {
             idle = 0;
             vain = 0;
             nearest = Double.MAX_VALUE;

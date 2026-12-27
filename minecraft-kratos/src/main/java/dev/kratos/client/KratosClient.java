@@ -19,6 +19,11 @@ public final class KratosClient {
     }
 
     @SubscribeEvent
+    public static void onColours(net.minecraftforge.client.event.RegisterColorHandlersEvent.Item event) {
+        event.register(dev.kratos.KratosEggItem::colour, KratosMod.EGG.get());
+    }
+
+    @SubscribeEvent
     public static void onModels(ModelEvent.RegisterAdditional event) {
         event.register(Smithy.LINK);
     }

@@ -98,5 +98,9 @@
   "subtitles.kratos.choice": "Кратос: Выбор, данный богами, так же бесполезен, как и сами боги.",
   "subtitles.kratos.walk": "Кратос: Я больше не иду рядом с богами.",
   "subtitles.kratos.shadow": "Кратос: Я достаточно долго жил в тени богов.",
-  "subtitles.kratos.stomached": "Кратос: Я терпел их предательство в последний раз!"
+  "subtitles.kratos.stomached": "Кратос: Я терпел их предательство в последний раз!",
+  "item.kratos.kratos_spawn_egg": "Яйцо призыва Кратоса",
+  "item.kratos.kratos_spawn_egg.hint": "ПКМ по блоку: Кратос встанет там. У каждого игрока он один.",
+  "death.attack.kratos.blades": "%1$s: погибель от клинков Хаоса",
+  "death.attack.kratos.blades.player": "%1$s: погибель от клинков Хаоса"
 }
