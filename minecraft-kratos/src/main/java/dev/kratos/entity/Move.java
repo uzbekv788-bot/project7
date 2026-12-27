@@ -316,11 +316,14 @@ public enum Move {
             "0 28 0 0 0 0 4.5 0 -8 0 7 0; 4 -6 0 0 0 0 5.4 0 -9 0 10 0; 6.5 40 0 0 0 0 1.2 0 -11 3 -5 5; 12 34 0 0 0 0 .6 0 -13 4 -7 6; 18 14 0 0 0 0 1.4 0 -6 5 6 6; 23 30 0 0 0 0 6.4 0 -8 0 7 0; 60 24 0 0 0 0 5 0 -8 0 7 0"),
     /** He stands on it as on a chariot, the chains for reins. */
     RIDE(400, 400, "0 0 -10 -1; 400 0 -10 -1", null,
-            "0 30 0 0 0 0 6.2 0 -8 0 7 0; 8 20 0 0 0 0 4.4 0 -8 0 7 0; 26 25 8 0 0 0 5.2 0 -8 0 7 0; 44 17 -8 0 0 0 4.2 0 -8 0 7 0; 62 25 8 0 0 0 5.2 0 -8 0 7 0; 80 17 -8 0 0 0 4.2 0 -8 0 7 0; 98 24 6 0 0 0 5 0 -8 0 7 0; 400 20 0 0 0 0 4.6 0 -8 0 7 0"),
-    /** The Blade of Olympus over his head in both hands, and down with it into the neck; then he holds on to it until they are on the ground. */
+            "0 34 0 0 0 0 7.4 0 -9 0 8 0; 4 39 12 9 0 0 8.4 0 -9 0 8 0; 9 33 -12 -10 0 0 7.2 0 -9 0 8 0; 14 38 12 8 0 0 8 0 -9 0 8 0; 20 28 -6 -4 0 0 6 0 -9 0 8 0; 26 22 0 0 0 0 4.8 0 -8 0 7 0; 32 35 10 8 0 0 7.4 0 -9 0 8 0; 38 32 -11 -8 0 0 7 0 -9 0 8 0; 44 36 10 7 0 0 7.6 0 -9 0 8 0; 52 27 -5 -3 0 0 5.8 0 -8 0 7 0; 62 20 0 0 0 0 4.4 0 -8 0 7 0; 70 33 9 7 0 0 7 0 -9 0 8 0; 77 30 -9 -6 0 0 6.6 0 -9 0 8 0; 86 22 0 0 0 0 4.8 0 -8 0 7 0; 98 24 0 0 0 0 5 0 -8 0 7 0; 400 22 0 0 0 0 4.8 0 -8 0 7 0"),
+    /** Bent low, hand over hand along the chains, one foot before the other on a neck that is not still for a moment. */
+    TREAD(60, 60, "0 0 -10 -1; 60 0 -10 -1", null,
+            "0 24 0 0 0 0 5 0 -8 0 7 0; 3 33 9 4 0 0 5.8 0 -2 3.4 1 0; 6 30 4 0 0 0 6.4 0 7 0 -8 0; 9 34 -9 -4 0 0 5.8 0 1 0 -2 3.4; 12 30 -4 0 0 0 6.4 0 -8 0 7 0; 15 34 10 5 0 0 6.4 0 -2 3.4 1 0; 18 38 0 0 0 0 8.6 0 7 0 -8 0; 21 34 -10 -5 0 0 6.4 0 1 0 -2 3.4; 24 30 -4 0 0 0 6.2 0 -8 0 7 0; 27 33 8 3 0 0 5.8 0 -2 3.4 1 0; 30 28 0 0 0 0 5.4 0 6 0 -8 0; 34 22 0 0 0 0 4.6 0 6 0 -8 0; 60 20 0 0 0 0 4.4 0 6 0 -8 0"),
+    /** The Blade of Olympus over his head in both hands, and down with it into the skull; then he holds on to it until they are on the ground. */
     SLAY(200, 200, "0 2 -80 -1; 200 2 -80 -1", null,
-            "0 20 0 0 0 0 4.6 0 -8 0 7 0; 6 4 0 0 0 0 2.4 0 -8 0 7 0; 12 -18 0 0 0 0 1.2 0 -8 0 7 0; 14.4 0 0 0 0 0 2.2 0 -8 0 7 0; 16 34 0 0 0 0 5.6 0 -10 0 7 0; 18.5 41 0 0 0 0 6.6 0 -10 0 7 0; 28 32 0 0 0 0 5.6 0 -10 0 7 0; 40 38 0 0 0 0 6.6 0 -10 0 7 0; 66 42 0 0 0 0 7.4 0 -10 0 7 0; 70 54 0 0 0 0 9.4 0 -10 0 7 0; 82 38 0 0 0 0 7.2 0 -10 0 7 0; 200 36 0 0 0 0 7 0 -10 0 7 0"),
-    /** He tears it out, walks over the neck on to the head, and holds it up while the dragon goes up in light under him. */
+            "0 20 0 0 0 0 4.6 0 6 0 -8 0; 3 12 0 0 0 0 3.4 0 -1 2 -1 0; 6 4 0 0 0 0 2.4 0 -8 0 7 0; 12 -18 0 0 0 0 1.2 0 -8 0 7 0; 14.4 0 0 0 0 0 2.2 0 -8 0 7 0; 16 34 0 0 0 0 5.6 0 -10 0 7 0; 18.5 41 0 0 0 0 6.6 0 -10 0 7 0; 28 32 0 0 0 0 5.6 0 -10 0 7 0; 40 38 0 0 0 0 6.6 0 -10 0 7 0; 66 42 0 0 0 0 7.4 0 -10 0 7 0; 70 54 0 0 0 0 9.4 0 -10 0 7 0; 82 38 0 0 0 0 7.2 0 -10 0 7 0; 200 36 0 0 0 0 7 0 -10 0 7 0"),
+    /** He tears it out, steps on to the head, and holds it up while the dragon goes up in light under him. */
     REIGN(110, 110, "0 2 -80 -1; 14 2 60 -1; 17 4 90 -1; 21 4 116 -1; 26 6 104 -1; 84 8 100 -1; 94 24 30 -.9; 104 40 10 -.7; 110 40 10 -.7", null,
             "0 36 0 0 0 0 7 0 -10 0 7 0; 5 42 0 0 0 0 7.4 0 -10 0 7 0; 9 18 0 0 0 0 3.8 0 -10 0 7 0; 13 -4 0 0 0 0 1.4 0 -8 0 7 0; 21 -12 4 0 0 0 1.0 0 -6 0 6 0; 34 -14 4 0 0 0 1.0 0 -7 0 6.5 0; 84 -12 4 0 0 0 1.0 0 -7 0 6.5 0; 94 14 8 0 0 0 3.2 0 -7 0 7 0; 104 24 6 0 0 0 4.2 0 -7 0 6 0; 110 28 6 0 0 0 4.5 0 -7 0 6 0"),
     /**
@@ -622,8 +625,9 @@ public enum Move {
         private static final float[] DIVE = {0.05F, -0.36F, 0.86F, -84.0F};
         /** Into the diamond, that is as high as his hips: the blow first, and then he throws his weight upon it. It goes in up to the guard. */
         private static final Track BLOCK = Track.of(4, "0 .05 -.36 .86 -84; 1.6 .05 1.20 .95 -70; 3.2 .04 2.24 .30 -56; 4.0 .04 2.12 .42 -60; 5 .03 1.80 .575 -62; 6.5 .03 1.72 .618 -62; 13 .03 1.75 .602 -62; 16.5 .03 1.50 .734 -62; 19 .03 1.46 .756 -62; 27 .03 1.48 .745 -62; 192 .03 1.48 .745 -62");
-        /** Into the neck of the dragon. */
-        private static final Track NECK = Track.of(4, "0 .06 1.30 .52 -40; 6 .05 1.95 .42 -58; 10 .04 2.30 .24 -66; 13.4 .04 2.38 .18 -68; 14.8 .03 1.86 .52 -70; 16 .03 1.10 .80 -70; 17.6 .03 .98 .843 -70; 30 .03 1.05 .818 -70; 66 .03 1.02 .829 -70; 70 .03 .94 .858 -70; 82 .03 1.04 .821 -70; 200 .03 1.04 .821 -70");
+        /** Into the skull of the dragon, steeper and nearer than into the ground; and out of it again. */
+        private static final Track SKULL = Track.of(4, "0 .06 1.30 .45 -40; 6 .05 1.95 .36 -62; 10 .04 2.30 .20 -72; 13.4 .04 2.38 .16 -74; 14.8 .03 1.86 .416 -74; 16 .03 1.16 .617 -74; 17.6 .03 1.00 .663 -74; 30 .03 1.06 .646 -74; 66 .03 1.03 .654 -74; 70 .03 .96 .674 -74; 82 .03 1.06 .646 -74; 200 .03 1.06 .646 -74");
+        private static final Track FREED = Track.of(4, "0 .03 1.06 .646 -74; 5 .03 .97 .671 -74; 8 .03 1.45 .534 -74; 10.5 .03 1.95 .390 -74; 12.5 .04 2.20 .318 -76; 15 .05 2.14 .50 -20; 18 .05 2.18 .26 62; 21 .05 2.22 .04 112; 110 .05 2.22 .04 112");
         /** Into the ground, and out of it again. */
         private static final Track GROUND = Track.of(4, "0 .05 -.36 .86 -84; 1.6 .05 1.20 .95 -76; 3.2 .04 2.30 .30 -66; 4.0 .04 2.05 .45 -70; 5 .03 1.16 .778 -70; 6.5 .03 1.04 .821 -70; 26 .03 1.07 .811 -70; 28 .03 1.00 .836 -70; 68 .03 1.07 .811 -70; 73 .03 .98 .843 -70; 76 .03 1.45 .672 -70; 78.5 .03 1.92 .501 -70; 80.5 .04 2.16 .40 -70; 83 .05 2.10 .52 -20; 86 .05 2.18 .26 62; 89 .05 2.22 .04 112; 172 .05 2.22 .04 112");
     }
@@ -641,10 +645,10 @@ public enum Move {
     /** The sword while he dives with it, and while it is driven in; there may be a block of diamond in its way at first. */
     public static float[] plant(Move move, float tick, boolean block) {
         if (move == SLAY) {
-            return Plant.NECK.at(tick);
+            return Plant.SKULL.at(tick);
         }
         if (move == REIGN) {
-            return Plant.GROUND.at(tick + 68.0F);
+            return Plant.FREED.at(tick);
         }
         return move != LAND ? Plant.DIVE : (block && tick < BURST ? Plant.BLOCK : Plant.GROUND).at(tick);
     }

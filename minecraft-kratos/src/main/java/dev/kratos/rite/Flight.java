@@ -9,13 +9,15 @@ import net.minecraft.world.phys.Vec3;
  * way it looks, and where on it he stands. The middle is that of the portal; the towers stand round it in a circle, 36 degrees apart.
  */
 public final class Flight {
-    /** The clock: it comes over him, the chains fly, they hold, he is up there, the weaving ends, he draws the sword, it goes in, the dragon falls, it hits the ground, it dies, he has said it, he is down, and it is over. */
-    public static final int THROWS = 14, HOLDS = 19, MOUNTED = 40, OUT = 138, DRAWS = 152, STABS = 168, FALLS = 188, CRASH = 221, DIES = 237, SPEAKS = 259, LEAVES = 346, DOWN = 359, END = 390;
+    /** The clock: it comes over him, the chains fly, they hold, he is up there, the weaving ends and he goes along its neck, he draws the sword, it goes in, the dragon falls, it hits the ground, it dies, he has said it, he is down, and it is over. */
+    public static final int THROWS = 14, HOLDS = 19, MOUNTED = 40, OUT = 138, DRAWS = 172, STABS = 188, FALLS = 208, CRASH = 241, DIES = 257, SPEAKS = 279, LEAVES = 366, DOWN = 379, END = 410;
     /** The circle of the towers. */
     private static final double CIRCLE = 42.0D;
     /** From the middle of the dragon to that of its head, and where he stands on its back and on its head; as the picture of it is built. */
     private static final double BACK = 1.75D, BELLY = 1.70D;
     public static final double HEAD = 5.95D, BACK_UP = 3.02D, HEAD_UP = 2.35D;
+    /** The end of its neck, right behind the head: from there he strikes. */
+    private static final double NAPE = 5.30D, NAPE_UP = 2.35D;
     /** Behind the pillar in the middle it comes to rest: the head on the edge of the portal. */
     private static final double RESTS = 3.4D + HEAD;
 
@@ -52,7 +54,7 @@ public final class Flight {
             times.add(48.0D + (OUT - 48.0D) * u);
             places.add(weave(end - side * 108.0F * (float) (1.0D - u), middle.y + 17.0D + 4.0D * Math.sin(u * 7.0D)));
         }
-        double[][] in = {{150, 35, 9, 22}, {162, 29, 7, 28.5}, {174, 24, 4, 33}, {FALLS, 19.5, 1.5, 34.5}};
+        double[][] in = {{152, 36, 11, 21}, {168, 31, 10, 26}, {188, 25, 6, 32}, {FALLS, 19.5, 1.5, 34.5}};
         for (double[] each : in) {
             times.add(each[0]);
             places.add(round(end + side * (float) each[2], each[1], each[3]));
@@ -100,8 +102,33 @@ public final class Flight {
         return (float) Math.toDegrees(Mth.atan2(-way.x, way.z));
     }
 
+    /** How hard it fights against the chains, from 0 to 1: in fits, the first of them is the worst. */
+    public static double fights(double t) {
+        double first = smooth((t - HOLDS) / 4.0D) * (1.0D - smooth((t - 52.0D) / 10.0D)), second = 0.70D * smooth((t - 66.0D) / 5.0D) * (1.0D - smooth((t - 92.0D) / 8.0D));
+        double third = 0.55D * smooth((t - 106.0D) / 5.0D) * (1.0D - smooth((t - 124.0D) / 8.0D)), neck = 0.42D * smooth((t - OUT) / 6.0D) * (1.0D - smooth((t - DRAWS + 4.0D) / 8.0D));
+        double hit = 0.85D * smooth((t - STABS) / 2.0D) * (1.0D - smooth((t - STABS - 6.0D) / 14.0D));
+        return Math.max(Math.max(first, second), Math.max(Math.max(third, neck), hit));
+    }
+
+    /** So far it throws its head round, in degrees. What the neck does with it the picture of it knows. */
+    private static double throwsHead(double t) {
+        double slow = t > OUT - 4 && t < STABS ? 19.0D : 13.0D;
+        return 17.0D * fights(t) * Math.sin(Math.PI * 2.0D * (t - HOLDS) / slow);
+    }
+
     /** Where the dragon is. */
     public Vec3 dragon(double t) {
+        double fights = t < FALLS ? fights(t) : 0.0D;
+        Vec3 at = base(t);
+        if (fights <= 0.0D) {
+            return at;
+        }
+        Vec3 way = way(base(t, 0.8D)), right = new Vec3(-way.z, 0.0D, way.x);
+        return at.add(right.scale(0.8D * fights * Math.sin(Math.PI * 2.0D * (t - HOLDS) / 13.0D + 1.0D))).add(0.0D, 0.6D * fights * Math.sin(Math.PI * 2.0D * (t - HOLDS) / 17.0D), 0.0D);
+    }
+
+    /** Without its fits. */
+    private Vec3 base(double t) {
         if (t >= CRASH) {
             double since = t - CRASH;
             return last.add(0.0D, 0.55D * Math.exp(-since * 0.35D) * Math.abs(Math.sin(since * 0.55D)), 0.0D);
@@ -132,21 +159,32 @@ public final class Flight {
         return a.scale(2.0D * u3 - 3.0D * u2 + 1.0D).add(out.scale(u3 - 2.0D * u2 + u)).add(b.scale(-2.0D * u3 + 3.0D * u2)).add(in.scale(u3 - u2));
     }
 
+    /** Which way it goes there. */
+    private float base(double t, double near) {
+        Vec3 way = base(t + near).subtract(base(t - near));
+        return way.horizontalDistance() < 0.05D ? yaw : yaw(way);
+    }
+
     /** Which way it looks, as men count it; a dragon counts the other way round. */
     public float yaw(double t) {
         float in = yaw(inwards);
         if (t >= FALLS) {
             return in;
         }
-        Vec3 way = dragon(t + 0.8D).subtract(dragon(t - 0.8D));
-        float now = way.horizontalDistance() < 0.05D ? yaw : yaw(way);
+        float now = base(t, 0.8D);
         if (t < 10.0D) {
             now = yaw + Mth.wrapDegrees(now - yaw) * (float) smooth(t / 10.0D);
         }
-        return now + Mth.wrapDegrees(in - now) * (float) smooth((t - FALLS + 16.0D) / 16.0D);
+        return now + Mth.wrapDegrees(in - now) * (float) smooth((t - FALLS + 16.0D) / 16.0D) + (float) throwsHead(t);
     }
 
-    /** How far he has gone over the neck, on to its head. */
+    /** How far he has gone along the neck, up to its head. */
+    public static double climbs(double t) {
+        double u = Mth.clamp((t - OUT - 1.0D) / (DRAWS - OUT - 4.0D), 0.0D, 1.0D);
+        return 0.35D * smooth(u) + 0.65D * u; // step by step, and not as on ice
+    }
+
+    /** How far he has gone from there on to the head itself, when it lies on the ground. */
     public static double walks(double t) {
         return smooth((t - DIES - 13.0D) / 12.0D);
     }
@@ -158,7 +196,10 @@ public final class Flight {
 
     /** How much it rises in that tick, as far as one is to see it in its neck and its back. */
     public double rises(double t) {
-        return Mth.clamp((dragon(t).y - dragon(t - 1.0D).y) * 0.34D, -0.42D, 0.30D);
+        double fit = t < FALLS ? 0.34D * fights(t) * Math.cos(Math.PI * 2.0D * (t - HOLDS) / 11.0D) : 0.0D;
+        double hit = t > STABS && t <= STABS + 5 ? -0.55D : t > STABS + 7 && t <= STABS + 13 ? 0.38D : 0.0D; // the blow drives its head down
+        double level = t > CRASH ? 0.0D : 1.0D - smooth((t - CRASH + 19.0D) / 8.0D); // before it hits the ground it lies flat in the air: it falls on its belly, not on its nose
+        return Mth.clamp((base(t).y - base(t - 1.0D).y) * 0.34D, -0.42D, 0.30D) * level + fit + hit;
     }
 
     /** A place on it, so far ahead of its middle and so high above it: as its picture is turned, which is a little behind the times. */
@@ -173,6 +214,12 @@ public final class Flight {
         return dragon(t).add(way.scale(ahead * Math.cos(tilt) - high * Math.sin(tilt))).add(0.0D, ahead * Math.sin(tilt) + high * Math.cos(tilt), 0.0D).add(right.scale(aside));
     }
 
+    /** Where he would stand if it held still. */
+    public Vec3 stand(double t) {
+        double climbs = climbs(t), walks = walks(t);
+        return on(t, Mth.lerp(walks, Mth.lerp(climbs, BACK, NAPE), HEAD), Mth.lerp(walks, Mth.lerp(climbs, BACK_UP, NAPE_UP), HEAD_UP));
+    }
+
     /** Where he stands. */
     public Vec3 seat(double t) {
         if (t <= HOLDS) {
@@ -182,9 +229,7 @@ public final class Flight {
             double u = (t - HOLDS) / (MOUNTED - HOLDS), part = u * u * (2.0D - u);
             return his.lerp(on(t, BACK, BACK_UP), part).add(0.0D, 2.2D * Math.sin(Math.PI * u) * (1.0D - 0.4D * u), 0.0D);
         }
-        double walks = walks(t);
-        Vec3 at = on(t, Mth.lerp(walks, BACK, HEAD), Mth.lerp(walks, BACK_UP, HEAD_UP));
-        at = at.add(0.0D, 0.45D * Math.sin(Math.PI * walks), 0.0D);
+        Vec3 at = stand(t);
         if (t > LEAVES) {
             double u = Math.min(1.0D, (t - LEAVES) / (DOWN - LEAVES));
             at = at.lerp(down(), u).add(0.0D, 2.4D * Math.sin(Math.PI * u), 0.0D);
@@ -207,9 +252,8 @@ public final class Flight {
         return yaw(t - 7.0D);
     }
 
-    /** Where his blades are in its neck, one on each side of it. */
-    public Vec3 bites(double t, int hand) {
-        Vec3 way = way(yaw(t - 7.0D)), right = new Vec3(-way.z, 0.0D, way.x);
-        return on(t, 4.35D, 2.35D).add(right.scale(0.30D * hand));
+    /** About where its head is, and the hole in it. Whoever wants to know it exactly has to look at the picture. */
+    public Vec3 skull(double t) {
+        return on(t, HEAD + 0.25D, HEAD_UP - 0.1D);
     }
 }

@@ -124,7 +124,7 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             KratosEntity.Blade blade = kratos.blade(hand, now);
             float out = 0.0F;
             Dragonride ride = Dragonride.of(kratos);
-            if (ride != null && (kratos.clientMove == Move.MOUNT || kratos.clientMove == Move.RIDE)) {
+            if (ride != null && (kratos.clientMove == Move.MOUNT || kratos.clientMove == Move.RIDE || kratos.clientMove == Move.TREAD)) {
                 rein(kratos, hand, ride, partial, pose, buffers, origin, held, wrist);
                 out = 1.0F;
             } else if (hooks && (hand == Move.RIGHT_HAND || kratos.clientMove == Move.ZIP)) {
@@ -447,12 +447,12 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         return Math.min(1.0F, length * gone / 5.0F);
     }
 
-    /** One of the blades is in the neck of the dragon, and the chain goes from it into his fist. */
+    /** One of the blades is in the head of the dragon, and the chain goes from it into his fist. */
     private void rein(KratosEntity kratos, int hand, Dragonride ride, float partial, PoseStack pose, MultiBufferSource buffers, Vec3 origin, Held held, Vector3f wrist) {
         double t = ride.clock(partial);
         float gone = (float) Mth.clamp((t - dev.kratos.rite.Flight.THROWS - 0.6D) / (dev.kratos.rite.Flight.HOLDS - dev.kratos.rite.Flight.THROWS - 0.6D), 0.0D, 1.0D), sticks = Move.smooth((float) (t - dev.kratos.rite.Flight.HOLDS + 1.0D) / 2.5F);
         Vec3 ahead = dev.kratos.rite.Flight.way(ride.flight.yaw(t - 7.0D));
-        Vector3f bite = ride.flight.bites(t, hand).subtract(origin).toVector3f(), way = new Vector3f(bite).sub(wrist);
+        Vector3f bite = ride.bite(hand, partial).subtract(origin).toVector3f(), way = new Vector3f(bite).sub(wrist);
         float length = Math.max(0.2F, way.length());
         way.div(length);
         Vector3f into = new Vector3f((float) ahead.x * 0.45F, -0.89F, (float) ahead.z * 0.45F).normalize();
@@ -464,7 +464,7 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         Smithy.blade(pose, buffers, origin, at, facing, 0.9F * free);
         Vector3f pommel = Smithy.pommel(at, facing), side = new Vector3f(way).cross(0.0F, 1.0F, 0.0F).normalize(), up = new Vector3f(side).cross(way);
         Vector3f[] line = new Vector3f[LINE * 2];
-        float wave = 0.16F * (1.0F - sticks), hangs = Mth.lerp(sticks, 0.20F, kratos.clientMove == Move.RIDE ? 0.16F + 0.05F * Mth.sin((float) t * 0.5F + hand) : 0.04F);
+        float wave = 0.16F * (1.0F - sticks), hangs = Mth.lerp(sticks, 0.20F, kratos.clientMove == Move.MOUNT ? 0.04F : (0.14F + 0.05F * Mth.sin((float) t * 0.5F + hand)) * (1.0F - 0.8F * (float) dev.kratos.rite.Flight.fights(t)));
         for (int i = 0; i < line.length; i++) {
             float u = i / (line.length - 1.0F), fade = 4.0F * u * (1.0F - u), turn = u * length * 1.9F - (float) t * 1.5F;
             line[i] = new Vector3f(wrist).lerp(pommel, u).add(new Vector3f(side).mul(Mth.cos(turn) * wave * fade)).add(new Vector3f(up).mul(Mth.sin(turn) * wave * fade)).add(0.0F, -hangs * fade, 0.0F);

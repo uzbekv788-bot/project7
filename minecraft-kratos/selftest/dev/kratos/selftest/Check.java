@@ -74,7 +74,7 @@ public final class Check {
                 altar();
                 altarAtHome();
                 worlds();
-            } else if ("dragonend".equals(System.getenv("KCHECK_ONLY"))) {
+            } else if (String.valueOf(System.getenv("KCHECK_ONLY")).startsWith("dragonend")) {
                 dragonEnd();
             } else if ("dragon".equals(System.getenv("KCHECK_ONLY"))) {
                 dragon();
@@ -1119,7 +1119,11 @@ public final class Check {
                 var dragon = it[0] = dragons.get(0);
                 KratosMod.LOG.info("KCHECK the last blow, the dragon at {} in {}", dragon.position(), dragon.getPhaseManager().getCurrentPhase().getPhase());
                 dragon.setHealth(6.0F);
-                kratos.finish(dragon);
+                if ("dragonendown".equals(System.getenv("KCHECK_ONLY"))) { // his owner has shot it: the end belongs to him all the same
+                    dragon.hurt(dragon.head, end.damageSources().playerAttack(owner), 60.0F);
+                } else {
+                    kratos.finish(dragon);
+                }
                 if (!dragon.isAlive() || dragon.getPhaseManager().getCurrentPhase().getPhase() == net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase.DYING) {
                     throw new IllegalStateException("it has died at once");
                 }

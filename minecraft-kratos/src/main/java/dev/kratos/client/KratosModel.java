@@ -107,7 +107,9 @@ final class KratosModel extends EntityModel<KratosEntity> {
         float[] ahead = {motion.follow(pose[RIGHT_Z], rate), motion.follow(pose[LEFT_Z], rate)};
         float[] up = {motion.follow(pose[RIGHT_Y], rate), motion.follow(pose[LEFT_Y], rate)};
         boolean loose = air > 0.8F || Math.abs(turning) > 13.0F || Math.abs(Mth.wrapDegrees(pose[FLIP])) > 4.0F || down > 0.02F;
-        legs(kratos, motion, yaw, ahead, up, wide, low, loose, Math.max(busy, 1.0F - Move.smooth((speed - 0.12F) / 0.25F)));
+        // A foot stays on its spot of the ground; but not when the ground flies away under him, or he falls out of the sky.
+        boolean carried = kratos.clientMove == Move.FALL || kratos.clientMove == Move.LAND && now - kratos.clientStart < 6.0F || Dragonride.of(kratos) != null && kratos.clientMove != Move.NONE;
+        legs(kratos, motion, yaw, ahead, up, wide, low, loose, carried ? 0.0F : Math.max(busy, 1.0F - Move.smooth((speed - 0.12F) / 0.25F)));
 
         for (int hand = 1; hand >= -1; hand -= 2) {
             arm(kratos, motion, hand, now, yaw, walk, speed, drawn, down, breath, busy);

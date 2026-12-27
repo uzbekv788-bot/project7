@@ -87,4 +87,5 @@
 - Последний удар перехватывает `entity/Doom.java`, дальше всё ведёт `rite/Dragonfall.java`. Работает и когда последним попал хозяин, если Кратос рядом.
 - Путь полёта считает `rite/Flight.java`, он один и тот же у сервера и у клиента. Часы: THROWS, HOLDS, MOUNTED, OUT, DRAWS, STABS, FALLS, CRASH, DIES, SPEAKS, LEAVES, DOWN, END.
 - Клиент: `client/Dragonride.java` ставит обоих на место, `client/Riding.java` камера, `client/Glare.java` небо и лучи. Общая основа катсцен: `client/Curtain.java`, призыв: `client/Returning.java`.
-- Проверки: `KCHECK_ONLY=dragonend` (только финал), `KCHECK_ONLY=dragon` (весь бой). Съёмка: `FILM_PART=dragonend`.
+- Дракон вырывается: `Flight.fights`. Меч вонзается в голову, туда Кратос идёт по шее (`Move.TREAD`); где шея и голова на самом деле, считает `Dragonride.bones` так же, как рисует игра.
+- Проверки: `KCHECK_ONLY=dragonend` (только финал), `dragonendown` (последний удар наносит хозяин), `KCHECK_ONLY=dragon` (весь бой). Съёмка: `FILM_PART=dragonend`.

@@ -120,7 +120,7 @@ final class Grasp {
     /** The chains that are in the dragon, in both his fists: his arms go towards them, and up there he holds them like reins. */
     static void reins(KratosModel model, KratosEntity kratos, float now, float yaw, float partial) {
         Dragonride ride = Dragonride.of(kratos);
-        if (ride == null || kratos.clientMove != Move.MOUNT && kratos.clientMove != Move.RIDE) {
+        if (ride == null || kratos.clientMove != Move.MOUNT && kratos.clientMove != Move.RIDE && kratos.clientMove != Move.TREAD) {
             return;
         }
         float since = now - kratos.clientStart;
@@ -128,15 +128,15 @@ final class Grasp {
         figure.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
         figure.scale(-KratosEntity.SIZE, -KratosEntity.SIZE, KratosEntity.SIZE);
         figure.translate(0.0F, -1.501F, 0.0F);
-        float up = kratos.clientMove == Move.RIDE ? 1.0F : Move.smooth((since - 18.0F) / 6.0F);
-        double t = ride.clock(partial);
+        float up = kratos.clientMove != Move.MOUNT ? 1.0F : Move.smooth((since - 18.0F) / 6.0F);
+        float fights = (float) dev.kratos.rite.Flight.fights(ride.clock(partial));
         Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(now));
         for (int hand = -1; hand <= 1; hand += 2) {
-            Vec3 shoulder = new Vec3(0.0D, 1.42D, 0.0D), to = ride.flight.bites(t, hand).subtract(ride.flight.seat(t)).subtract(shoulder).normalize().scale(0.74D).add(shoulder);
+            Vec3 shoulder = new Vec3(0.0D, 1.42D, 0.0D), to = ride.bite(hand, partial).subtract(kratos.getPosition(partial)).subtract(shoulder).normalize().scale(0.74D).add(shoulder);
             Vector3f far = to.toVector3f().add((float) -ahead.z * 0.12F * hand, 0.0F, (float) ahead.x * 0.12F * hand);
-            float pull = 0.05F * Mth.sin(now * 0.31F + hand);
+            float pull = kratos.clientMove == Move.TREAD ? 0.15F * Mth.sin(now * 0.52F + hand * 1.57F) : 0.05F * Mth.sin(now * 0.31F + hand) + 0.12F * fights * Mth.sin(now * 0.9F + hand * 1.2F); // it tears at them
             Vector3f near = new Vector3f((float) (ahead.x * (0.46F + pull) - ahead.z * 0.24F * hand), 1.12F + 0.5F * pull, (float) (ahead.z * (0.46F + pull) + ahead.x * 0.24F * hand));
-            model.reach(figure, far.lerp(near, up), Move.smooth(since / 3.0F + (kratos.clientMove == Move.RIDE ? 1.0F : 0.0F)), hand > 0 ? Move.RIGHT_HAND : Move.LEFT_HAND, 0.6F);
+            model.reach(figure, far.lerp(near, up), Move.smooth(since / 3.0F + (kratos.clientMove != Move.MOUNT ? 1.0F : 0.0F)), hand > 0 ? Move.RIGHT_HAND : Move.LEFT_HAND, 0.6F);
         }
     }
 

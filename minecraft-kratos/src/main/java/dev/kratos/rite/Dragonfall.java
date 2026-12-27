@@ -37,8 +37,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The end of the dragon. The blow that would kill it does not: he draws himself on to its back, it rushes with him between the towers, he
- * drives the Blade of Olympus into its neck, and it falls down beside the portal. There it dies as it always does, only that he stands on its head.
+ * The end of the dragon. The blow that would kill it does not: he draws himself on to its back, it rushes with him between the towers and
+ * fights against the chains, he goes along its neck and drives the Blade of Olympus into its head, and it falls down beside the portal. There it dies as it always does, only that he stands on its head.
  */
 @Mod.EventBusSubscriber(modid = KratosMod.ID)
 public final class Dragonfall {
@@ -265,7 +265,7 @@ public final class Dragonfall {
     }
 
     private void happens(Vec3 at, Vec3 seat) {
-        Vec3 way = Flight.way(flight.yaw(time - 7.0D)), neck = flight.bites(time, 0);
+        Vec3 way = Flight.way(flight.yaw(time - 7.0D)), skull = flight.skull(time);
         switch (time) {
             case Flight.THROWS -> {
                 kratos.begin(Move.MOUNT, flight.looks(time));
@@ -275,14 +275,19 @@ public final class Dragonfall {
             case Flight.HOLDS -> {
                 sound(seat, SoundEvents.CHAIN_PLACE, 3.0F, 0.6F);
                 sound(at, SoundEvents.ENDER_DRAGON_HURT, 5.0F, 0.9F);
-                show(KratosMod.SPARK.get(), neck, 30, 0.3D, 0.2D, 0.3D, 0.5D);
+                show(KratosMod.SPARK.get(), skull, 30, 0.3D, 0.2D, 0.3D, 0.5D);
             }
             case Flight.MOUNTED -> {
                 kratos.begin(Move.RIDE, flight.looks(time));
                 sound(seat, SoundEvents.ANVIL_LAND, 1.0F, 0.7F);
                 sound(at, SoundEvents.ENDER_DRAGON_GROWL, 6.0F, 1.1F);
             }
-            case 74, 112 -> sound(at, SoundEvents.ENDER_DRAGON_GROWL, 6.0F, 0.85F + 0.004F * time);
+            case 30, 52, 68, 84, 108, 142, 160 -> { // it does not want him there
+                sound(at, time % 4 == 0 ? SoundEvents.ENDER_DRAGON_GROWL : SoundEvents.ENDER_DRAGON_HURT, 6.0F, 0.80F + 0.10F * level.random.nextFloat());
+                sound(skull, SoundEvents.CHAIN_HIT, 3.0F, 0.6F);
+                show(KratosMod.SPARK.get(), skull, 14, 0.3D, 0.2D, 0.3D, 0.4D);
+            }
+            case Flight.OUT -> kratos.begin(Move.TREAD, flight.looks(time));
             case Flight.DRAWS -> {
                 kratos.takeSword(true);
                 kratos.begin(Move.SLAY, flight.looks(time));
@@ -294,9 +299,9 @@ public final class Dragonfall {
                 sound(seat, KratosMod.STEEL.get(Steel.GLORY).get(), 4.0F, 1.0F);
                 sound(at, SoundEvents.ENDER_DRAGON_HURT, 8.0F, 0.6F);
                 sound(at, SoundEvents.ENDER_DRAGON_GROWL, 8.0F, 0.6F);
-                show(new dev.kratos.entity.IceOptions(dev.kratos.entity.IceOptions.RING, 9.0F, 0.0F, 0.0F, 0), neck, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-                show(KratosMod.SPARK.get(), neck, 70, 0.2D, 0.2D, 0.2D, 0.8D);
-                show(ParticleTypes.DRAGON_BREATH, neck, 90, 0.3D, 0.3D, 0.3D, 0.25D);
+                show(new dev.kratos.entity.IceOptions(dev.kratos.entity.IceOptions.RING, 9.0F, 0.0F, 0.0F, 0), skull, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                show(KratosMod.SPARK.get(), skull, 70, 0.2D, 0.2D, 0.2D, 0.8D);
+                show(ParticleTypes.DRAGON_BREATH, skull, 90, 0.3D, 0.3D, 0.3D, 0.25D);
             }
             case Flight.FALLS -> sound(at, SoundEvents.ENDER_DRAGON_GROWL, 8.0F, 0.5F);
             case Flight.CRASH -> crash();
@@ -311,15 +316,15 @@ public final class Dragonfall {
             show(ParticleTypes.PORTAL, at.add(way.scale(-3.0D)).add(0.0D, 2.0D, 0.0D), 6, 2.5D, 0.8D, 2.5D, 0.4D);
         }
         if (time > Flight.STABS && time < Flight.CRASH) { // what is in it runs out
-            show(ParticleTypes.DRAGON_BREATH, neck, 5, 0.25D, 0.25D, 0.25D, 0.06D);
-            show(KratosMod.SPARK.get(), neck, 3, 0.1D, 0.1D, 0.1D, 0.4D);
+            show(ParticleTypes.DRAGON_BREATH, skull, 5, 0.25D, 0.25D, 0.25D, 0.06D);
+            show(KratosMod.SPARK.get(), skull, 3, 0.1D, 0.1D, 0.1D, 0.4D);
         }
         if (time > Flight.FALLS && time < Flight.CRASH) {
             show(ParticleTypes.LARGE_SMOKE, at.add(0.0D, 2.0D, 0.0D), 6, 2.0D, 1.0D, 2.0D, 0.02D);
             show(KratosMod.BLAZE.get(), at.add(0.0D, 3.0D, 0.0D), 3, 1.5D, 0.6D, 1.5D, 0.05D);
         }
         if (time == Flight.DIES + 12) {
-            show(KratosMod.SPARK.get(), neck, 50, 0.15D, 0.15D, 0.15D, 0.7D);
+            show(KratosMod.SPARK.get(), skull, 50, 0.15D, 0.15D, 0.15D, 0.7D);
             sound(seat, SoundEvents.TRIDENT_RIPTIDE_3, 1.4F, 0.7F);
         }
         if (time > Flight.DIES + 24 && time < Flight.LEAVES && time % 2 == 0) { // it goes up in light round him

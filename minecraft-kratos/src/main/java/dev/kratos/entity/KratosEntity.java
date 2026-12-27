@@ -1462,7 +1462,7 @@ public class KratosEntity extends TamableAnimal {
                     return;
                 }
             }
-            if (move.sword() && move != Move.MOUNT && move != Move.RIDE) {
+            if (move.sword() && move != Move.MOUNT && move != Move.RIDE && move != Move.TREAD) {
                 shine(level, move);
             }
             edge.tick(move, moveTick);
