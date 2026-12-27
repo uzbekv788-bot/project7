@@ -46,7 +46,7 @@ public final class Throat {
     /** Something that is no word: with a blow, in pain, in rage. The louder ones cut the others short. */
     boolean shout(Voice voice, float chance) {
         boolean busy = now() < shoutUntil;
-        if (isSpeaking() || busy && voice != Voice.ROAR && voice != Voice.CRY && (!voice.isLouder() || shouting.isLouder()) || random.nextFloat() >= chance) {
+        if (isSpeaking() || busy && shouting == Voice.FURY || busy && voice != Voice.ROAR && voice != Voice.CRY && (!voice.isLouder() || shouting.isLouder()) || random.nextFloat() >= chance) {
             return false;
         }
         if (voice == Voice.LIGHT) {
@@ -62,6 +62,17 @@ public final class Throat {
         shoutUntil = now() + voice.ticks;
         play(voice);
         return true;
+    }
+
+    /** The longest of all, and nothing cuts it short. */
+    void fury() {
+        hush();
+        if (now() < shoutUntil) {
+            stop(shouting);
+        }
+        shoutUntil = 0;
+        shout(Voice.FURY, 1.0F);
+        nextCry = now() + 130;
     }
 
     /** The long cry, but not again and again: in between it is a roar. */

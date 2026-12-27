@@ -449,6 +449,9 @@ public class KratosEntity extends TamableAnimal {
                 hasImpulse = true;
             }
         }
+        if (fate == Doom.KNEES && doomTick == 9) {
+            throat.answer(Voice.LAST_WORD);
+        }
         if (fate == Doom.KNEES && doomTick == 7) {
             Vec3 low = doomed.position();
             level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, level.getBlockState(doomed.blockPosition().below())), low.x, low.y + 0.1D, low.z, 30, doomed.getBbWidth() * 0.5D, 0.05D, doomed.getBbWidth() * 0.5D, 0.1D);
@@ -2197,6 +2200,9 @@ public class KratosEntity extends TamableAnimal {
             yBodyRot = yBodyRotO + Mth.clamp(Mth.wrapDegrees(yBodyRot - yBodyRotO) * 0.45F, -22.0F, 22.0F);
         }
         if (level() instanceof ServerLevel level) {
+            if (kneel == KNEEL_TICKS - 18) {
+                throat.answer(Voice.DOWN);
+            }
             if (kneel > 0 && --kneel == 0) {
                 entityData.set(KNEELING, false);
                 setHealth(getMaxHealth() * 0.5F);
@@ -2298,8 +2304,7 @@ public class KratosEntity extends TamableAnimal {
         fury = FULL;
         bigRest = 0;
         gripRest = 0;
-        throat.hush();
-        throat.cry(true);
+        throat.fury();
         begin(Move.SUMMON, getYRot());
         ice(level, IceOptions.FLASH, position().add(0.0D, 1.2D, 0.0D), Vec3.ZERO, 4.0F, 0.0F, 0.0F, 7);
         ice(level, IceOptions.RING, position().add(0.0D, 0.15D, 0.0D), Vec3.ZERO, 4.4F, 90.0F, 0.0F, 7);
