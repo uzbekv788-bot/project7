@@ -88,6 +88,14 @@ public final class Doom {
         }
     }
 
+    /** Endermen that burn are here and there and everywhere; but whoever has just been hit by him does not get away like that. */
+    @SubscribeEvent
+    public static void onTeleport(net.minecraftforge.event.entity.EntityTeleportEvent.EnderEntity event) {
+        if (event.getEntityLiving().getLastHurtByMob() instanceof KratosEntity) {
+            event.setCanceled(true);
+        }
+    }
+
     /** Whoever was saved in that state comes back as he was before. */
     @SubscribeEvent
     public static void onJoin(EntityJoinLevelEvent event) {
