@@ -112,7 +112,8 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         boolean hooks = kratos.clientMove.chained();
         float sword = swordShare(kratos, now);
         float axe = axeShare(kratos, now) * (1.0F - sword);
-        float away = Math.max(away(kratos, now), Math.max(axe, sword));
+        boolean slays = kratos.clientMove == Move.SLAY; // then his hands are for the Blade of Olympus alone, also before it is there
+        float away = slays ? 1.0F : Math.max(away(kratos, now), Math.max(axe, sword));
         for (int hand = -1; hand <= 1; hand += 2) {
             Matrix4f forearm = at(figure, model.forearm(hand));
             Held held = drawn < 0.5F ? sheathed(at(figure, model.body), hand) : fist(forearm);
@@ -124,6 +125,12 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             KratosEntity.Blade blade = kratos.blade(hand, now);
             float out = 0.0F;
             Dragonride ride = Dragonride.of(kratos);
+            float back = (now - kratos.clientStart) / 6.0F;
+            if (ride != null && slays && back < 1.0F) { // out of the head of the dragon they fly behind his back, without his hands
+                Held stuck = stuck(ride, hand, partial, origin);
+                float part = Move.smooth(back);
+                held = new Held(new Vector3f(stuck.at).lerp(held.at, part).add(0.0F, 0.9F * Mth.sin(part * Mth.PI), 0.0F), new Quaternionf(stuck.turn).slerp(held.turn, part));
+            }
             if (ride != null && (kratos.clientMove == Move.MOUNT || kratos.clientMove == Move.RIDE || kratos.clientMove == Move.TREAD)) {
                 rein(kratos, hand, ride, partial, pose, buffers, origin, held, wrist);
                 out = 1.0F;
@@ -445,6 +452,13 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             }
         }
         return Math.min(1.0F, length * gone / 5.0F);
+    }
+
+    /** How a blade is in the head of the dragon. */
+    private static Held stuck(Dragonride ride, int hand, float partial, Vec3 origin) {
+        Vec3 ahead = dev.kratos.rite.Flight.way(ride.flight.yaw(ride.clock(partial) - 7.0D));
+        Vector3f into = new Vector3f((float) ahead.x * 0.45F, -0.89F, (float) ahead.z * 0.45F).normalize();
+        return new Held(new Vector3f(into).mul(-0.62F).add(ride.bite(hand, partial).subtract(origin).toVector3f()), turned(into, new Vector3f((float) ahead.x * 0.3F, -1.0F, (float) ahead.z * 0.3F)));
     }
 
     /** One of the blades is in the head of the dragon, and the chain goes from it into his fist. */
