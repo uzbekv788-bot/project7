@@ -301,6 +301,12 @@ public enum Move {
     /** Up into the air with it, over his shoulder, and down upon them like the wrath of the gods. */
     DOWNFALL(48, 37, "0 40 10 -.7; 4 66 -24 -.9; 7 44 60 -.9; 10 12 128 -1; 14 3 150 -1; 15.6 0 96 -1; 16.6 0 14 -1; 17.4 0 -36 -1; 25 2 -36 -1; 32 20 -22 -.9; 48 40 10 -.7", null,
             "0 40 0 0 0 0 7.5 0 -6 0 5 0; 4 46 20 2 0 0 9.4 0 -7 0 7 0; 6.5 6 12 0 0 0 1 8 -5 4 1 2; 9.5 -30 4 0 0 0 1.4 15 -7 6 1 5; 13 -36 0 0 0 0 1.6 16 -7 7 3 6; 15.6 14 0 0 0 0 3.6 8 -8 3 8 4; 17.4 62 0 0 0 0 9 0 -10 0 11 0; 20 68 0 0 0 0 10.6 0 -10 0 11 0; 27 58 0 0 0 0 8.8 0 -10 0 11 0; 36 40 4 0 0 0 6.2 0 -9 0 9 0; 48 28 6 0 0 0 4.5 0 -7 0 6 0", s(14, 18, 2.2F), wave(2.8F, 17, 2.7D)),
+    /** Out of the sky, with the Blade of Olympus over his head in both hands. */
+    FALL(400, 400, "0 2 92 -1; 6 2 104 -1; 400 2 104 -1", null,
+            "0 -14 0 0 0 0 1.6 1.2 -7 6 3 5; 10 -20 0 0 0 0 1.4 1.2 -8 8 4 6; 400 -20 0 0 0 0 1.4 1.2 -8 8 4 6"),
+    /** He drives it into the ground, stays on his knee behind it, tears it out again and holds it up to those who sit up there. */
+    LAND(122, 114, "0 2 104 -1; 1.4 2 122 -1; 2.8 0 96 -1; 3.8 0 24 -1; 5 0 -40 -1; 50 0 -42 -1; 53 0 -40 -1; 57 2 6 -1; 62 5 78 -1; 67 4 116 -1; 72 6 104 -1; 98 8 100 -1; 108 24 30 -.9; 122 40 10 -.7", null,
+            "0 -20 0 0 0 0 1.4 1.2 -8 8 4 6; 1.5 -26 0 0 0 0 1.4 1.2 -8 8 4 6; 3 -6 0 0 0 0 2.4 1.2 -8 5 7 5; 5 58 0 0 0 0 8.6 0 -10 0 11 0; 7 72 0 0 0 0 11.2 0 -10 0 11 0; 14 66 0 0 0 0 10.6 0 -10 0 11 0; 34 62 0 0 0 0 10.2 0 -10 0 11 0; 50 64 0 0 0 0 10.4 0 -10 0 11 0; 55 52 -6 0 0 0 8.4 0 -10 0 10 0; 61 12 4 0 0 0 3.0 0 -8 0 8 0; 67 -14 4 0 0 0 1.0 0 -7 0 7 0; 98 -12 4 0 0 0 1.0 0 -7 0 7 0; 108 14 8 0 0 0 3.2 0 -7 0 7 0; 122 28 6 0 0 0 4.5 0 -7 0 6 0"),
     /**
      * As his owner has shown it: he draws the sword back to his hip with both hands, drives it into the heart of somebody who is on his
      * knees, leans on it, and tears it up and out over his head.
@@ -478,6 +484,8 @@ public enum Move {
             case DANCE -> Math.max(span(tick, 0.5F, 3.6F, 1.6F), span(tick, 48.5F, 51.6F, 1.8F));
             case VERDICT -> span(tick, 3.0F, 24.0F, 3.0F);
             case DOWNFALL -> span(tick, 3.0F, 30.0F, 3.0F);
+            case FALL -> 1.0F;
+            case LAND -> 1.0F - smooth((tick - 98.0F) / 8.0F);
             case IMPALE -> span(tick, 1.5F, 60.0F, 3.0F);
             case UPSWEEP -> span(tick, 0.5F, 7.0F, 2.0F);
             case ICEFALL -> span(tick, 2.0F, 21.0F, 3.0F);

@@ -31,6 +31,7 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.io.OutputStream;
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
@@ -85,13 +86,23 @@ public final class Film {
         }
         if (time < 0) {
             if (++waited == 40) {
-                on(minecraft, (level, player) -> stage(level, player));
+                if (!"rite".equals(System.getenv("FILM_PART"))) {
+                    on(minecraft, (level, player) -> stage(level, player));
+                }
             }
             boolean end = "dragon".equals(System.getenv("FILM_PART"));
             if (end && waited == 80) {
                 on(minecraft, (level, player) -> intoTheEnd(level.getServer().getLevel(net.minecraft.world.level.Level.END), player));
             }
-            if (waited < (end ? 420 : 110)) {
+            boolean rite = "rite".equals(System.getenv("FILM_PART"));
+            if (rite && waited == 60) {
+                on(minecraft, Film::meadow);
+            }
+            if (rite && !found) {
+                waited = Math.min(waited, 100);
+                return;
+            }
+            if (waited < (end ? 420 : rite ? 330 : 110)) {
                 return;
             }
             minecraft.options.hideGui = !end;
@@ -176,8 +187,9 @@ public final class Film {
         if (sounds == null || sound.getSource() == net.minecraft.sounds.SoundSource.MUSIC) {
             return;
         }
-        Vec3 way = new Vec3(sound.getX(), sound.getY(), sound.getZ()).subtract(eye);
-        Vec3 ahead = look.subtract(eye).multiply(1.0D, 0.0D, 1.0D).normalize();
+        var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vec3 way = new Vec3(sound.getX(), sound.getY(), sound.getZ()).subtract(camera.getPosition());
+        Vec3 ahead = new Vec3(camera.getLookVector()).multiply(1.0D, 0.0D, 1.0D).normalize();
         double far = sound.isRelative() ? 0.0D : way.length();
         double side = far < 0.01D ? 0.0D : (way.z * ahead.x - way.x * ahead.z) / far;
         double reach = Math.max(1.0F, sound.getVolume()) * sound.getSound().getAttenuationDistance();
@@ -269,6 +281,10 @@ public final class Film {
         }
         if (only.equals("near")) {
             near(minecraft, t);
+            return;
+        }
+        if (only.equals("rite")) {
+            rite(minecraft, t);
             return;
         }
         if (only.equals("figure")) {
@@ -534,6 +550,160 @@ public final class Film {
     private static volatile Vec3 seen = Vec3.ZERO;
 
     /** One against one, and nobody is helped. The hearts of both are written down, to be drawn over the film. */
+    private static BlockPos ALTAR = new BlockPos(70, -60, 0);
+    private static volatile boolean found;
+    private static volatile Vec3 away;
+    private static BlockPos clearing = BlockPos.ZERO;
+    private static List<BlockPos> order;
+
+    /** A level place on the grass, with trees round about but none too near. */
+    private static void meadow(ServerLevel level, ServerPlayer player) {
+        level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, level.getServer());
+        level.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, level.getServer());
+        level.getGameRules().getRule(GameRules.RULE_WEATHER_CYCLE).set(false, level.getServer());
+        level.setWeatherParameters(100000, 0, false, false);
+        level.setDayTime(10800);
+        var top = net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING;
+        String[] near = System.getenv().getOrDefault("FILM_AT", "0,0").split(",");
+        BlockPos spawn = new BlockPos(Integer.parseInt(near[0]), 0, Integer.parseInt(near[1]));
+        double best = -1.0E9D;
+        for (int x = -76; x <= 76; x += 3) {
+            for (int z = -76; z <= 76; z += 3) {
+                BlockPos foot = level.getHeightmapPos(top, spawn.offset(x, 0, z));
+                if (!level.getBlockState(foot.below()).is(Blocks.GRASS_BLOCK)) {
+                    continue;
+                }
+                if (Math.abs(level.getHeightmapPos(top, foot.offset(4, 0, 0)).getY() - foot.getY()) + Math.abs(level.getHeightmapPos(top, foot.offset(-4, 0, 0)).getY() - foot.getY()) + Math.abs(level.getHeightmapPos(top, foot.offset(0, 0, 4)).getY() - foot.getY()) > 1) {
+                    continue;
+                }
+                double worth = -0.02D * Math.hypot(x, z);
+                for (int dx = -30; dx <= 30; dx += 3) {
+                    for (int dz = -30; dz <= 30; dz += 3) {
+                        double far = Math.hypot(dx, dz);
+                        BlockPos there = level.getHeightmapPos(top, foot.offset(dx, 0, dz));
+                        int up = there.getY() - foot.getY();
+                        boolean tree = level.getBlockState(there.below()).is(net.minecraft.tags.BlockTags.LEAVES), wet = !level.getFluidState(there.below()).isEmpty();
+                        worth -= far < 11.0D ? 9.0D * Math.abs(up) + (tree || wet ? 30.0D : 0.0D) : wet ? 0.3D : 0.0D;
+                        worth += far > 12.0D && tree ? 0.35D : far > 14.0D && up > 1 && up < 14 ? 0.12D : 0.0D;
+                    }
+                }
+                if (worth > best) {
+                    best = worth;
+                    ALTAR = foot;
+                }
+            }
+        }
+        KratosMod.LOG.info("FILM meadow {} worth {}", ALTAR, best);
+        for (int x = -7; x <= 7; x++) { // flowers and grass in the way
+            for (int z = -7; z <= 7; z++) {
+                for (int y = 0; y < 3; y++) {
+                    if (Math.hypot(x, z) < 3.6D) {
+                        level.setBlock(ALTAR.offset(x, y, z), Blocks.AIR.defaultBlockState(), 2 | 16);
+                    }
+                }
+            }
+        }
+        player.setGameMode(GameType.CREATIVE);
+        player.getAbilities().flying = true;
+        player.onUpdateAbilities();
+        player.teleportTo(level, ALTAR.getX() + 3.2D, ALTAR.getY() + 1.1D, ALTAR.getZ() + 3.2D, 135.0F, 20.0F);
+        double open = -1.0E9D;
+        for (int i = 0; i < 160; i++) { // another open place, some way off, for the horn
+            double a = i * 2.399D, far = 31.0D + i % 14;
+            BlockPos foot = level.getHeightmapPos(top, ALTAR.offset((int) (Math.cos(a) * far), 0, (int) (Math.sin(a) * far)));
+            double worth = level.getBlockState(foot.below()).is(Blocks.GRASS_BLOCK) ? 0.0D : -500.0D;
+            for (int dx = -7; dx <= 7; dx++) {
+                for (int dz = -7; dz <= 7; dz++) {
+                    worth -= Math.min(6, Math.abs(level.getHeightmapPos(top, foot.offset(dx, 0, dz)).getY() - foot.getY()));
+                }
+            }
+            if (worth > open) {
+                open = worth;
+                clearing = foot;
+            }
+        }
+        KratosMod.LOG.info("FILM clearing {} worth {}", clearing, open);
+        found = true;
+    }
+
+    /** Somebody builds the Gates of Hades, and then one sees what he sees. Afterwards he goes away and blows the horn. */
+    private static void rite(Minecraft minecraft, int t) throws Exception {
+        Vec3 at = Vec3.atBottomCenterOf(ALTAR);
+        if (t == 1) {
+            minecraft.options.fov().set(70);
+            order = new java.util.ArrayList<>(dev.kratos.rite.Altar.PIECES.keySet());
+            order.sort(java.util.Comparator.comparingInt((BlockPos pos) -> pos.getY()).thenComparingInt(pos -> pos.getX() == 0 && pos.getZ() == 0 ? 1 : pos.getX() == 0 || pos.getZ() == 0 ? 0 : -1));
+            on(minecraft, (level, player) -> {
+                KratosEntity before = KratosStore.live(player);
+                if (before != null) {
+                    before.discard();
+                }
+                level.setDayTime(11000);
+                player.setGameMode(GameType.CREATIVE);
+                player.getAbilities().flying = true;
+                player.onUpdateAbilities();
+                player.getInventory().clearContent();
+                player.getInventory().selected = 0;
+                player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(0));
+            });
+        }
+        if (t == 4 || t == 52) { // a picture of the whole altar, without anything beginning
+            boolean stands = t == 4;
+            on(minecraft, (level, player) -> dev.kratos.rite.Altar.PIECES.forEach((pos, block) -> level.setBlock(ALTAR.offset(pos), stands ? block.defaultBlockState() : Blocks.AIR.defaultBlockState(), 2 | 16)));
+        }
+        int first = 70, each = 9;
+        if (away == null) {
+            eye = at.add(2.75D, 2.72D, 2.75D);
+            look = at.add(0.0D, 0.55D, 0.0D);
+            minecraft.options.hideGui = !dev.kratos.client.Curtain.isUp() && t < 380;
+            minecraft.options.gamma().set(0.6D);
+        }
+        int number = (t - first) / each;
+        if (t >= first && number < order.size() && (t - first) % each == 0) {
+            BlockPos piece = order.get(number);
+            ItemStack stack = new ItemStack(dev.kratos.rite.Altar.PIECES.get(piece));
+            on(minecraft, (level, player) -> player.getInventory().setItem(0, stack.copyWithCount(64)));
+        }
+        if (t >= first && number < order.size() && (t - first) % each == 5) {
+            BlockPos on = ALTAR.offset(order.get(number)).below();
+            minecraft.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+            on(minecraft, (level, player) -> player.getMainHandItem().useOn(new net.minecraft.world.item.context.UseOnContext(level, player, net.minecraft.world.InteractionHand.MAIN_HAND, player.getMainHandItem(),
+                    new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(on).add(0.0D, 0.5D, 0.0D), net.minecraft.core.Direction.UP, on, false))));
+        }
+        int begins = first + each * order.size();
+        if (t == begins + 4) {
+            KratosMod.LOG.info("FILM the rite has begun at {}: {}", t, dev.kratos.client.Curtain.isUp());
+        }
+        if (t == begins + 306) { // far away from him
+            on(minecraft, (level, player) -> {
+                KratosEntity kratos = KratosStore.live(player);
+                if (kratos != null) {
+                    kratos.order(true);
+                }
+                away = Vec3.atBottomCenterOf(clearing);
+                player.teleportTo(level, away.x, away.y, away.z, 0.0F, 0.0F);
+                player.getInventory().setItem(0, new ItemStack(KratosMod.HORN.get()));
+            });
+        }
+        if (t >= begins + 310 && away != null) {
+            minecraft.options.hideGui = false;
+            eye = away.add(0.0D, 1.62D, 0.0D);
+            look = eye.add(0.2D, -0.12D, 3.0D);
+            for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+                if (entity instanceof KratosEntity && entity.distanceToSqr(eye) < 400.0D) {
+                    look = eye.add(entity.position().add(0.0D, 1.3D, 0.0D).subtract(eye).normalize().scale(3.0D));
+                }
+            }
+        }
+        if (t == begins + 352) {
+            minecraft.player.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND);
+            on(minecraft, (level, player) -> player.getMainHandItem().use(level, player, net.minecraft.world.InteractionHand.MAIN_HAND));
+        }
+        if (t == begins + 470) {
+            cut(minecraft);
+        }
+    }
+
     private static final Move[] NEAR = {Move.STAB, Move.WHIRL, Move.WHEEL, Move.RISE, Move.CYCLONE, Move.HYPERION, Move.SKYFALL, Move.FROSTWHEEL, Move.HEL, Move.DOWNFALL, Move.RAKE};
 
     /** Blow after blow, so near that every piece of cloth can be seen: now from in front of him, now from behind. */
@@ -613,8 +783,7 @@ public final class Film {
         player.getAbilities().flying = true;
         player.onUpdateAbilities();
         player.getInventory().clearContent();
-        player.getInventory().setItem(0, new ItemStack(KratosMod.EGG.get()));
-        player.getInventory().setItem(1, new ItemStack(KratosMod.BLADES.get()));
+        player.getInventory().setItem(0, new ItemStack(KratosMod.HORN.get()));
         player.getInventory().selected = 0;
         player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(0));
     }
@@ -643,8 +812,7 @@ public final class Film {
         }
         if (t == 22) {
             minecraft.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-            inTheEnd(minecraft, (end, player) -> player.getMainHandItem().useOn(new net.minecraft.world.item.context.UseOnContext(end, player, net.minecraft.world.InteractionHand.MAIN_HAND, player.getMainHandItem(),
-                    new net.minecraft.world.phys.BlockHitResult(Vec3.atBottomCenterOf(island), net.minecraft.core.Direction.UP, island.below(), false))));
+            inTheEnd(minecraft, (end, player) -> KratosStore.place(player, Vec3.atBottomCenterOf(island)));
         }
         if (t == 60) {
             minecraft.options.hideGui = true;

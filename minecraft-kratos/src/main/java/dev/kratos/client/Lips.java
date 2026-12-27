@@ -89,6 +89,18 @@ final class Lips {
         }
     }
 
+    static boolean speaks(KratosEntity kratos) {
+        return SPEAKING.containsKey(kratos);
+    }
+
+    /** For a voice that does not come from where he is: he has begun with it so many ticks ago. */
+    static void say(KratosEntity kratos, String recording, int ago) {
+        String open = OPEN.get(recording);
+        if (open != null) {
+            SPEAKING.put(kratos, new Line(open, kratos.tickCount - ago));
+        }
+    }
+
     /** How wide his mouth is open at this moment, from 0 to 1. */
     static float open(KratosEntity kratos, float now) {
         Line line = SPEAKING.get(kratos);

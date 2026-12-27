@@ -2350,6 +2350,7 @@ public class KratosEntity extends TamableAnimal {
             if (isAlive() && !isKneeling()) {
                 tickHeading();
                 tickMove(level);
+                tickFall(level);
                 tickDoom(level);
                 tickDragon(level);
                 tickRage(level);
@@ -2475,7 +2476,7 @@ public class KratosEntity extends TamableAnimal {
         }
     }
 
-    private static boolean breaks(BlockState state) {
+    public static boolean breaks(BlockState state) {
         return state.is(net.minecraft.tags.BlockTags.BASE_STONE_OVERWORLD) || state.is(net.minecraft.tags.BlockTags.BASE_STONE_NETHER) || state.is(net.minecraft.tags.BlockTags.DIRT) || state.is(net.minecraft.tags.BlockTags.SAND)
                 || state.is(net.minecraft.tags.BlockTags.LEAVES) || state.is(net.minecraft.tags.BlockTags.NYLIUM) || state.is(Blocks.GRAVEL) || state.is(Blocks.SOUL_SAND) || state.is(Blocks.SOUL_SOIL) || state.is(Blocks.END_STONE);
     }
@@ -2534,7 +2535,7 @@ public class KratosEntity extends TamableAnimal {
 
     @Override
     protected boolean isImmobile() {
-        return super.isImmobile() || isKneeling();
+        return super.isImmobile() || isKneeling() || !level().isClientSide && isFalling();
     }
 
     @Override
@@ -2577,7 +2578,7 @@ public class KratosEntity extends TamableAnimal {
         if (source.getEntity() instanceof LivingEntity enemy && !isFriend(enemy) && !hasPassenger(enemy) && !source.is(DamageTypeTags.IS_EXPLOSION) && (source.is(DamageTypeTags.IS_PROJECTILE) ? dodge(enemy) : source.getDirectEntity() == enemy && parry(enemy, 0.65F))) {
             return false;
         }
-        if (isRaging() || isKneeling() || move() == Move.IMPALE || move() == Move.TEAR && doomed != null || move() == Move.ROLL && moveTick < 12 || source.getEntity() != null && hasPassenger(source.getEntity())) {
+        if (isRaging() || isFalling() || isKneeling() || move() == Move.IMPALE || move() == Move.TEAR && doomed != null || move() == Move.ROLL && moveTick < 12 || source.getEntity() != null && hasPassenger(source.getEntity())) {
             return false;
         }
         if (source.getEntity() != null && isFriend(source.getEntity()) && !(source.getEntity() instanceof KratosEntity)) {
@@ -2699,6 +2700,79 @@ public class KratosEntity extends TamableAnimal {
             throat.answer(first ? Voice.ARRIVAL : Voice.CALLED);
             if (first) {
                 begin(Move.SHOUT, getYRot());
+            }
+        }
+    }
+
+    private int falls;
+    private int fallTicks;
+    private double fallFrom, fallTo;
+    private boolean fallGreat;
+
+    /** He comes down out of the sky in so many ticks. The great one is told by the rite; the small one does it all by himself. */
+    public void fall(double ground, int ticks, boolean great) {
+        fallTo = ground;
+        fallFrom = getY();
+        fallTicks = falls = ticks;
+        fallGreat = great;
+        entityData.set(SWORD, true);
+        entityData.set(DRAWN, true);
+        setNoGravity(true);
+        begin(Move.FALL, getYRot());
+        if (great) {
+            throat.proclaim(Voice.FROM_THE_SKY, getOwner() instanceof Player owner ? owner : null);
+        } else {
+            throat.shout(Voice.RAGE, 1.0F);
+        }
+    }
+
+    /** Whether he is on his way down, or still on his knee where he has come down. */
+    public boolean isFalling() {
+        return falls > 0 || move() == Move.LAND;
+    }
+
+    /** The ground is there, and that is where. */
+    public void land(double y) {
+        fallTo = y;
+        setPos(getX(), y, getZ());
+    }
+
+    private void tickFall(ServerLevel level) {
+        if (falls <= 0) {
+            if (move() == Move.LAND) {
+                setDeltaMovement(0.0D, getDeltaMovement().y, 0.0D);
+                if (fallGreat && moveTick == 50) {
+                    throat.answer(java.util.List.of(Voice.DESTRUCTION));
+                }
+                if (!fallGreat && moveTick >= 30) {
+                    stopMove(); // there is no time for more
+                    return;
+                }
+                if (moveTick == 56) { // he tears it out of the ground
+                    burst(level, position().add(Move.direction(Vec3.ZERO, heading).scale(1.6D)).add(0.0D, 0.3D, 0.0D), 50, 0.6D);
+                    noise(SoundEvents.TRIDENT_RIPTIDE_3, 0.8F, 0.7F);
+                }
+            }
+            return;
+        }
+        falls--;
+        double part = 1.0D - (double) falls / fallTicks;
+        setDeltaMovement(Vec3.ZERO);
+        setPos(getX(), Mth.lerp(part, fallFrom, fallTo), getZ());
+        fallDistance = 0.0F;
+        if (falls == 5) {
+            begin(Move.LAND, heading);
+        }
+        if (falls == 0) {
+            setNoGravity(false);
+            Vec3 at = position().add(Move.direction(Vec3.ZERO, heading).scale(1.3D));
+            ice(level, IceOptions.RING, position().add(0.0D, 0.15D, 0.0D), Vec3.ZERO, fallGreat ? 11.0F : 6.0F, 0.0F, 0.0F, 0);
+            ice(level, IceOptions.COLUMN, at, Vec3.ZERO, fallGreat ? 26.0F : 12.0F, 0.0F, heading, 7);
+            burst(level, at.add(0.0D, 0.4D, 0.0D), fallGreat ? 160 : 60, fallGreat ? 1.0D : 0.7D);
+            level.playSound(null, getX(), getY(), getZ(), KratosMod.STEEL.get(Steel.GLORY).get(), getSoundSource(), fallGreat ? 4.0F : 2.0F, 1.0F);
+            if (!fallGreat) {
+                noise(SoundEvents.GENERIC_EXPLODE, 1.0F, 0.7F);
+                level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, getX(), getY() + 0.2D, getZ(), 16, 0.8D, 0.1D, 0.8D, 0.02D);
             }
         }
     }
@@ -2984,10 +3058,33 @@ public class KratosEntity extends TamableAnimal {
         return way.lengthSqr() < 0.01D ? Move.direction(Vec3.ZERO, headingAt(tickCount + partial)) : way.normalize();
     }
 
+    /** A burning star is seen from far away. */
+    @Override
+    public boolean shouldRenderAtSqrDistance(double far) {
+        return clientMove == Move.FALL ? far < 65536.0D : super.shouldRenderAtSqrDistance(far);
+    }
+
+    private void comet() {
+        Vec3 before = new Vec3(xo, yo, zo); // one still sees him where he was: what burns behind him begins above that
+        for (int i = 0; i < 8; i++) {
+            double high = 3.4D + random.nextDouble() * 3.4D;
+            level().addParticle(KratosMod.BLAZE.get(), true, before.x + random.nextGaussian() * 0.10D * high, before.y + high, before.z + random.nextGaussian() * 0.10D * high, random.nextGaussian() * 0.03D, 0.12D, random.nextGaussian() * 0.03D);
+        }
+        for (int i = 0; i < 10; i++) { // small flames lick at him
+            double turn = random.nextDouble() * Math.PI * 2.0D;
+            level().addParticle(KratosMod.LICK.get(), true, before.x + Math.cos(turn) * 0.55D, before.y + 0.3D + random.nextDouble() * 2.2D, before.z + Math.sin(turn) * 0.55D, Math.cos(turn) * 0.05D, 0.30D, Math.sin(turn) * 0.05D);
+            level().addParticle(KratosMod.SPARK.get(), true, before.x + random.nextGaussian() * 0.6D, before.y + 1.6D + random.nextDouble() * 2.5D, before.z + random.nextGaussian() * 0.6D, random.nextGaussian() * 0.10D, 0.25D + 0.3D * random.nextDouble(), random.nextGaussian() * 0.10D);
+        }
+    }
+
     /** Fire that drips from the blades while they fly. */
     private void sparks() {
         been[Math.floorMod(tickCount, been.length)] = position();
         gather();
+        if (clientMove == Move.FALL || clientMove == Move.LAND && tickCount - clientStart < 6) { // like a burning star
+            comet();
+            return;
+        }
         if (isRaging()) { // sparks fly off him, white and blue: the red on his skin has to be seen
             for (int i = 0; i < 5; i++) {
                 double turn = random.nextDouble() * Math.PI * 2.0D;

@@ -15,6 +15,7 @@ final class Shake {
     private static float power;
     private static float since;
     private static long last;
+    private static float lasts = 14.0F;
 
     private Shake() {
     }
@@ -30,7 +31,15 @@ final class Shake {
         if (near > left()) {
             power = near;
             since = now();
+            lasts = 14.0F;
         }
+    }
+
+    /** Whoever watches from elsewhere feels it all the same, and longer. */
+    static void now(float strong, float ticks) {
+        power = strong;
+        since = now();
+        lasts = ticks;
     }
 
     private static float now() {
@@ -40,7 +49,7 @@ final class Shake {
 
     private static float left() {
         float age = now() - since;
-        return age < 0.0F || age > 14.0F ? 0.0F : power * (float) Math.exp(-age * 0.24F);
+        return age < 0.0F || age > lasts ? 0.0F : power * (float) Math.exp(-age * 3.36F / lasts);
     }
 
     @SubscribeEvent

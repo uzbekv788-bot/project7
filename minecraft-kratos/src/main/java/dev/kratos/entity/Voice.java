@@ -28,6 +28,9 @@ public enum Voice {
     PAIN(12, 1.1F),
 
     RETURNED("Zeus! Your son has returned! I bring the destruction of Olympus!", 124, 3.0F),
+    /** The same in two halves: the ground lies between them. */
+    FROM_THE_SKY("Zeus! Your son has returned!", 57, 7.0F),
+    DESTRUCTION("I bring the destruction of Olympus!", 64, 3.0F),
     OATH("The hands of death could not defeat me, the Sisters of Fate could not hold me, and you will not see the end of this day! I will have my revenge!", 245, 2.2F),
     ATHENA("Athena! You will suffer for this!", 74, 2.2F),
     LIVED("I have lived as a warrior. I have died as a god.", 117, 1.4F),

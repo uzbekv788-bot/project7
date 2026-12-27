@@ -156,6 +156,17 @@ public final class Throat {
         return true;
     }
 
+    /** He says it, and the one who has called him hears it in the rite itself, however far up he is; the others hear it from above. */
+    void proclaim(Voice voice, net.minecraft.world.entity.player.Player caller) {
+        hush();
+        saying = voice;
+        said.put(voice, now());
+        wordsUntil = now() + voice.ticks + 4;
+        if (Voice.RECORDED) {
+            kratos.level().playSound(caller, kratos, KratosMod.VOICES.get(voice).get(), SoundSource.NEUTRAL, 11.0F, 1.0F);
+        }
+    }
+
     /** Exactly this, now. */
     public void recite(Voice voice) {
         hush();

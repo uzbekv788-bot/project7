@@ -70,6 +70,10 @@ public final class Check {
                 for (int i = 0; i < 10; i++) {
                     duel(i);
                 }
+            } else if ("altar".equals(System.getenv("KCHECK_ONLY"))) {
+                altar();
+                altarAtHome();
+                worlds();
             } else if ("dragon".equals(System.getenv("KCHECK_ONLY"))) {
                 dragon();
             } else if ("wither".equals(System.getenv("KCHECK_ONLY"))) {
@@ -77,7 +81,8 @@ public final class Check {
                     wither(i);
                 }
             } else {
-                egg();
+                altar();
+                altarAtHome();
                 crowd();
                 hands();
                 ramStops();
@@ -325,7 +330,7 @@ public final class Check {
         ServerLevel nether = level.getServer().getLevel(Level.NETHER);
         BlockPos there = new BlockPos(40, 70, 40);
         FakePlayer[] self = {null};
-        CASES.add(new Case("comes to the Nether when he is called there", 200, () -> {
+        CASES.add(new Case("follows his owner into the Nether by himself", 200, () -> {
             if (time == 20) {
                 nether.setChunkForced(there.getX() >> 4, there.getZ() >> 4, true);
                 nether.getChunk(there);
@@ -338,7 +343,9 @@ public final class Check {
                 nether.addNewPlayer(self[0]);
             }
             if (time == 60) {
-                KratosEntity fresh = KratosStore.call(self[0]);
+                self[0].setOnGround(true);
+                KratosStore.follow(self[0]); // nobody has called him: he comes after his owner by himself
+                KratosEntity fresh = KratosStore.live(self[0]);
                 return fresh.level() == nether && fresh.bladeLevel() == 2 && kratos.isRemoved() && KratosStore.live(self[0]) == fresh;
             }
             return false;
@@ -891,40 +898,118 @@ public final class Check {
         }, () -> "he " + kratos.getHealth() + " the Warden " + warden.getHealth() + " far " + kratos.distanceTo(warden)));
     }
 
-    /** Where one clicks, there he stands; a second egg brings the same one, as good as new, and there are never two of him. */
-    private static void egg() {
+    /** Puts the altar together, block by block, as a player does; the last one is the diamond. */
+    private static void build(FakePlayer owner, BlockPos middle) {
+        List<BlockPos> order = new ArrayList<>(dev.kratos.rite.Altar.PIECES.keySet());
+        order.sort(java.util.Comparator.comparingInt((BlockPos pos) -> pos.getY()).thenComparingInt(pos -> pos.getX() == 0 && pos.getZ() == 0 ? 1 : 0));
+        for (BlockPos piece : order) {
+            if (dev.kratos.rite.Rite.isCalling(owner)) {
+                throw new IllegalStateException("it has begun without " + piece);
+            }
+            net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(dev.kratos.rite.Altar.PIECES.get(piece));
+            owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, stack);
+            click(owner, stack, middle.offset(piece).below());
+            if (!level.getBlockState(middle.offset(piece)).is(dev.kratos.rite.Altar.PIECES.get(piece))) {
+                throw new IllegalStateException("cannot put down " + piece);
+            }
+        }
+        owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+    }
+
+    /** The whole way: the horn is silent, the altar is built, he falls out of the sky and leaves a crater and the horn, and then the horn calls him. */
+    private static void altar() {
         BlockPos feet = arena();
-        FakePlayer owner = player(feet, "egg");
+        FakePlayer owner = player(feet.offset(5, 0, 0), "altar");
         owner.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
-        int[] at = {-1};
-        KratosEntity[] first = {null};
-        CASES.add(new Case("comes out of the egg", 200, () -> {
-            net.minecraft.world.item.ItemStack eggs = owner.getMainHandItem();
+        int[] at = {-1, 0, 0};
+        CASES.add(new Case("comes out of the Gates of Hades, and when the horn is blown", 900, () -> {
+            net.minecraft.world.item.ItemStack horn = new net.minecraft.world.item.ItemStack(KratosMod.HORN.get());
             if (at[0] < 0) {
                 at[0] = time;
-                eggs = new net.minecraft.world.item.ItemStack(KratosMod.EGG.get(), 3);
-                owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, eggs);
-                click(owner, eggs, feet.offset(6, -1, 4));
-                first[0] = KratosStore.live(owner);
-                if (first[0] == null || first[0].distanceToSqr(feet.getX() + 6.5D, feet.getY(), feet.getZ() + 4.5D) > 0.5D || !owner.getUUID().equals(first[0].getOwnerUUID()) || eggs.getCount() != 2) {
-                    throw new IllegalStateException("the first: " + first[0] + " eggs " + eggs);
+                if (horn.use(level, owner, net.minecraft.world.InteractionHand.MAIN_HAND).getResult().consumesAction() || KratosStore.live(owner) != null) {
+                    throw new IllegalStateException("the horn works before he has come");
                 }
-                first[0].addSouls(70);
-                first[0].setHealth(9.0F);
-            }
-            if (time == at[0] + 20) {
-                click(owner, eggs, feet.offset(-7, -1, 3));
-                eggs.use(level, owner, net.minecraft.world.InteractionHand.MAIN_HAND); // and into the air
-            }
-            if (time < at[0] + 30) {
+                owner.getCooldowns().removeCooldown(KratosMod.HORN.get());
+                build(owner, feet);
                 return false;
             }
-            List<KratosEntity> all = level.getEntitiesOfClass(KratosEntity.class, new AABB(feet).inflate(60.0D), kratos -> owner.getUUID().equals(kratos.getOwnerUUID()));
-            if (all.size() != 1 || all.get(0).getHealth() < all.get(0).getMaxHealth() || all.get(0).bladeLevel() != 2 || !eggs.isEmpty()) {
-                throw new IllegalStateException("then: " + all + " eggs " + eggs);
+            int since = time - at[0];
+            KratosEntity kratos = KratosStore.live(owner);
+            if (since == 3 && !dev.kratos.rite.Rite.isCalling(owner)) {
+                throw new IllegalStateException("nothing happens");
+            }
+            if (since == 120 && (kratos == null || !kratos.isFalling() || !kratos.hasSword() || kratos.getY() < feet.getY() + 15)) {
+                throw new IllegalStateException("he does not fall: " + kratos);
+            }
+            if (since == 120 && kratos.hurt(level.damageSources().generic(), 50.0F)) {
+                throw new IllegalStateException("hurt while he falls");
+            }
+            if (since == 175) {
+                at[1] = feet.getY() - kratos.blockPosition().getY();
+                long left = dev.kratos.rite.Altar.PIECES.keySet().stream().filter(piece -> !level.getBlockState(feet.offset(piece)).isAir()).count();
+                if (at[1] < 1 || left > 0 || kratos.move() != Move.LAND || kratos.distanceToSqr(feet.getX() + 0.5D, kratos.getY(), feet.getZ() + 0.5D) > 0.1D) {
+                    throw new IllegalStateException("deep " + at[1] + " left " + left + " move " + kratos.move() + " at " + kratos.position());
+                }
+            }
+            if (since == 300) {
+                List<net.minecraft.world.entity.item.ItemEntity> horns = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(feet).inflate(12.0D), item -> item.getItem().is(KratosMod.HORN.get()));
+                if (horns.size() != 1 || kratos.isFalling() || kratos.isNoGravity() || dev.kratos.rite.Rite.isCalling(owner)) {
+                    throw new IllegalStateException("horns " + horns.size() + " falling " + kratos.isFalling() + " " + kratos.move());
+                }
+                horns.get(0).setNoPickUpDelay();
+                horns.get(0).playerTouch(owner);
+                if (!dev.kratos.HornItem.has(owner)) {
+                    throw new IllegalStateException("he cannot take the horn");
+                }
+                if (kratos.hasSword()) {
+                    throw new IllegalStateException("he still has the sword");
+                }
+                kratos.order(true); // he stays there, and his owner goes away
+                owner.moveTo(feet.getX() + 40.5D, feet.getY(), feet.getZ() + 40.5D, 0.0F, 0.0F);
+            }
+            if (since == 310) {
+                owner.getInventory().getItem(owner.getInventory().findSlotMatchingItem(horn)).use(level, owner, net.minecraft.world.InteractionHand.MAIN_HAND);
+            }
+            if (since < 460) {
+                return false;
+            }
+            List<KratosEntity> all = level.getEntitiesOfClass(KratosEntity.class, new AABB(feet).inflate(90.0D), each -> owner.getUUID().equals(each.getOwnerUUID()));
+            if (all.size() != 1 || all.get(0).distanceTo(owner) > 8.0F || all.get(0).isStaying() || all.get(0).isFalling() || all.get(0).isNoGravity()) {
+                throw new IllegalStateException("after the horn: " + all + " far " + (all.isEmpty() ? -1 : all.get(0).distanceTo(owner)));
             }
             return true;
-        }, () -> "at " + at[0]));
+        }, () -> "since " + (time - at[0]) + " deep " + at[1]));
+    }
+
+    /** What somebody has built is not broken by him; and under a roof the Gates do not open. */
+    private static void altarAtHome() {
+        BlockPos feet = arena();
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-7, -1, -7), feet.offset(7, -1, 7))) {
+            level.setBlock(pos, Blocks.OAK_PLANKS.defaultBlockState(), 2);
+        }
+        BlockPos roofed = feet.offset(40, 0, 0);
+        level.setBlock(roofed.above(6), Blocks.OAK_PLANKS.defaultBlockState(), 2);
+        FakePlayer owner = player(feet.offset(4, 0, 0), "home"), other = player(roofed.offset(4, 0, 0), "roof");
+        int[] at = {-1};
+        CASES.add(new Case("leaves a floor of planks alone, and needs the sky", 700, () -> {
+            if (at[0] < 0) {
+                at[0] = time;
+                build(owner, feet);
+                build(other, roofed);
+            }
+            if (time == at[0] + 5 && dev.kratos.rite.Rite.isCalling(other)) {
+                throw new IllegalStateException("under a roof");
+            }
+            if (time < at[0] + 200) {
+                return false;
+            }
+            for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-7, -1, -7), feet.offset(7, -1, 7))) {
+                if (!level.getBlockState(pos).is(Blocks.OAK_PLANKS)) {
+                    throw new IllegalStateException("broken " + pos);
+                }
+            }
+            return KratosStore.live(owner) != null && Math.abs(KratosStore.live(owner).getY() - feet.getY()) < 0.1D && KratosStore.live(other) == null && dev.kratos.rite.Altar.stands(level, roofed);
+        }, () -> "he " + KratosStore.live(owner) + " other " + KratosStore.live(other)));
     }
 
     private static void click(FakePlayer owner, net.minecraft.world.item.ItemStack stack, BlockPos on) {

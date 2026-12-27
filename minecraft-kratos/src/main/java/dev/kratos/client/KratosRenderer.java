@@ -93,6 +93,14 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             return;
         }
         float now = kratos.tickCount + partial;
+        if (kratos.clientMove == dev.kratos.entity.Move.FALL) { // the further away, the more he is only a light in the sky
+            double far = entityRenderDispatcher.distanceToSqr(kratos);
+            float size = 0.095F * (float) Math.sqrt(far);
+            float shine = Mth.clamp((float) Math.sqrt(far) / 24.0F - 0.35F, 0.0F, 1.0F); // from near by one sees him, and no light
+            Vector3f heart = new Vector3f(0.0F, 1.6F, 0.0F);
+            Smithy.glow(pose, buffers, heart, entityRenderDispatcher.cameraOrientation(), size * (1.0F + 0.08F * Mth.sin(now * 2.7F)), 0.75F * shine, 1.0F, 0.56F, 0.20F);
+            Smithy.glow(pose, buffers, heart, entityRenderDispatcher.cameraOrientation(), size * 0.45F, 0.95F * shine, 1.0F, 0.92F, 0.72F);
+        }
         // The same way the figure has just been put into the world, but measured from his feet.
         PoseStack figure = new PoseStack();
         setupRotations(kratos, figure, getBob(kratos, partial), Mth.rotLerp(partial, kratos.yBodyRotO, kratos.yBodyRot), partial);
@@ -461,13 +469,18 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
                 sum.add(normal(move, yaw, middle).mul((float) Math.exp(-off * off) + 1.0E-4F));
             }
         }
-        return sum.lengthSquared() < 1.0E-9F ? normal(move, yaw, move == Move.WRATH ? 21.5F : 8.0F) : sum.normalize();
+        return sum.lengthSquared() < 1.0E-9F ? normal(move, yaw, move == Move.WRATH ? 21.5F : move == Move.LAND ? 3.3F : 8.0F) : sum.normalize();
     }
 
     private static Vector3f normal(Move move, float yaw, float tick) {
         Vector3f a = Move.direction(move.path(Move.RIGHT_HAND, tick - 1.0F), yaw).toVector3f();
         Vector3f b = Move.direction(move.path(Move.RIGHT_HAND, tick + 1.0F), yaw).toVector3f();
-        return a.cross(b).normalize();
+        Vector3f plane = a.cross(b);
+        if (plane.lengthSquared() < 1.0E-10F) { // it is held still: then its edge looks ahead, as before a blow straight down
+            float turn = yaw * Mth.DEG_TO_RAD;
+            return new Vector3f(Mth.cos(turn), 0.0F, Mth.sin(turn));
+        }
+        return plane.normalize();
     }
 
     /** How much cold he has gathered in the axe, 0 to 1. */

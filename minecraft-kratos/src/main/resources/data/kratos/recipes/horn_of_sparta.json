@@ -1,0 +1,23 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "equipment",
+ "pattern": [
+  "  G",
+  "RBG",
+  "GG "
+ ],
+ "key": {
+  "G": {
+   "item": "minecraft:gold_ingot"
+  },
+  "R": {
+   "item": "minecraft:blaze_rod"
+  },
+  "B": {
+   "item": "minecraft:bone_block"
+  }
+ },
+ "result": {
+  "item": "kratos:horn_of_sparta"
+ }
+}

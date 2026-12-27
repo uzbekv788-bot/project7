@@ -120,6 +120,42 @@ public final class KratosStore extends SavedData {
         return step(owner, null);
     }
 
+    /** Whether he has ever come to him. */
+    public static boolean knows(ServerPlayer owner) {
+        Entry entry = of(owner.serverLevel().getServer()).entries.get(owner.getUUID());
+        return entry != null && !entry.snapshot.isEmpty();
+    }
+
+    /** Down there, out of the sky, looking that way. */
+    public static KratosEntity fall(ServerPlayer owner, ServerLevel level, Vec3 spot, double high, int ticks, float yaw, boolean great) {
+        KratosEntity kratos = step(owner, spot.add(0.0D, high, 0.0D)); // up there from the first moment
+        kratos.moveTo(spot.x, spot.y + high, spot.z, yaw, 0.0F);
+        kratos.yBodyRot = yaw;
+        kratos.setYHeadRot(yaw);
+        if (great) {
+            kratos.refresh();
+        }
+        kratos.fall(spot.y, ticks, great);
+        track(kratos);
+        return kratos;
+    }
+
+    /** Where he would stand beside his owner. */
+    public static Vec3 spotNear(ServerPlayer owner) {
+        return spotNear(owner, KratosMod.KRATOS.get().create(owner.serverLevel()));
+    }
+
+    /** He goes wherever his owner goes, into another world as well, unless he has been told to stay. */
+    public static void follow(ServerPlayer owner) {
+        if (!owner.isAlive() || owner.isSpectator() || !owner.onGround() || dev.kratos.rite.Rite.isCalling(owner)) {
+            return;
+        }
+        KratosEntity kratos = live(owner);
+        if (kratos != null && kratos.level() != owner.level() && !kratos.isStaying() && !kratos.isFalling()) {
+            step(owner);
+        }
+    }
+
     /** Exactly there, and as good as new. */
     public static KratosEntity place(ServerPlayer owner, @Nullable Vec3 spot) {
         KratosEntity kratos = step(owner, spot);
@@ -155,11 +191,10 @@ public final class KratosStore extends SavedData {
         fresh.setDeltaMovement(Vec3.ZERO);
         fresh.order(false);
         level.addFreshEntity(fresh);
-        fresh.arrive(!known);
-        track(fresh);
-        if (!known) {
-            owner.sendSystemMessage(Component.translatable("kratos.arrived"));
+        if (where == null) {
+            fresh.arrive(!known);
         }
+        track(fresh);
         return fresh;
     }
 

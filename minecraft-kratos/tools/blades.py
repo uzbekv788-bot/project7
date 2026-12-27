@@ -452,19 +452,6 @@ if __name__ == '__main__':
         if bright[max(0, y0):y1, max(0, x0):x1].max(initial=0.0) > 0.04:
             lit_ones.append(i)
     L.save_mesh(os.path.join(OUT, 'chaos_glow.bin'), *(part[lit_ones] for part in mesh))
-    # For the inventory: both of them crossed, small.
-    key = np.array([70.0, 72.0, 78.0])
-    one = L.look(*mesh, full, fire, 0.0, 28, (600, 600), (0.0, 6.0))
-    alpha = np.where(np.abs(one - key).max(-1) < 1.0, 0.0, 255.0)
-    big = Image.fromarray(np.dstack([np.minimum(255, one * 1.12), alpha]).astype('uint8'), 'RGBA')
-    icon = Image.new('RGBA', (600, 600), (0, 0, 0, 0))
-    icon.alpha_composite(big.rotate(40, Image.BICUBIC).transpose(Image.FLIP_LEFT_RIGHT))
-    icon.alpha_composite(big.rotate(40, Image.BICUBIC))
-    box = icon.getbbox()
-    side = max(box[2] - box[0], box[3] - box[1]) + 8
-    square = Image.new('RGBA', (side, side), (0, 0, 0, 0))
-    square.alpha_composite(icon.crop(box), ((side - box[2] + box[0]) // 2, (side - box[3] + box[1]) // 2))
-    square.resize((64, 64), Image.LANCZOS).save(os.path.join(OUT, 'textures', 'item', 'blades_icon.png'))
     if os.environ.get('PREVIEW'):
         middle = (mesh[0][..., 1].max() + mesh[0][..., 1].min()) / 2
         looks = [L.look(*mesh, full, fire, yaw, 58, (w, 1300), (cx, middle)) for yaw, w, cx in ((0.0, 640, -2.0), (0.8, 520, -1.2))]

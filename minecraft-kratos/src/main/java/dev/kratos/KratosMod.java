@@ -52,8 +52,7 @@ public final class KratosMod {
 
     public static final RegistryObject<EntityType<KratosEntity>> KRATOS = ENTITIES.register("kratos",
             () -> EntityType.Builder.of(KratosEntity::new, MobCategory.MISC).sized(0.75F, 1.95F).fireImmune().clientTrackingRange(10).updateInterval(2).build("kratos"));
-    public static final RegistryObject<Item> BLADES = ITEMS.register("blades_of_chaos", BladesItem::new);
-    public static final RegistryObject<Item> EGG = ITEMS.register("kratos_spawn_egg", KratosEggItem::new);
+    public static final RegistryObject<Item> HORN = ITEMS.register("horn_of_sparta", HornItem::new);
     public static final RegistryObject<ParticleType<SoulOptions>> SOUL = PARTICLES.register("soul", SoulOptions.Type::new);
     /** A ball of fire, and a small flame. */
     public static final RegistryObject<SimpleParticleType> BLAZE = PARTICLES.register("blaze", () -> new SimpleParticleType(true));
@@ -65,6 +64,13 @@ public final class KratosMod {
     public static final RegistryObject<SimpleParticleType> MIST = PARTICLES.register("mist", () -> new SimpleParticleType(true));
     public static final RegistryObject<SimpleParticleType> BLOOD = PARTICLES.register("blood", () -> new SimpleParticleType(true));
     public static final RegistryObject<ParticleType<dev.kratos.entity.IceOptions>> ICE = PARTICLES.register("ice", dev.kratos.entity.IceOptions.Type::new);
+    /** A block that flies through the air and falls down again. */
+    public static final RegistryObject<ParticleType<net.minecraft.core.particles.BlockParticleOption>> RUBBLE = PARTICLES.register("rubble", () -> new ParticleType<net.minecraft.core.particles.BlockParticleOption>(true, net.minecraft.core.particles.BlockParticleOption.DESERIALIZER) {
+        @Override
+        public com.mojang.serialization.Codec<net.minecraft.core.particles.BlockParticleOption> codec() {
+            return net.minecraft.core.particles.BlockParticleOption.codec(this);
+        }
+    });
     public static final RegistryObject<ParticleType<GibOptions>> GIBS = PARTICLES.register("gibs", GibOptions.Type::new);
 
     public KratosMod() {
@@ -73,16 +79,22 @@ public final class KratosMod {
         ITEMS.register(bus);
         PARTICLES.register(bus);
         SOUNDS.register(bus);
+        dev.kratos.rite.Net.register();
         bus.addListener((EntityAttributeCreationEvent event) -> event.put(KRATOS.get(), KratosEntity.attributes().build()));
         bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
-            if (event.getTabKey() == CreativeModeTabs.COMBAT) {
-                event.accept(BLADES);
-            } else if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
-                event.accept(EGG);
+            if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
+                event.accept(HORN);
             }
         });
         MinecraftForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> KratosCommand.register(event.getDispatcher()));
         MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> KratosStore.forgetAll());
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.TickEvent.PlayerTickEvent event) -> {
+            if (event.phase == net.minecraftforge.event.TickEvent.Phase.END && event.player.tickCount % 20 == 10 && event.player instanceof net.minecraft.server.level.ServerPlayer owner) {
+                KratosStore.follow(owner);
+            }
+        });
+        // The first versions had an egg and a picture of the blades. Whoever still has one of them in a chest finds the horn there.
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.registries.MissingMappingsEvent event) -> event.getMappings(ForgeRegistries.Keys.ITEMS, ID).forEach(old -> old.remap(HORN.get())));
         MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
             // Somebody has called him while this chunk was unloaded: he is somewhere else by now.
             if (!event.getLevel().isClientSide() && event.getEntity() instanceof KratosEntity kratos && KratosStore.isOutdated(kratos)) {

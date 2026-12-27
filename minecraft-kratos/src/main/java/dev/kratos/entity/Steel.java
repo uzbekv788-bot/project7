@@ -21,6 +21,8 @@ public enum Steel {
     SWORD(11, 0.9F),
     GLORY(30, 1.8F),
     SUMMON(32, 1.4F),
+    /** The Horn of Sparta: Zeus calls his son by his name, out of the clouds. */
+    CALL(92, 3.0F),
 
     // One recording for the whole of the move of the same name, from its first tick to its last.
     DANCE(98, 1.1F),

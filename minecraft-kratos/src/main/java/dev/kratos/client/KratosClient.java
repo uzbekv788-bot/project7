@@ -19,8 +19,9 @@ public final class KratosClient {
     }
 
     @SubscribeEvent
-    public static void onColours(net.minecraftforge.client.event.RegisterColorHandlersEvent.Item event) {
-        event.register(dev.kratos.KratosEggItem::colour, KratosMod.EGG.get());
+    public static void onSetup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
+        event.enqueueWork(() -> net.minecraft.client.renderer.item.ItemProperties.register(KratosMod.HORN.get(), new net.minecraft.resources.ResourceLocation("tooting"),
+                (stack, level, who, seed) -> who != null && who.isUsingItem() && who.getUseItem() == stack ? 1.0F : 0.0F));
     }
 
     @SubscribeEvent
@@ -37,6 +38,7 @@ public final class KratosClient {
         event.registerSpriteSet(KratosMod.BLOOD.get(), BloodParticle.Provider::new);
         event.registerSpecial(KratosMod.ICE.get(), new IceParticle.Provider());
         event.registerSpecial(KratosMod.GIBS.get(), new GibParticle.Provider());
+        event.registerSpecial(KratosMod.RUBBLE.get(), new RubbleParticle.Provider());
         event.registerSpriteSet(KratosMod.LICK.get(), sprites -> new FireParticle.Provider(sprites, false));
     }
 }

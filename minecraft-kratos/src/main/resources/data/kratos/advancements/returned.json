@@ -1,0 +1,23 @@
+{
+ "display": {
+  "icon": {
+   "item": "kratos:horn_of_sparta"
+  },
+  "title": {
+   "translate": "advancements.kratos.returned.title"
+  },
+  "description": {
+   "translate": "advancements.kratos.returned.description"
+  },
+  "frame": "challenge",
+  "show_toast": true,
+  "announce_to_chat": true,
+  "hidden": false,
+  "background": "minecraft:textures/block/blackstone.png"
+ },
+ "criteria": {
+  "done": {
+   "trigger": "minecraft:impossible"
+  }
+ }
+}
