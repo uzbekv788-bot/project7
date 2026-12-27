@@ -2744,7 +2744,9 @@ public class KratosEntity extends TamableAnimal {
                 Vec3 hole = position().add(Move.direction(Vec3.ZERO, heading).scale(Move.REACH)).add(0.0D, fallGreat && moveTick < Move.BURST ? 1.0D : 0.0D, 0.0D); // on the diamond at first
                 if (moveTick > Move.PLUNGE && moveTick < Move.FREE && (moveTick < Move.BURST || moveTick % 4 == 0)) { // it burns where the blade is in the ground
                     level.sendParticles(KratosMod.SPARK.get(), hole.x, hole.y + 0.1D, hole.z, fallGreat && moveTick < Move.BURST ? 1 + moveTick / 12 : 2, 0.10D, 0.03D, 0.10D, 0.30D);
-                    level.sendParticles(KratosMod.LICK.get(), hole.x, hole.y + 0.05D, hole.z, 1, 0.12D, 0.02D, 0.12D, 0.01D);
+                    if (!fallGreat || moveTick >= Move.BURST) {
+                        level.sendParticles(KratosMod.LICK.get(), hole.x, hole.y + 0.05D, hole.z, 1, 0.12D, 0.02D, 0.12D, 0.01D);
+                    }
                 }
                 if (fallGreat && moveTick == Move.BURST) {
                     bursts(level, hole);
@@ -2791,6 +2793,13 @@ public class KratosEntity extends TamableAnimal {
         ice(level, IceOptions.COLUMN, hole, Vec3.ZERO, fallGreat ? 26.0F : 12.0F, 0.0F, heading, 7);
         burst(level, hole.add(0.0D, 0.4D, 0.0D), fallGreat ? 160 : 60, fallGreat ? 1.0D : 0.7D);
         level.playSound(null, getX(), getY(), getZ(), KratosMod.STEEL.get(Steel.GLORY).get(), getSoundSource(), fallGreat ? 4.0F : 2.0F, 1.0F);
+    }
+
+    /** Only to look at it: he has the Blade of Olympus in his hands. */
+    public void showSword() {
+        fallGreat = true;
+        entityData.set(DRAWN, true);
+        entityData.set(SWORD, true);
     }
 
     /** He is somewhere else now. */

@@ -279,6 +279,10 @@ public final class Film {
             dragon(minecraft, t);
             return;
         }
+        if (only.equals("grip")) {
+            grip(minecraft, t);
+            return;
+        }
         if (only.equals("near")) {
             near(minecraft, t);
             return;
@@ -776,6 +780,37 @@ public final class Film {
         if (t == at) {
             cut(minecraft);
         }
+    }
+
+    private static final double[][] GRIP = {{84, 3.0, 1.6}, {84, 3.0, 1.6}, {40, 2.6, 1.6}, {0, 2.8, 1.6}, {-70, 2.8, 1.6}, {20, 1.6, 2.5}};
+
+    /** How his hands hold the sword that is in the diamond, then in the ground, and how he pulls it out: from all sides, near by. */
+    private static void grip(Minecraft minecraft, int t) throws Exception {
+        int each = 28, number = (t - 10) / each, tick = (t - 10) % each;
+        if (t < 10 || number >= GRIP.length + 5) {
+            if (t > 20) {
+                cut(minecraft);
+            }
+            return;
+        }
+        boolean diamond = number < GRIP.length;
+        int from = diamond ? 0 : number < GRIP.length + 3 ? 30 : 60;
+        if (diamond ? tick == 0 : tick == 0 && (number == GRIP.length || number == GRIP.length + 3)) {
+            on(minecraft, (level, player) -> level.setBlock(STAGE.offset(0, 0, -1), (diamond ? Blocks.DIAMOND_BLOCK : Blocks.AIR).defaultBlockState(), 3));
+            kratos(minecraft, (level, kratos) -> {
+                kratos.goalSelector.removeAllGoals(goal -> true);
+                kratos.targetSelector.removeAllGoals(goal -> true);
+                level.setDayTime(5000);
+                kratos.moveTo(STAGE.getX() + 0.5D, STAGE.getY(), STAGE.getZ() - 0.5D + Move.REACH, 180.0F, 0.0F);
+                kratos.showSword();
+                kratos.begin(Move.LAND, 180.0F);
+            });
+        }
+        double[] way = GRIP[diamond ? number : (number - GRIP.length) % 3 * 2 % GRIP.length];
+        double turn = Math.toRadians(way[0]);
+        Vec3 heart = new Vec3(STAGE.getX() + 0.5D, STAGE.getY() + (diamond ? 1.45D : 1.2D), STAGE.getZ() - 0.5D + 0.55D);
+        eye = heart.add(Math.sin(turn) * way[1], way[2] - 1.3D, -Math.cos(turn) * way[1]);
+        look = heart;
     }
 
     /** All round him, near by; then his back, his arm and his face. */

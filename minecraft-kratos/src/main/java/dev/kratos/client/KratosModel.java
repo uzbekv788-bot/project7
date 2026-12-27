@@ -299,6 +299,11 @@ final class KratosModel extends EntityModel<KratosEntity> {
 
     /** A hand takes hold of something: shoulder and elbow bend so that the fist is there. */
     void reach(PoseStack figure, Vector3f target, float part, int side) {
+        reach(figure, target, part, side, 0.75F);
+    }
+
+    /** The elbow hangs down, and so far outwards. */
+    void reach(PoseStack figure, Vector3f target, float part, int side, float outwards) {
         Rig.Bone arm = arm(side), forearm = forearm(side);
         Matrix4f back = new Matrix4f(KratosRenderer.at(figure, arm.parent)).invert();
         Vector3f way = new Vector3f(target).mulPosition(back).mul(16.0F).sub(arm.pivot());
@@ -309,10 +314,9 @@ final class KratosModel extends EntityModel<KratosEntity> {
         float bend = -(Mth.PI - inner);
         Vector3f hand = new Vector3f(0.0F, upper + lower * Mth.cos(bend), lower * Mth.sin(bend)).normalize();
         Quaternionf turn = new Quaternionf().rotationTo(hand, way);
-        // The elbow hangs down and a little outwards.
         Vector3f elbow = new Vector3f(0.0F, 1.0F, 0.0F).rotate(turn);
         elbow.sub(new Vector3f(way).mul(elbow.dot(way)));
-        Vector3f wanted = new Vector3f(-side * 0.75F, 1.0F, 0.35F);
+        Vector3f wanted = new Vector3f(-side * outwards, 1.0F, 0.35F);
         wanted.sub(new Vector3f(way).mul(wanted.dot(way)));
         if (elbow.lengthSquared() > 1.0E-4F && wanted.lengthSquared() > 1.0E-4F) {
             elbow.normalize();

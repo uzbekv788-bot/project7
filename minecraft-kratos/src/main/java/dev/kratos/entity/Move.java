@@ -310,7 +310,7 @@ public enum Move {
      * sit up there. Where the sword is meanwhile, Plant says.
      */
     LAND(172, 164, "0 2 -80 -1; 82 2 60 -1; 85 4 90 -1; 89 4 116 -1; 94 6 104 -1; 120 8 100 -1; 130 24 30 -.9; 144 40 10 -.7; 172 40 10 -.7", null,
-            "0 -10 0 0 0 146 0 0 -3 .8 -1 2.8; 1.2 0 0 0 0 100 .6 0 -4 3 1 5; 2.5 -8 0 0 0 34 1 .3 -6 3 4 4; 3.7 -20 0 0 0 0 1.4 .2 -8 1 4 1; 5 14 0 0 0 0 2.2 0 -9 0 4 0; 7 19 0 0 0 0 3.0 0 -9 0 4 0; 13 13 0 0 0 0 2.4 0 -9 0 4 0; 17 30 0 0 0 0 5.4 0 -9.5 0 4.5 0; 20 29 0 0 0 0 5.2 0 -9.5 0 4.5 0; 26 28 0 0 0 0 5.0 0 -9.5 0 4.5 0; 28 38 0 0 0 0 6.4 0 -12 0 7 0; 38 31 0 0 0 0 5.6 0 -12 0 7 0; 68 29 0 0 0 0 5.4 0 -12 0 7 0; 73 38 0 0 0 0 6.4 0 -12 0 7 0; 77 16 0 0 0 0 3.4 0 -11 0 7 0; 81 -4 0 0 0 0 1.4 0 -9 0 8 0; 89 -14 4 0 0 0 1.0 0 -7 0 7 0; 120 -12 4 0 0 0 1.0 0 -7 0 7 0; 130 14 8 0 0 0 3.2 0 -7 0 7 0; 144 24 6 0 0 0 4.2 0 -7 0 6 0; 158 22 6 0 0 0 4.0 0 -7 0 6 0; 172 28 6 0 0 0 4.5 0 -7 0 6 0"),
+            "0 -10 0 0 0 146 0 0 -3 .8 -1 2.8; 1.2 0 0 0 0 100 .6 0 -4 3 1 5; 2.5 -8 0 0 0 34 1 .3 -6 3 4 4; 3.7 -20 0 0 0 0 1.4 .2 -8 1 4 1; 5 8 0 0 0 0 1.0 0 -7.5 0 5 0; 7 13 0 0 0 0 1.8 0 -7.5 0 5 0; 13 9 0 0 0 0 1.3 0 -7.5 0 5 0; 17 21 0 0 0 0 2.0 0 -7.5 0 5 0; 20 20 0 0 0 0 1.9 0 -7.5 0 5 0; 26 19 0 0 0 0 1.8 0 -7.5 0 5 0; 28 38 0 0 0 0 6.4 0 -12 0 7 0; 38 31 0 0 0 0 5.6 0 -12 0 7 0; 68 29 0 0 0 0 5.4 0 -12 0 7 0; 73 38 0 0 0 0 6.4 0 -12 0 7 0; 77 16 0 0 0 0 3.4 0 -11 0 7 0; 81 -4 0 0 0 0 1.4 0 -9 0 8 0; 89 -14 4 0 0 0 1.0 0 -7 0 7 0; 120 -12 4 0 0 0 1.0 0 -7 0 7 0; 130 14 8 0 0 0 3.2 0 -7 0 7 0; 144 24 6 0 0 0 4.2 0 -7 0 6 0; 158 22 6 0 0 0 4.0 0 -7 0 6 0; 172 28 6 0 0 0 4.5 0 -7 0 6 0"),
     /**
      * As his owner has shown it: he draws the sword back to his hip with both hands, drives it into the heart of somebody who is on his
      * knees, leans on it, and tears it up and out over his head.
@@ -601,15 +601,15 @@ public enum Move {
     /** In these ticks of LAND the sword goes into the ground, everything bursts, he speaks, and it is out again. */
     public static final int PLUNGE = 5, BURST = 27, SPEAKS = 72, FREE = 80;
     /** So far in front of his feet it goes in. */
-    public static final double REACH = 1.0D;
+    public static final double REACH = 1.2D;
 
     private static final class Plant {
         /** His right fist, seen from his feet: to his right, up, ahead; and where the sword points: 90 is up, -90 down. */
         private static final float[] DIVE = {0.05F, -0.36F, 0.86F, -84.0F};
-        /** Into the diamond, that is as high as his hips: the blow first, and then he throws his weight upon it. Half the blade stays outside. */
-        private static final Track BLOCK = Track.of(4, "0 .05 -.36 .86 -84; 1.6 .05 1.20 .95 -70; 3.2 .04 2.36 .20 -62; 4.0 .04 2.42 .28 -65; 5 .03 2.22 .457 -66; 6.5 .03 2.16 .484 -66; 13 .03 2.19 .470 -66; 16.5 .03 1.93 .586 -66; 19 .03 1.88 .608 -66; 27 .03 1.90 .600 -66; 172 .03 1.90 .600 -66");
+        /** Into the diamond, that is as high as his hips: the blow first, and then he throws his weight upon it. It goes in up to the guard. */
+        private static final Track BLOCK = Track.of(4, "0 .05 -.36 .86 -84; 1.6 .05 1.20 .95 -70; 3.2 .04 2.24 .30 -56; 4.0 .04 2.12 .42 -60; 5 .03 1.80 .575 -62; 6.5 .03 1.72 .618 -62; 13 .03 1.75 .602 -62; 16.5 .03 1.50 .734 -62; 19 .03 1.46 .756 -62; 27 .03 1.48 .745 -62; 192 .03 1.48 .745 -62");
         /** Into the ground, and out of it again. */
-        private static final Track GROUND = Track.of(4, "0 .05 -.36 .86 -84; 1.6 .05 1.20 .95 -76; 3.2 .04 2.36 .10 -66; 4.0 .04 2.20 .20 -70; 5 .03 1.12 .592 -70; 6.5 .03 1.00 .636 -70; 26 .03 1.03 .625 -70; 28 .03 .96 .651 -70; 68 .03 1.03 .625 -70; 73 .03 .95 .654 -70; 76 .03 1.45 .472 -70; 78.5 .03 1.95 .290 -70; 80.5 .04 2.20 .24 -72; 83 .05 2.14 .50 -20; 86 .05 2.18 .26 62; 89 .05 2.22 .04 112; 172 .05 2.22 .04 112");
+        private static final Track GROUND = Track.of(4, "0 .05 -.36 .86 -84; 1.6 .05 1.20 .95 -76; 3.2 .04 2.30 .30 -66; 4.0 .04 2.05 .45 -70; 5 .03 1.16 .778 -70; 6.5 .03 1.04 .821 -70; 26 .03 1.07 .811 -70; 28 .03 1.00 .836 -70; 68 .03 1.07 .811 -70; 73 .03 .98 .843 -70; 76 .03 1.45 .672 -70; 78.5 .03 1.92 .501 -70; 80.5 .04 2.16 .40 -70; 83 .05 2.10 .52 -20; 86 .05 2.18 .26 62; 89 .05 2.22 .04 112; 172 .05 2.22 .04 112");
     }
 
     /** The sword while he dives with it, and while it is driven in; there may be a block of diamond in its way at first. */

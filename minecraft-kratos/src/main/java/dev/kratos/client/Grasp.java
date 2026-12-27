@@ -112,7 +112,7 @@ final class Grasp {
             Vector3f shoulder = model.leftArm.pivot().div(16.0F).mulPosition(KratosRenderer.at(figure, model.leftArm.parent));
             float far = new Vector3f(way).mul(BELOW).add(at).distance(shoulder);
             float where = sword > 0.5F ? -0.13F : Mth.lerp(Move.smooth((far - 0.76F) / 0.16F), BELOW, ABOVE);
-            model.reach(figure, new Vector3f(way).mul(where).add(at), Math.min(1.0F, both), Move.LEFT_HAND);
+            model.reach(figure, new Vector3f(way).mul(where).add(at), Math.min(1.0F, both), Move.LEFT_HAND, planted > 0.5F ? 0.42F : 0.75F);
         }
         motion.remember(now, kratos.getPosition(1.0F).add(kratos.getPosition(0.0F).subtract(kratos.getPosition(1.0F)).scale(1.0D - Mth.frac(now))), at, turn);
     }
@@ -134,14 +134,19 @@ final class Grasp {
         return kratos.lastMove == Move.LAND && since < 7.0F && kratos.clientStart - kratos.lastStart < Move.SPEAKS && !kratos.hasSword();
     }
 
+    /** Whether there is a block of the altar where the sword goes in. */
+    private static boolean before(KratosEntity kratos, Vec3 ahead) {
+        return kratos.level().getBlockState(net.minecraft.core.BlockPos.containing(kratos.position().add(ahead.scale(Move.REACH)).add(0.0D, 0.5D, 0.0D))).is(net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK);
+    }
+
     /** Its point looks down, both hands are on it, and he drives it into the ground. */
     private void plant(KratosModel model, KratosEntity kratos, PoseStack figure, float now, float since, float part) {
         Move move = kratos.clientMove;
         boolean stays = move != Move.FALL && move != Move.LAND;
-        float[] to = stays ? Move.plant(Move.LAND, kratos.clientStart - kratos.lastStart, false) : Move.plant(move, since, Curtain.isUp());
         Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(now));
+        float[] to = stays ? Move.plant(Move.LAND, kratos.clientStart - kratos.lastStart, false) : Move.plant(move, since, before(kratos, ahead));
         Vector3f fist = new Vector3f((float) (ahead.x * to[2] - ahead.z * to[0]), to[1], (float) (ahead.z * to[2] + ahead.x * to[0]));
-        model.reach(figure, fist, stays ? 1.0F - Move.smooth(since / 4.0F) : part, Move.RIGHT_HAND);
+        model.reach(figure, fist, stays ? 1.0F - Move.smooth(since / 4.0F) : part, Move.RIGHT_HAND, 0.42F);
         if (stays) {
             at.set(fist);
         } else {

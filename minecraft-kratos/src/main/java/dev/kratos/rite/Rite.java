@@ -281,14 +281,6 @@ public final class Rite {
 
     /** Into the diamond, and he leans on it. For a moment nothing else happens. */
     private void plunge() {
-        BlockPos top = middle.above();
-        Vec3 at = Vec3.atBottomCenterOf(top);
-        BlockState diamond = level.getBlockState(top);
-        if (Altar.PIECES.containsValue(diamond.getBlock())) {
-            show(new net.minecraft.core.particles.ItemParticleOption(ParticleTypes.ITEM, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND)), at.add(0.0D, 1.05D, 0.0D), 24, 0.15D, 0.05D, 0.15D, 0.20D); // splinters
-            show(new BlockParticleOption(ParticleTypes.BLOCK, diamond), at.add(0.0D, 1.05D, 0.0D), 40, 0.2D, 0.05D, 0.2D, 0.2D);
-        }
-        sound(SoundEvents.GLASS_BREAK, 3.0F, 0.55F);
         sound(SoundEvents.GENERIC_EXPLODE, 1.2F, 1.4F);
         sound(SoundEvents.WARDEN_SONIC_CHARGE, 3.0F, 1.5F); // something gathers down there
     }
@@ -299,12 +291,8 @@ public final class Rite {
 
     /** From the sword the ground tears open, and one sees the fire below it. */
     private void crack() {
-        BlockPos diamond = middle.above();
-        level.destroyBlockProgress(-7000 - owner.getId(), diamond, time >= BLOW - 1 ? -1 : 2 + 7 * (time - IMPACT) / (BLOW - IMPACT)); // the diamond first
-        if (time == IMPACT + 12) { // he leans on it, and it goes in up to the guard
-            sound(SoundEvents.GLASS_BREAK, 2.5F, 0.7F);
+        if (time == IMPACT + 12) { // he leans on it, and it goes in deeper
             sound(SoundEvents.TRIDENT_HIT_GROUND, 2.5F, 0.5F);
-            show(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.DIAMOND_BLOCK.defaultBlockState()), Vec3.atBottomCenterOf(diamond).add(0.0D, 1.0D, 0.0D), 40, 0.25D, 0.1D, 0.25D, 0.2D);
         }
         double far = 1.7D + 3.1D * (time - IMPACT) / (BLOW - IMPACT - 2.0D);
         if (far > WIDE - 0.2D) {
