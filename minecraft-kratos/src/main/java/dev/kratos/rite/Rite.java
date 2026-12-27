@@ -48,8 +48,8 @@ public final class Rite {
      * when one sees what is left in the hole, and when it is over.
      */
     public static final int STORM = 54, SEEN = 96, IMPACT = 154, BLOW = 176, RISES = 222, HORN = 272, END = 322;
-    /** The sword is out, and in its place the horn is in the ground. */
-    private static final int LEFT = RISES + 9;
+    /** He who has called him can move again, and only then the horn comes out of the ground where the sword was. */
+    private static final int LEFT = END + 8;
     /** From above the clouds, wherever they are. */
     public static double high(double ground) {
         return Mth.clamp(204.0D - ground, 76.0D, 150.0D);
@@ -74,7 +74,7 @@ public final class Rite {
         this.level = level;
         this.middle = middle;
         Vec3 way = owner.position().subtract(Vec3.atCenterOf(middle));
-        yaw = way.horizontalDistance() < 0.3D ? owner.getYRot() + 180.0F : (float) Math.toDegrees(Mth.atan2(-way.x, way.z)); // he looks at whoever has called him
+        yaw = way.horizontalDistance() < 0.3D ? owner.getYRot() + 180.0F : 90.0F * Math.round((float) Math.toDegrees(Mth.atan2(-way.x, way.z)) / 90.0F); // he looks at whoever has called him, straight over the altar
         double first = random.nextDouble();
         for (int i = 0; i < cracks.length; i++) {
             cracks[i] = (i + first + (random.nextDouble() - 0.5D) * 0.5D) * Math.PI * 2.0D / cracks.length;
@@ -93,7 +93,7 @@ public final class Rite {
 
     /** Whether he is being called by this one at the moment. */
     public static boolean isCalling(LivingEntity player) {
-        return RUNNING.stream().anyMatch(rite -> rite.owner.getUUID().equals(player.getUUID()));
+        return RUNNING.stream().anyMatch(rite -> rite.time < END && rite.owner.getUUID().equals(player.getUUID()));
     }
 
     @SubscribeEvent
@@ -244,7 +244,7 @@ public final class Rite {
         if (time == LEFT) {
             horn();
         }
-        if (time == END && stuck) {
+        if (time == LEFT + 4 && stuck) {
             owner.displayClientMessage(net.minecraft.network.chat.Component.translatable("kratos.horn.stuck"), true);
         }
         if (time == HORN) {
@@ -253,7 +253,7 @@ public final class Rite {
                 owner.getAdvancements().award(done, "done");
             }
         }
-        return time >= END;
+        return time >= LEFT + 4;
     }
 
     private void consume() {
@@ -279,18 +279,15 @@ public final class Rite {
         return !level.getBlockState(pos.below()).getCollisionShape(level, pos.below()).isEmpty();
     }
 
-    /** Through the diamond and the obsidian, up to the guard. For a moment nothing else happens. */
+    /** Into the diamond, and he leans on it. For a moment nothing else happens. */
     private void plunge() {
         BlockPos top = middle.above();
         Vec3 at = Vec3.atBottomCenterOf(top);
         BlockState diamond = level.getBlockState(top);
         if (Altar.PIECES.containsValue(diamond.getBlock())) {
-            level.setBlock(top, Blocks.AIR.defaultBlockState(), 3);
-            // It bursts like glass, into small pieces.
-            show(new net.minecraft.core.particles.ItemParticleOption(ParticleTypes.ITEM, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND)), at.add(0.0D, 0.4D, 0.0D), 40, 0.25D, 0.25D, 0.25D, 0.22D);
-            show(new BlockParticleOption(ParticleTypes.BLOCK, diamond), at.add(0.0D, 0.4D, 0.0D), 50, 0.3D, 0.3D, 0.3D, 0.2D);
+            show(new net.minecraft.core.particles.ItemParticleOption(ParticleTypes.ITEM, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIAMOND)), at.add(0.0D, 1.05D, 0.0D), 24, 0.15D, 0.05D, 0.15D, 0.20D); // splinters
+            show(new BlockParticleOption(ParticleTypes.BLOCK, diamond), at.add(0.0D, 1.05D, 0.0D), 40, 0.2D, 0.05D, 0.2D, 0.2D);
         }
-        show(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.CRYING_OBSIDIAN.defaultBlockState()), at.add(0.0D, 0.1D, 0.0D), 40, 0.2D, 0.1D, 0.2D, 0.2D);
         sound(SoundEvents.GLASS_BREAK, 3.0F, 0.55F);
         sound(SoundEvents.GENERIC_EXPLODE, 1.2F, 1.4F);
         sound(SoundEvents.WARDEN_SONIC_CHARGE, 3.0F, 1.5F); // something gathers down there
@@ -302,6 +299,13 @@ public final class Rite {
 
     /** From the sword the ground tears open, and one sees the fire below it. */
     private void crack() {
+        BlockPos diamond = middle.above();
+        level.destroyBlockProgress(-7000 - owner.getId(), diamond, time >= BLOW - 1 ? -1 : 2 + 7 * (time - IMPACT) / (BLOW - IMPACT)); // the diamond first
+        if (time == IMPACT + 12) { // he leans on it, and it goes in up to the guard
+            sound(SoundEvents.GLASS_BREAK, 2.5F, 0.7F);
+            sound(SoundEvents.TRIDENT_HIT_GROUND, 2.5F, 0.5F);
+            show(new BlockParticleOption(ParticleTypes.BLOCK, Blocks.DIAMOND_BLOCK.defaultBlockState()), Vec3.atBottomCenterOf(diamond).add(0.0D, 1.0D, 0.0D), 40, 0.25D, 0.1D, 0.25D, 0.2D);
+        }
         double far = 1.7D + 3.1D * (time - IMPACT) / (BLOW - IMPACT - 2.0D);
         if (far > WIDE - 0.2D) {
             return;
@@ -470,6 +474,8 @@ public final class Rite {
         level.addFreshEntity(horn);
         stuck = true;
         sound(SoundEvents.TOTEM_USE, 0.6F, 0.7F);
-        show(ParticleTypes.SOUL_FIRE_FLAME, horn.position().add(0.0D, 0.4D, 0.0D), 12, 0.15D, 0.3D, 0.15D, 0.05D);
+        sound(SoundEvents.ROOTED_DIRT_BREAK, 2.0F, 0.5F);
+        show(ParticleTypes.SOUL_FIRE_FLAME, horn.position().add(0.0D, 0.2D, 0.0D), 20, 0.2D, 0.1D, 0.2D, 0.06D);
+        show(new BlockParticleOption(ParticleTypes.BLOCK, level.getBlockState(horn.blockPosition().below())), horn.position().add(0.0D, 0.1D, 0.0D), 40, 0.2D, 0.05D, 0.2D, 0.15D);
     }
 }

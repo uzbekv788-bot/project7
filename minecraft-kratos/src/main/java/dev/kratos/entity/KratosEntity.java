@@ -2741,9 +2741,9 @@ public class KratosEntity extends TamableAnimal {
         if (falls <= 0) {
             if (move() == Move.LAND) {
                 setDeltaMovement(0.0D, getDeltaMovement().y, 0.0D);
-                Vec3 hole = position().add(Move.direction(Vec3.ZERO, heading).scale(Move.REACH));
+                Vec3 hole = position().add(Move.direction(Vec3.ZERO, heading).scale(Move.REACH)).add(0.0D, fallGreat && moveTick < Move.BURST ? 1.0D : 0.0D, 0.0D); // on the diamond at first
                 if (moveTick > Move.PLUNGE && moveTick < Move.FREE && (moveTick < Move.BURST || moveTick % 4 == 0)) { // it burns where the blade is in the ground
-                    level.sendParticles(KratosMod.SPARK.get(), hole.x, hole.y + 0.1D, hole.z, fallGreat && moveTick < Move.BURST ? 2 + moveTick / 3 : 2, 0.10D, 0.03D, 0.10D, 0.30D);
+                    level.sendParticles(KratosMod.SPARK.get(), hole.x, hole.y + 0.1D, hole.z, fallGreat && moveTick < Move.BURST ? 1 + moveTick / 12 : 2, 0.10D, 0.03D, 0.10D, 0.30D);
                     level.sendParticles(KratosMod.LICK.get(), hole.x, hole.y + 0.05D, hole.z, 1, 0.12D, 0.02D, 0.12D, 0.01D);
                 }
                 if (fallGreat && moveTick == Move.BURST) {
@@ -2773,7 +2773,7 @@ public class KratosEntity extends TamableAnimal {
         }
         if (falls == 0) {
             setNoGravity(false);
-            Vec3 hole = position().add(Move.direction(Vec3.ZERO, heading).scale(Move.REACH));
+            Vec3 hole = position().add(Move.direction(Vec3.ZERO, heading).scale(Move.REACH)).add(0.0D, fallGreat ? 1.0D : 0.0D, 0.0D);
             level.playSound(null, hole.x, hole.y, hole.z, SoundEvents.TRIDENT_HIT_GROUND, getSoundSource(), 3.0F, 0.5F); // the blade goes in
             level.playSound(null, hole.x, hole.y, hole.z, SoundEvents.ANVIL_LAND, getSoundSource(), 1.4F, 0.5F);
             burst(level, hole.add(0.0D, 0.2D, 0.0D), 50, 0.5D);

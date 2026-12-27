@@ -61,8 +61,10 @@ final class HornRenderer extends EntityRenderer<StuckHorn> {
         }
         float now = horn.tickCount + partial;
         pose.pushPose();
+        float comes = Mth.clamp(now / 16.0F, 0.0F, 1.0F);
+        pose.translate(0.0F, -1.15F * (1.0F - comes) * (1.0F - comes), 0.0F); // out of the ground
         pose.mulPose(Axis.YP.rotationDegrees(-horn.getYRot()));
-        pose.mulPose(Axis.ZP.rotationDegrees(9.0F + 7.0F * Mth.sin(now * 1.7F) * (float) Math.exp(-now * 0.16F))); // it still trembles
+        pose.mulPose(Axis.ZP.rotationDegrees(9.0F + 7.0F * Mth.sin(now * 1.7F) * (float) Math.exp(-now * 0.09F))); // it still trembles
         pose.scale(1.12F, 1.12F, 1.12F);
         int bright = LightTexture.pack(Math.max(LightTexture.block(light), 8), LightTexture.sky(light));
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(SKIN));

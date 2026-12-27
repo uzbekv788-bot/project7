@@ -25,7 +25,7 @@ legacyForge {
     runs {
         client {
             client()
-            gameDirectory = file('run-client')
+            gameDirectory = file('run-' + (project.findProperty('clientdir') ?: 'client'))
             if (project.hasProperty('selftest')) {
                 programArguments.addAll('--quickPlaySingleplayer', 'world', '--width', '1280', '--height', '720')
             }

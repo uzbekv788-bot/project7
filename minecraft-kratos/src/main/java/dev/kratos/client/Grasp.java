@@ -138,8 +138,7 @@ final class Grasp {
     private void plant(KratosModel model, KratosEntity kratos, PoseStack figure, float now, float since, float part) {
         Move move = kratos.clientMove;
         boolean stays = move != Move.FALL && move != Move.LAND;
-        // Whoever sees how he comes back sees how he turns it over; the others only see him for a moment.
-        float[] to = stays ? Move.plant(Move.LAND, kratos.clientStart - kratos.lastStart) : Move.plant(move, move == Move.FALL ? since - (Curtain.isUp() ? 21.0F : 3.0F) : since);
+        float[] to = stays ? Move.plant(Move.LAND, kratos.clientStart - kratos.lastStart, false) : Move.plant(move, since, Curtain.isUp());
         Vec3 ahead = Move.direction(Vec3.ZERO, kratos.headingAt(now));
         Vector3f fist = new Vector3f((float) (ahead.x * to[2] - ahead.z * to[0]), to[1], (float) (ahead.z * to[2] + ahead.x * to[0]));
         model.reach(figure, fist, stays ? 1.0F - Move.smooth(since / 4.0F) : part, Move.RIGHT_HAND);
@@ -150,7 +149,11 @@ final class Grasp {
         }
         double up = Math.toRadians(to[3]);
         Vector3f way = new Vector3f((float) (ahead.x * Math.cos(up)), (float) Math.sin(up), (float) (ahead.z * Math.cos(up)));
-        turn.slerp(KratosRenderer.turned(way, new Vector3f((float) -ahead.z, 0.0F, (float) ahead.x)), part); // its broad side to whoever stands before him
+        // Its broad side to whoever stands before him; while it is driven in, to whoever stands beside him.
+        Vector3f edge = new Vector3f((float) -ahead.z, 0.0F, (float) ahead.x);
+        float beside = stays ? 1.0F : move == Move.LAND ? Move.smooth(since / 3.5F) * (1.0F - Move.smooth((since - Move.FREE + 2.0F) / 10.0F)) : 0.0F;
+        edge.lerp(new Vector3f(edge).cross(way).normalize(), beside);
+        turn.slerp(KratosRenderer.turned(way, edge), part);
     }
 
     /** Where the fist is, is written down for this one, and as long as the sword is in somebody it points through his heart. */

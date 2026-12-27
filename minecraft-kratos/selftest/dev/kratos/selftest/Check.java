@@ -199,12 +199,18 @@ public final class Check {
         spared.addAll(List.of(villager, golem, dog, enderman));
         float[] before = {villager.getHealth(), golem.getHealth(), dog.getHealth(), enderman.getHealth()};
         CASES.add(new Case("beats ten monsters and spares his friends", 900, () -> {
+            for (LivingEntity each : spared) { // in every tick: who has done it
+                net.minecraft.world.damagesource.DamageSource by = each.getLastDamageSource();
+                if (by != null && (by.getEntity() == kratos || by.getDirectEntity() == kratos)) {
+                    throw new IllegalStateException("he has hurt " + each + " with " + kratos.move());
+                }
+            }
             if (monsters.stream().anyMatch(LivingEntity::isAlive)) {
                 return false;
             }
             for (int i = 0; i < 4; i++) {
-                if (spared.get(i).getHealth() < before[i] && !(spared.get(i) == dog || spared.get(i) == villager)) { // the zombies may have got at those two
-                    throw new IllegalStateException("he has hurt " + spared.get(i));
+                if (spared.get(i).getHealth() < before[i] && spared.get(i) == enderman) { // zombies and skeletons go for the other three by themselves
+                    throw new IllegalStateException("somebody has hurt " + spared.get(i) + ": " + spared.get(i).getLastDamageSource());
                 }
                 if (spared.get(i).getLastHurtByMob() == kratos) {
                     throw new IllegalStateException("he has hit " + spared.get(i));
@@ -944,8 +950,8 @@ public final class Check {
             if (since == 120 && kratos.hurt(level.damageSources().generic(), 50.0F)) {
                 throw new IllegalStateException("hurt while he falls");
             }
-            if (since == 170 && (kratos.move() != Move.LAND || level.getBlockState(feet.above()).is(net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK) || !level.getBlockState(feet.offset(1, 0, 1)).is(net.minecraft.world.level.block.Blocks.GOLD_BLOCK))) {
-                throw new IllegalStateException("the sword is not in the altar, or the earth has burst too early: " + kratos.move() + " " + level.getBlockState(feet.above()));
+            if (since == 170 && (kratos.move() != Move.LAND || !level.getBlockState(feet.above()).is(net.minecraft.world.level.block.Blocks.DIAMOND_BLOCK) || !level.getBlockState(feet.offset(1, 0, 1)).is(net.minecraft.world.level.block.Blocks.GOLD_BLOCK))) {
+                throw new IllegalStateException("he does not stand there with the sword in the diamond, or the earth has burst too early: " + kratos.move() + " " + level.getBlockState(feet.above()));
             }
             if (since == 198) {
                 at[1] = feet.getY() - kratos.blockPosition().getY();
@@ -965,7 +971,10 @@ public final class Check {
                     throw new IllegalStateException("deep " + at[1] + " left " + left + " gold " + gold + " magma " + magma + " fire " + fire + " move " + kratos.move() + " off " + off);
                 }
             }
-            if (since == 335) {
+            if (since == 320 && !level.getEntitiesOfClass(dev.kratos.rite.StuckHorn.class, new AABB(feet).inflate(12.0D)).isEmpty()) {
+                throw new IllegalStateException("the horn is there while he is still being shown");
+            }
+            if (since == 345) {
                 List<dev.kratos.rite.StuckHorn> stuck = level.getEntitiesOfClass(dev.kratos.rite.StuckHorn.class, new AABB(feet).inflate(12.0D));
                 if (stuck.size() != 1 || stuck.get(0).position().distanceTo(net.minecraft.world.phys.Vec3.atBottomCenterOf(feet.below(at[1]))) > 0.2D || kratos.isFalling() || kratos.isNoGravity() || dev.kratos.rite.Rite.isCalling(owner)) {
                     throw new IllegalStateException("horns in the ground " + stuck + " falling " + kratos.isFalling() + " " + kratos.move());
@@ -986,10 +995,10 @@ public final class Check {
                 kratos.order(true); // he stays there, and his owner goes away
                 owner.moveTo(feet.getX() + 40.5D, feet.getY(), feet.getZ() + 40.5D, 0.0F, 0.0F);
             }
-            if (since == 345) {
+            if (since == 355) {
                 owner.getInventory().getItem(owner.getInventory().findSlotMatchingItem(horn)).use(level, owner, net.minecraft.world.InteractionHand.MAIN_HAND);
             }
-            if (since < 495) {
+            if (since < 505) {
                 return false;
             }
             List<KratosEntity> all = level.getEntitiesOfClass(KratosEntity.class, new AABB(feet).inflate(90.0D), each -> owner.getUUID().equals(each.getOwnerUUID()));

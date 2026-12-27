@@ -301,15 +301,16 @@ public enum Move {
     /** Up into the air with it, over his shoulder, and down upon them like the wrath of the gods. */
     DOWNFALL(48, 37, "0 40 10 -.7; 4 66 -24 -.9; 7 44 60 -.9; 10 12 128 -1; 14 3 150 -1; 15.6 0 96 -1; 16.6 0 14 -1; 17.4 0 -36 -1; 25 2 -36 -1; 32 20 -22 -.9; 48 40 10 -.7", null,
             "0 40 0 0 0 0 7.5 0 -6 0 5 0; 4 46 20 2 0 0 9.4 0 -7 0 7 0; 6.5 6 12 0 0 0 1 8 -5 4 1 2; 9.5 -30 4 0 0 0 1.4 15 -7 6 1 5; 13 -36 0 0 0 0 1.6 16 -7 7 3 6; 15.6 14 0 0 0 0 3.6 8 -8 3 8 4; 17.4 62 0 0 0 0 9 0 -10 0 11 0; 20 68 0 0 0 0 10.6 0 -10 0 11 0; 27 58 0 0 0 0 8.8 0 -10 0 11 0; 36 40 4 0 0 0 6.2 0 -9 0 9 0; 48 28 6 0 0 0 4.5 0 -7 0 6 0", s(14, 18, 2.2F), wave(2.8F, 17, 2.7D)),
-    /** Out of the sky, with the Blade of Olympus over his head in both hands; on the way he turns it over, and its point looks down. */
-    FALL(400, 400, "0 2 92 -1; 6 2 104 -1; 400 2 104 -1", null,
-            "0 -14 0 0 0 0 1.6 1.2 -7 6 3 5; 10 -20 0 0 0 0 1.4 1.2 -8 8 4 6; 400 -20 0 0 0 0 1.4 1.2 -8 8 4 6"),
+    /** Out of the sky head first, like a spear: he looks at the ground, and the Blade of Olympus in both his hands points at it. */
+    FALL(400, 400, "0 2 -80 -1; 400 2 -80 -1", null,
+            "0 -10 0 0 0 146 0 0 -3 .8 -1 2.8; 400 -10 0 0 0 146 0 0 -3 .8 -1 2.8"),
     /**
-     * He drives it into the ground up to the guard, with his whole weight, and stays on his knee behind it while the earth tears open.
-     * Then he pulls it straight out again and holds it up to those who sit up there. Where the sword is meanwhile, Plant says.
+     * As Zeus does it to him in Rhodes: he comes down on his feet in a wide lunge, one leg bent, the other far behind, and drives the sword
+     * in with both hands; then he leans on it, deeper still, and the earth tears open. He pulls it out again and holds it up to those who
+     * sit up there. Where the sword is meanwhile, Plant says.
      */
-    LAND(172, 164, "0 2 100 -1; 82 2 60 -1; 85 4 90 -1; 89 4 116 -1; 94 6 104 -1; 120 8 100 -1; 130 24 30 -.9; 144 40 10 -.7; 172 40 10 -.7", null,
-            "0 -20 0 0 0 0 1.4 1.2 -8 8 4 6; 2 -28 0 0 0 0 1.2 1.2 -8 8 4 6; 3.6 4 0 0 0 0 3 .8 -8 4 7 3; 5 40 0 0 0 0 8.2 0 -10 0 10 0; 7 48 0 0 0 0 9.6 0 -10 0 10 0; 13 40 0 0 0 0 9.0 0 -10 0 10 0; 26 38 0 0 0 0 8.8 0 -10 0 10 0; 28 47 0 0 0 0 9.8 0 -10 0 10 0; 38 40 0 0 0 0 9.0 0 -10 0 10 0; 68 37 0 0 0 0 8.8 0 -10 0 10 0; 73 45 0 0 0 0 9.6 0 -10 0 10 0; 77 24 0 0 0 0 5.6 0 -9 0 9 0; 81 0 0 0 0 0 1.6 0 -8 0 8 0; 89 -14 4 0 0 0 1.0 0 -7 0 7 0; 120 -12 4 0 0 0 1.0 0 -7 0 7 0; 130 14 8 0 0 0 3.2 0 -7 0 7 0; 144 24 6 0 0 0 4.2 0 -7 0 6 0; 158 22 6 0 0 0 4.0 0 -7 0 6 0; 172 28 6 0 0 0 4.5 0 -7 0 6 0"),
+    LAND(172, 164, "0 2 -80 -1; 82 2 60 -1; 85 4 90 -1; 89 4 116 -1; 94 6 104 -1; 120 8 100 -1; 130 24 30 -.9; 144 40 10 -.7; 172 40 10 -.7", null,
+            "0 -10 0 0 0 146 0 0 -3 .8 -1 2.8; 1.2 0 0 0 0 100 .6 0 -4 3 1 5; 2.5 -8 0 0 0 34 1 .3 -6 3 4 4; 3.7 -20 0 0 0 0 1.4 .2 -8 1 4 1; 5 14 0 0 0 0 2.2 0 -9 0 4 0; 7 19 0 0 0 0 3.0 0 -9 0 4 0; 13 13 0 0 0 0 2.4 0 -9 0 4 0; 17 30 0 0 0 0 5.4 0 -9.5 0 4.5 0; 20 29 0 0 0 0 5.2 0 -9.5 0 4.5 0; 26 28 0 0 0 0 5.0 0 -9.5 0 4.5 0; 28 38 0 0 0 0 6.4 0 -12 0 7 0; 38 31 0 0 0 0 5.6 0 -12 0 7 0; 68 29 0 0 0 0 5.4 0 -12 0 7 0; 73 38 0 0 0 0 6.4 0 -12 0 7 0; 77 16 0 0 0 0 3.4 0 -11 0 7 0; 81 -4 0 0 0 0 1.4 0 -9 0 8 0; 89 -14 4 0 0 0 1.0 0 -7 0 7 0; 120 -12 4 0 0 0 1.0 0 -7 0 7 0; 130 14 8 0 0 0 3.2 0 -7 0 7 0; 144 24 6 0 0 0 4.2 0 -7 0 6 0; 158 22 6 0 0 0 4.0 0 -7 0 6 0; 172 28 6 0 0 0 4.5 0 -7 0 6 0"),
     /**
      * As his owner has shown it: he draws the sword back to his hip with both hands, drives it into the heart of somebody who is on his
      * knees, leans on it, and tears it up and out over his head.
@@ -600,17 +601,20 @@ public enum Move {
     /** In these ticks of LAND the sword goes into the ground, everything bursts, he speaks, and it is out again. */
     public static final int PLUNGE = 5, BURST = 27, SPEAKS = 72, FREE = 80;
     /** So far in front of his feet it goes in. */
-    public static final double REACH = 0.62D;
+    public static final double REACH = 1.0D;
 
     private static final class Plant {
         /** His right fist, seen from his feet: to his right, up, ahead; and where the sword points: 90 is up, -90 down. */
-        private static final Track TURN = Track.of(4, "0 .05 2.24 .04 100; 2 .05 2.20 .34 52; 4 .04 2.06 .52 -12; 6 .04 2.14 .48 -70; 8 .03 2.20 .44 -89; 400 .03 2.20 .44 -89");
-        private static final Track DRIVE = Track.of(4, "0 .03 2.20 .44 -89; 2 .03 2.30 .36 -88; 3.4 .02 1.90 .60 -90; 5 .02 .84 .62 -90; 6.5 .02 .74 .62 -90; 26 .02 .77 .62 -90; 28 .02 .72 .62 -90; 68 .02 .77 .62 -90; 73 .02 .72 .62 -90; 76 .02 1.12 .62 -90; 78.5 .03 1.78 .58 -90; 80.5 .04 2.20 .50 -88; 83 .05 2.12 .52 -24; 86 .05 2.18 .26 62; 89 .05 2.22 .04 112; 144 .05 2.22 .04 112");
+        private static final float[] DIVE = {0.05F, -0.36F, 0.86F, -84.0F};
+        /** Into the diamond, that is as high as his hips: the blow first, and then he throws his weight upon it. Half the blade stays outside. */
+        private static final Track BLOCK = Track.of(4, "0 .05 -.36 .86 -84; 1.6 .05 1.20 .95 -70; 3.2 .04 2.36 .20 -62; 4.0 .04 2.42 .28 -65; 5 .03 2.22 .457 -66; 6.5 .03 2.16 .484 -66; 13 .03 2.19 .470 -66; 16.5 .03 1.93 .586 -66; 19 .03 1.88 .608 -66; 27 .03 1.90 .600 -66; 172 .03 1.90 .600 -66");
+        /** Into the ground, and out of it again. */
+        private static final Track GROUND = Track.of(4, "0 .05 -.36 .86 -84; 1.6 .05 1.20 .95 -76; 3.2 .04 2.36 .10 -66; 4.0 .04 2.20 .20 -70; 5 .03 1.12 .592 -70; 6.5 .03 1.00 .636 -70; 26 .03 1.03 .625 -70; 28 .03 .96 .651 -70; 68 .03 1.03 .625 -70; 73 .03 .95 .654 -70; 76 .03 1.45 .472 -70; 78.5 .03 1.95 .290 -70; 80.5 .04 2.20 .24 -72; 83 .05 2.14 .50 -20; 86 .05 2.18 .26 62; 89 .05 2.22 .04 112; 172 .05 2.22 .04 112");
     }
 
-    /** The sword while it is turned over in the air, and while it is driven in. */
-    public static float[] plant(Move move, float tick) {
-        return (move == LAND ? Plant.DRIVE : Plant.TURN).at(tick);
+    /** The sword while he dives with it, and while it is driven in; there may be a block of diamond in its way at first. */
+    public static float[] plant(Move move, float tick, boolean block) {
+        return move != LAND ? Plant.DIVE : (block && tick < BURST ? Plant.BLOCK : Plant.GROUND).at(tick);
     }
 
     public static float[] fist(float tick) {

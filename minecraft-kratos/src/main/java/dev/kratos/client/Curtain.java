@@ -227,18 +227,18 @@ public final class Curtain {
             if (t > Rite.SEEN + 13 && t < Rite.IMPACT - 19 && he != null) { // for a moment one falls beside him
                 double since = t - Rite.SEEN - 13;
                 double round = side + Math.toRadians(48.0D - 0.9D * since);
-                at = his.add(-Math.sin(round) * (4.5D - 0.04D * since), 3.0D - 0.06D * since, Math.cos(round) * (4.5D - 0.04D * since));
-                look = his.add(0.0D, 2.25D, 0.0D);
+                at = his.add(-Math.sin(round) * (5.4D - 0.03D * since), 2.3D - 0.05D * since, Math.cos(round) * (5.4D - 0.03D * since));
+                look = his.add(-Math.sin(side) * 0.6D, -0.35D, Math.cos(side) * 0.6D); // and the ground comes nearer
                 fov = 1.0D;
                 return;
             }
             double far = Mth.clamp((his.y - middle.y) / 90.0D, 0.0D, 1.0D);
             fov = Mth.lerp(catches, 1.0D, Mth.lerp(ease(far), 1.08D, 0.36D));
         }
-        if (t > Rite.IMPACT - 5) { // from near by: the point comes down, goes through the diamond and into the ground up to the guard
+        if (t > Rite.IMPACT - 5) { // from near by: he comes down on his feet and drives it into the diamond
             double since = t - Rite.IMPACT + 5;
-            at = round(46.0D - 0.5D * since, 4.9D - 0.045D * since, 2.35D);
-            look = middle.add(0.0D, 1.95D - 0.02D * since, 0.0D);
+            at = round(84.0D - 0.55D * since, 5.6D - 0.05D * since, 2.75D); // from the side, so that one sees how he stands and how it goes in
+            look = middle.add(Math.sin(side) * 0.55D, 2.30D - 0.012D * since, -Math.cos(side) * 0.55D);
             fov = 0.78D - 0.006D * since;
             if (t <= Rite.BLOW) {
                 return;
@@ -256,9 +256,9 @@ public final class Curtain {
             a = new Vec3(Mth.lerp(near, a.x, close.x), Mth.lerp(sinks, a.y, high), Mth.lerp(near, a.z, close.z));
             b = b.lerp(blade.add(0.0D, 0.95D + 0.75D * ease((since - 48.0D) / 16.0D), 0.0D), near);
             fov = Mth.lerp(ease(since / 6.0D), 1.08D, 1.0D);
-            double down = ease((t - Rite.HORN + 4.0D) / 16.0D); // where the sword was, there is something in the ground
-            a = a.lerp(round(-24.0D + 0.35D * (t - Rite.HORN), 2.7D, 0.0D).multiply(1.0D, 0.0D, 1.0D).add(0.0D, his.y + 0.95D, 0.0D), down);
-            b = b.lerp(new Vec3(middle.x, his.y + 0.62D, middle.z), down);
+            double down = ease((t - Rite.HORN + 4.0D) / 16.0D); // and at last from below, face to face
+            a = a.lerp(round(-24.0D + 0.35D * (t - Rite.HORN), 2.5D, 0.0D).multiply(1.0D, 0.0D, 1.0D).add(0.0D, his.y + 0.85D, 0.0D), down);
+            b = b.lerp(his.add(0.0D, 1.45D, 0.0D), down);
         }
         a = clear(player, b, a);
         if (left >= 0) {

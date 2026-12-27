@@ -679,13 +679,9 @@ public final class Film {
         if (t == over - 30) { // when it is over he stands at the edge, and then goes down to what is left
             hole = null;
         }
-        if (t >= over - 8 && t < over + 62) {
+        if (t >= over - 8 && t < over + 72) {
             if (hole == null) {
-                for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
-                    if (entity instanceof dev.kratos.rite.StuckHorn) {
-                        hole = entity.position();
-                    }
-                }
+                hole = new Vec3(at.x, minecraft.level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, ALTAR.getX(), ALTAR.getZ()), at.z);
             }
             if (hole != null && t >= over + 2) {
                 double near = Math.min(1.0D, (t - over - 2) / 16.0D);
@@ -708,14 +704,14 @@ public final class Film {
                 player.teleportTo(level, hole.x + 2.4D, hole.y, hole.z + 0.9D, 90.0F, 10.0F);
             });
         }
-        if (t == over + 28) { // one blow, and it comes loose
+        if (t == over + 40) { // one blow, and it comes loose
             minecraft.player.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
             on(minecraft, (level, player) -> level.getEntitiesOfClass(dev.kratos.rite.StuckHorn.class, new net.minecraft.world.phys.AABB(player.blockPosition()).inflate(8.0D)).forEach(player::attack));
         }
-        if (t == over + 50) {
+        if (t == over + 60) {
             on(minecraft, (level, player) -> level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(player.blockPosition()).inflate(8.0D)).forEach(item -> item.playerTouch(player)));
         }
-        if (t == over + 62) { // far away from him
+        if (t == over + 72) { // far away from him
             on(minecraft, (level, player) -> {
                 KratosEntity kratos = KratosStore.live(player);
                 if (kratos != null) {
@@ -726,7 +722,7 @@ public final class Film {
                 player.getInventory().setItem(0, new ItemStack(KratosMod.HORN.get()));
             });
         }
-        if (t >= over + 66 && away != null) {
+        if (t >= over + 76 && away != null) {
             minecraft.options.hideGui = false;
             eye = away.add(0.0D, 1.62D, 0.0D);
             look = eye.add(0.2D, -0.12D, 3.0D);
@@ -736,11 +732,11 @@ public final class Film {
                 }
             }
         }
-        if (t == over + 84) {
+        if (t == over + 94) {
             minecraft.player.startUsingItem(net.minecraft.world.InteractionHand.MAIN_HAND);
             on(minecraft, (level, player) -> player.getMainHandItem().use(level, player, net.minecraft.world.InteractionHand.MAIN_HAND));
         }
-        if (t == over + 196) {
+        if (t == over + 206) {
             cut(minecraft);
         }
     }
