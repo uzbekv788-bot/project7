@@ -15,6 +15,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
@@ -96,8 +97,14 @@ public final class Dragonfall {
 
     @SubscribeEvent
     public static void onTick(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END && !RUNNING.isEmpty()) {
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        if (!RUNNING.isEmpty()) {
             RUNNING.removeIf(Dragonfall::tick);
+        }
+        if (!ON_ITS_WAY.isEmpty()) {
+            ON_ITS_WAY.removeIf(Dragonfall::arrives);
         }
     }
 
@@ -116,6 +123,7 @@ public final class Dragonfall {
     public static void onStop(ServerStoppingEvent event) {
         RUNNING.forEach(Dragonfall::leave);
         RUNNING.clear();
+        ON_ITS_WAY.clear();
     }
 
     /** The world is closed, or one of them is gone: it dies in the way it would have died without him. */
@@ -123,6 +131,9 @@ public final class Dragonfall {
         if (dragon.isAlive() && !dragon.isDeadOrDying()) {
             dragon.setHealth(1.0F);
             dragon.getPhaseManager().setPhase(EnderDragonPhase.DYING);
+        }
+        if (flight != null && !dragon.isRemoved() && dragon.getY() < flight.ground + 1.0D) {
+            dragon.setPos(dragon.getX(), flight.ground + 1.0D, dragon.getZ()); // what is in it is not to end up in the ground
         }
         if (!kratos.isRemoved()) {
             if (flight != null) {
@@ -251,7 +262,14 @@ public final class Dragonfall {
         Vec3 seat = flight.seat(time);
         kratos.steer(seat, flight.looks(time));
         happens(at, seat);
-        return time > Flight.END;
+        if (time > Flight.DIES) {
+            raise();
+        }
+        if (time > Flight.END) {
+            hand();
+            return true;
+        }
+        return false;
     }
 
     private void sound(Vec3 at, SoundEvent sound, float volume, float pitch) {
@@ -330,6 +348,79 @@ public final class Dragonfall {
         if (time > Flight.DIES + 24 && time < Flight.LEAVES && time % 2 == 0) { // it goes up in light round him
             show(ParticleTypes.END_ROD, at.add(0.0D, 1.6D, 0.0D), 4, 3.0D, 0.6D, 3.0D, 0.05D);
         }
+    }
+
+    // ------------------------------------------------------------------ what it was worth
+
+    /** The experience that has come out of it. */
+    private final java.util.Set<ExperienceOrb> light = new java.util.LinkedHashSet<>();
+
+    /**
+     * It lies on its belly, and so the middle of it, where the game lets the experience out, is in the ground, and there it would stay for
+     * good. So it rises over the dragon as soon as it is there, and comes down round it.
+     */
+    private void raise() {
+        Vec3 lies = flight.dragon(Flight.DIES);
+        for (ExperienceOrb orb : level.getEntitiesOfClass(ExperienceOrb.class, AABB.ofSize(lies, 6.0D, 5.0D, 6.0D), each -> each.getY() < flight.ground + 0.5D && !light.contains(each))) {
+            double turn = level.random.nextDouble() * Math.PI * 2.0D, out = 0.04D + 0.10D * level.random.nextDouble();
+            orb.setPos(lies.x, above(lies.x, lies.z) + 2.6D, lies.z);
+            throwIt(orb, new Vec3(Math.cos(turn) * out, 0.30D + 0.18D * level.random.nextDouble(), Math.sin(turn) * out));
+            light.add(orb);
+        }
+    }
+
+    /** When everything is over all of it flies to the owner, who has seen it lie there and does not have to pick it up one by one. */
+    private void hand() {
+        light.removeIf(orb -> orb.isRemoved());
+        if (owner == null || !owner.isAlive()) {
+            return;
+        }
+        for (ExperienceOrb orb : light) {
+            Vec3 to = owner.position().add(level.random.nextDouble() * 3.0D - 1.5D, 0.6D, level.random.nextDouble() * 3.0D - 1.5D);
+            Vec3 way = to.subtract(orb.position());
+            if (way.horizontalDistance() > 40.0D || Math.abs(way.y) > 12.0D) {
+                orb.setPos(to.x, to.y + 1.5D, to.z);
+                throwIt(orb, Vec3.ZERO);
+                continue;
+            }
+            double ticks = 22.0D + 6.0D * level.random.nextDouble(), carries = (1.0D - Math.pow(0.98D, ticks)) / 0.02D; // it loses a fiftieth in every tick, and falls
+            throwIt(orb, new Vec3(way.x / carries, (way.y + 1.47D * (ticks - carries)) / carries, way.z / carries));
+        }
+        ON_ITS_WAY.add(this);
+        level.playSound(null, owner.getX(), owner.getY(), owner.getZ(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 1.0F, 0.7F);
+    }
+
+    /** What still has to get to somebody after the end. */
+    private static final java.util.List<Dragonfall> ON_ITS_WAY = new java.util.ArrayList<>();
+    private int flies;
+
+    /** Whatever has been held up by a tower or fallen into a hole is beside him after two seconds all the same. */
+    private boolean arrives() {
+        if (owner == null || owner.hasDisconnected() || owner.level() != level || !owner.isAlive()) {
+            return true;
+        }
+        if (++flies < 40) {
+            return false;
+        }
+        for (ExperienceOrb orb : light) {
+            if (!orb.isRemoved() && orb.level() == level && orb.distanceTo(owner) > 5.0F) {
+                orb.setPos(owner.getX() + level.random.nextDouble() * 2.0D - 1.0D, owner.getY() + 1.8D, owner.getZ() + level.random.nextDouble() * 2.0D - 1.0D);
+                throwIt(orb, Vec3.ZERO);
+            }
+        }
+        return true;
+    }
+
+    private static void throwIt(ExperienceOrb orb, Vec3 speed) {
+        orb.setDeltaMovement(speed);
+        orb.setOnGround(false);
+        orb.hasImpulse = true;
+        orb.hurtMarked = true;
+    }
+
+    /** The first free height there. */
+    private double above(double x, double z) {
+        return Math.max(flight.ground, level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING, BlockPos.containing(x, 0.0D, z)).getY());
     }
 
     /** It comes down like a mountain. The ground stays as it is: there is the way home in it. */

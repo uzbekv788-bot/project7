@@ -82,6 +82,9 @@ public final class Check {
                 for (int i = 0; i < 3; i++) {
                     wither(i);
                 }
+            } else if ("market".equals(System.getenv("KCHECK_ONLY"))) {
+                hunts();
+                market();
             } else {
                 altar();
                 altarAtHome();
@@ -93,6 +96,8 @@ public final class Check {
                 parries();
                 both();
                 watches();
+                hunts();
+                market();
                 everybody();
                 lowTunnel();
                 axe();
@@ -177,7 +182,7 @@ public final class Check {
         return mob;
     }
 
-    /** Ten monsters, and in between a villager, a golem, a dog and an enderman who has done nothing. */
+    /** Ten monsters, and in between a villager, a golem, a dog and a cow. */
     private static void crowd() {
         BlockPos feet = arena();
         FakePlayer owner = player(feet, "crowd");
@@ -194,12 +199,12 @@ public final class Check {
         Wolf dog = mob(EntityType.WOLF, feet.offset(1, 0, -2));
         dog.tame(owner);
         dog.setNoAi(true);
-        Mob enderman = mob(EntityType.ENDERMAN, feet.offset(-2, 0, -3));
-        for (Mob each : List.of(villager, golem, enderman)) {
+        Mob cow = mob(EntityType.COW, feet.offset(-2, 0, -3));
+        for (Mob each : List.of(villager, golem, cow)) {
             each.setNoAi(true);
         }
-        spared.addAll(List.of(villager, golem, dog, enderman));
-        float[] before = {villager.getHealth(), golem.getHealth(), dog.getHealth(), enderman.getHealth()};
+        spared.addAll(List.of(villager, golem, dog, cow));
+        float[] before = {villager.getHealth(), golem.getHealth(), dog.getHealth(), cow.getHealth()};
         CASES.add(new Case("beats ten monsters and spares his friends", 900, () -> {
             for (LivingEntity each : spared) { // in every tick: who has done it
                 net.minecraft.world.damagesource.DamageSource by = each.getLastDamageSource();
@@ -211,7 +216,7 @@ public final class Check {
                 return false;
             }
             for (int i = 0; i < 4; i++) {
-                if (spared.get(i).getHealth() < before[i] && spared.get(i) == enderman) { // zombies and skeletons go for the other three by themselves
+                if (spared.get(i).getHealth() < before[i] && spared.get(i) == cow) { // zombies and skeletons go for the other three by themselves
                     throw new IllegalStateException("somebody has hurt " + spared.get(i) + ": " + spared.get(i).getLastDamageSource());
                 }
                 if (spared.get(i).getLastHurtByMob() == kratos) {
@@ -550,6 +555,63 @@ public final class Check {
         }, () -> "left " + monsters.stream().filter(LivingEntity::isAlive).count() + " patrick " + patrick.getHealth() + " " + BLOWS));
     }
 
+    /** None of these has done anything to anybody yet. He does not wait for it; but an animal is no enemy. */
+    private static void hunts() {
+        BlockPos feet = arena();
+        FakePlayer owner = player(feet, "hunter");
+        KratosEntity kratos = KratosStore.call(owner);
+        List<Mob> monsters = new ArrayList<>(), animals = new ArrayList<>();
+        List<EntityType<? extends Mob>> kinds = List.of(EntityType.ZOMBIFIED_PIGLIN, EntityType.PIGLIN, EntityType.PIGLIN_BRUTE, EntityType.ENDERMAN, EntityType.SPIDER, EntityType.HOGLIN, EntityType.WITHER_SKELETON);
+        for (int i = 0; i < kinds.size(); i++) {
+            double a = Math.PI * 2.0D * i / kinds.size();
+            monsters.add(doll(kinds.get(i), feet.offset((int) (Math.cos(a) * 13), 0, (int) (Math.sin(a) * 13)), 20.0F));
+        }
+        for (EntityType<? extends Mob> kind : List.of(EntityType.COW, EntityType.WOLF, EntityType.BEE, EntityType.VILLAGER, EntityType.POLAR_BEAR, EntityType.STRIDER)) {
+            animals.add(doll(kind, feet.offset(4 - animals.size() * 2, 0, 5), 10.0F));
+        }
+        CASES.add(new Case("attacks every monster by himself, whether it has done anything or not, and no animal", 1400, () -> {
+            for (Mob each : animals) {
+                if (!each.isAlive() || each.getLastHurtByMob() == kratos) {
+                    throw new IllegalStateException("he has hurt " + each);
+                }
+            }
+            return monsters.stream().noneMatch(LivingEntity::isAlive) && time > 100 && experience(level, owner)[0] > 0;
+        }, () -> "left " + monsters.stream().filter(LivingEntity::isAlive).toList() + " target " + kratos.getTarget()));
+    }
+
+    /** As long as his owner has got gold in the hand he leaves the piglins alone, and only them. (Unless he strikes a brute beside them: then they start it.) */
+    private static void market() {
+        BlockPos feet = arena();
+        FakePlayer owner = player(feet, "trader");
+        owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLD_INGOT, 8));
+        owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLDEN_BOOTS)); // or they start it
+        KratosEntity kratos = KratosStore.call(owner);
+        Mob piglin = doll(EntityType.PIGLIN, feet.offset(7, 0, 3), 20.0F), husk = doll(EntityType.HUSK, feet.offset(-9, 0, 3), 20.0F);
+        int[] sold = {-1};
+        ((net.minecraft.world.entity.monster.piglin.Piglin) piglin).setImmuneToZombification(true);
+        CASES.add(new Case("leaves the piglins alone while his owner trades with them", 1200, () -> {
+            if (sold[0] < 0 && time > 300) {
+                if (!piglin.isAlive() || piglin.getHealth() < 20.0F || husk.isAlive()) {
+                    throw new IllegalStateException("piglin " + piglin.getHealth() + " alive " + piglin.isAlive() + " by " + piglin.getLastDamageSource() + " removed " + piglin.getRemovalReason() + " he " + kratos.isAlive() + " owner holds " + owner.getMainHandItem() + " husk " + husk.getHealth());
+                }
+                sold[0] = time;
+                owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.ItemStack.EMPTY);
+            }
+            if (piglin.getHealth() < 20.0F && sold[0] < 0) {
+                throw new IllegalStateException("at " + time + " " + kratos.move() + " target " + kratos.getTarget() + " by " + piglin.getLastDamageSource() + " owner " + kratos.getOwner() + " " + owner.getMainHandItem());
+            }
+            return sold[0] > 0 && !piglin.isAlive();
+        }, () -> "sold " + sold[0] + " piglin " + piglin.getHealth() + " husk " + husk.getHealth()));
+        try { // what he asks the other mod for is really there
+            Class<?> order = Class.forName("dev.naparnik.entity.Order");
+            if (Class.forName("dev.naparnik.entity.CompanionEntity").getMethod("order").getReturnType() != order || java.util.Arrays.stream(order.getEnumConstants()).noneMatch(each -> "BARTER".equals(each.toString()))) {
+                throw new IllegalStateException("Patrick does not say any more what he is doing");
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** He goes for the monsters he sees by himself: far away, from his post and back again; and not for one he cannot get at. */
     private static void watches() {
         BlockPos feet = arena();
@@ -557,8 +619,8 @@ public final class Check {
         KratosEntity kratos = KratosStore.call(owner);
         Mob far = doll(EntityType.ZOMBIE, feet.offset(28, 0, 6), 20.0F);
         Mob calm = doll(EntityType.ZOMBIFIED_PIGLIN, feet.offset(-8, 0, 6), 20.0F);
-        CASES.add(new Case("goes for a monster he sees 28 blocks away and comes back, and leaves a calm one alone", 500, () ->
-                !far.isAlive() && calm.getHealth() == 20.0F && kratos.distanceTo(owner) < 6.0F, () -> "monster " + far.getHealth() + " calm " + calm.getHealth() + " he " + kratos.position() + " target " + kratos.getTarget()));
+        CASES.add(new Case("goes for a monster he sees 28 blocks away and comes back, and for a calm one as well", 700, () ->
+                !far.isAlive() && !calm.isAlive() && kratos.distanceTo(owner) < 6.0F, () -> "monster " + far.getHealth() + " calm " + calm.getHealth() + " he " + kratos.position() + " target " + kratos.getTarget()));
 
         BlockPos there = arena();
         KratosEntity guard = KratosStore.call(player(there, "guard"));
@@ -1092,6 +1154,19 @@ public final class Check {
     }
 
     /** The blow that would kill it does not: he rides on it, drives the sword into its neck, and stands on its head while it dies. Afterwards everything is as it has to be. */
+    /** How much experience lies about, how much of it where nobody can get at it, and how much so near to that player that it comes to him by itself. */
+    private static int[] experience(ServerLevel world, net.minecraft.world.entity.player.Player player) {
+        int[] sum = {0, 0, 0};
+        for (var orb : world.getEntities(EntityType.EXPERIENCE_ORB, each -> true)) {
+            var tag = orb.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+            int worth = tag.getShort("Value") * Math.max(1, tag.getInt("Count"));
+            sum[0] += worth;
+            sum[1] += world.noCollision(orb) && world.getBlockState(orb.blockPosition().above()).isAir() ? 0 : worth;
+            sum[2] += orb.distanceTo(player) < 8.0F ? worth : 0;
+        }
+        return sum;
+    }
+
     private static void dragonEnd() {
         ServerLevel end = level.getServer().getLevel(Level.END);
         for (int x = -6; x <= 6; x++) {
@@ -1150,14 +1225,19 @@ public final class Check {
             if (since == dev.kratos.rite.Flight.DIES + 30 && (dragon == null || !dragon.isDeadOrDying() || kratos.move() != Move.REIGN)) {
                 throw new IllegalStateException("it does not die: " + dragon + " " + kratos.move());
             }
-            if (since < dev.kratos.rite.Flight.END + 40) {
+            if (since < dev.kratos.rite.Flight.END + 60) {
                 return false;
             }
+            int[] light = experience(end, owner);
+            KratosMod.LOG.info("KCHECK experience of the dragon: {} in all, {} of it stuck in the ground, {} of it beside his owner, who is {} away from it", light[0], light[1], light[2], owner.distanceTo(he[0]));
             boolean dead = end.getDragonFight() == null || end.getDragonFight().hasPreviouslyKilledDragon();
             long portal = BlockPos.betweenClosedStream(new BlockPos(-4, 40, -4), new BlockPos(4, 90, 4)).filter(pos -> end.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.END_PORTAL)).count();
             boolean stands = kratos.level() == end && kratos.isAlive() && !kratos.isNoGravity() && !kratos.isFalling() && !kratos.noPhysics && !kratos.hasSword() && kratos.onGround();
             KratosMod.LOG.info("KCHECK the dragon is dead {}, {} blocks of portal, never further than {} from it, it never further out than {}, he stands {} at {}, orbs {}", dead, portal, most[0], most[1], stands, kratos.position(),
                     end.getEntities(EntityType.EXPERIENCE_ORB, orb -> true).size());
+            if (light[0] < 11900 || light[1] > 0 || light[2] < light[0]) {
+                throw new IllegalStateException("experience " + light[0] + ", in the ground " + light[1] + ", beside him " + light[2]);
+            }
             if (!dead || dragon != null || portal < 10 || !stands || most[0] > 8.5D) {
                 throw new IllegalStateException("dead " + dead + " dragon " + dragon + " portal " + portal + " stands " + stands + " far " + most[0]);
             }

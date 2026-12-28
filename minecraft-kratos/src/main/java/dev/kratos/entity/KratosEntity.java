@@ -24,7 +24,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -237,12 +236,53 @@ public class KratosEntity extends TamableAnimal {
         return id != null && "naparnik".equals(id.getNamespace());
     }
 
-    /** Monsters, but endermen and the like only if they have started it. */
+    /** Every monster there is, whether it has done anything yet or not, and whatever else goes for his friends. Animals he leaves in peace. */
     private boolean isThreat(LivingEntity entity) {
-        if (!(entity instanceof Enemy) || isFriend(entity)) {
+        if (isFriend(entity)) {
             return false;
         }
-        return !(entity instanceof NeutralMob neutral) || neutral.isAngry() || entity instanceof Mob mob && mob.getTarget() != null && isFriend(mob.getTarget());
+        if (entity instanceof Mob mob && mob.getTarget() != null && isFriend(mob.getTarget())) {
+            return true;
+        }
+        return (entity instanceof Enemy || entity.getType().getCategory() == net.minecraft.world.entity.MobCategory.MONSTER) && !isSpared(entity);
+    }
+
+    /** Until when the piglins are left alone, and when he has looked last. */
+    private int marketUntil, marketSeen = -100;
+
+    /**
+     * Piglins, as long as somebody trades with them: they have got gold in their hands, or the owner has, or Patrick is about to give them some.
+     * And in the End the endermen have to wait until the dragon is dead, or he would never get to it.
+     */
+    private boolean isSpared(LivingEntity entity) {
+        if (entity instanceof net.minecraft.world.entity.monster.EnderMan) {
+            return level() instanceof ServerLevel world && world.dimension() == Level.END && !world.getDragons().isEmpty();
+        }
+        if (!(entity instanceof net.minecraft.world.entity.monster.piglin.Piglin)) {
+            return false;
+        }
+        if (tickCount - marketSeen >= 10) {
+            marketSeen = tickCount;
+            LivingEntity owner = getOwner();
+            if (owner != null && owner.level() == level() && owner.isHolding(net.minecraft.world.item.Items.GOLD_INGOT) || !level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(SIGHT, 14.0D, SIGHT),
+                    each -> each instanceof net.minecraft.world.entity.monster.piglin.Piglin && each.getOffhandItem().is(net.minecraft.tags.ItemTags.PIGLIN_LOVED) || barters(each)).isEmpty()) {
+                marketUntil = tickCount + 100;
+            }
+        }
+        return tickCount < marketUntil;
+    }
+
+    /** Whether that is a companion of the other mod who has been sent to the piglins. */
+    private static boolean barters(Entity entity) {
+        var id = ForgeRegistries.ENTITY_TYPES.getKey(entity.getType());
+        if (id == null || !"naparnik".equals(id.getNamespace())) {
+            return false;
+        }
+        try {
+            return "BARTER".equals(String.valueOf(entity.getClass().getMethod("order").invoke(entity)));
+        } catch (ReflectiveOperationException e) {
+            return false;
+        }
     }
 
     public static final float SIGHT = 34.0F;
@@ -286,7 +326,7 @@ public class KratosEntity extends TamableAnimal {
 
     @Override
     public boolean canAttack(LivingEntity target) {
-        return !isFriend(target) && super.canAttack(target);
+        return !isFriend(target) && !(isSpared(target) && !(target instanceof Mob mob && mob.getTarget() != null && isFriend(mob.getTarget()))) && super.canAttack(target);
     }
 
     @Override
