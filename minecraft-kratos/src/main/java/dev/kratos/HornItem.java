@@ -8,7 +8,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -32,8 +31,8 @@ import java.util.List;
 /** The Horn of Sparta. Whoever blows it hears the sky call his name, and he comes, from wherever he is. */
 @Mod.EventBusSubscriber(modid = KratosMod.ID)
 public class HornItem extends Item {
-    /** From the horn to the call, and from there until he is here. */
-    private static final int CALL = 16, COMES = 46;
+    /** When the call comes after he has begun to blow, and when he is here. The horn itself is silent: all one hears is the voice from the sky. */
+    private static final int CALL = 4, COMES = 36;
     private static final List<Blown> BLOWN = new ArrayList<>();
 
     private static final class Blown {
@@ -76,7 +75,6 @@ public class HornItem extends Item {
             }
             BLOWN.removeIf(blown -> blown.by.getUUID().equals(owner.getUUID()));
             BLOWN.add(new Blown(owner));
-            level.playSound(null, player, SoundEvents.GOAT_HORN_SOUND_VARIANTS.get(2).value(), SoundSource.PLAYERS, 2.0F, 0.72F);
         }
         player.startUsingItem(hand);
         player.getCooldowns().addCooldown(this, 100);
