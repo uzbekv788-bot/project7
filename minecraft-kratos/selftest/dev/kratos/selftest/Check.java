@@ -85,6 +85,10 @@ public final class Check {
             } else if ("prey".equals(System.getenv("KCHECK_ONLY"))) {
                 prey();
                 closer();
+            } else if ("light".equals(System.getenv("KCHECK_ONLY"))) {
+                light();
+            } else if ("zoo".equals(System.getenv("KCHECK_ONLY"))) {
+                zoo();
             } else if ("creepers".equals(System.getenv("KCHECK_ONLY"))) {
                 creepers();
             } else if ("market".equals(System.getenv("KCHECK_ONLY"))) {
@@ -105,6 +109,7 @@ public final class Check {
                 market();
                 prey();
                 closer();
+                disguised();
                 creepers();
                 everybody();
                 lowTunnel();
@@ -699,6 +704,194 @@ public final class Check {
             }
             return false;
         }, () -> "round " + count[0] + " killed " + count[1] + " gone off " + count[2] + " left " + now));
+    }
+
+    /** A cow that hunts players is no cow. The game does not call it a monster, but it is made like one. */
+    private static void disguised() {
+        BlockPos feet = arena();
+        KratosEntity kratos = KratosStore.call(player(feet, "masks"));
+        net.minecraft.world.entity.animal.Cow wolf = EntityType.COW.create(level), cow = (net.minecraft.world.entity.animal.Cow) mob(EntityType.COW, feet.offset(-6, 0, 6));
+        wolf.targetSelector.addGoal(2, new net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal<>(wolf, net.minecraft.world.entity.player.Player.class, true));
+        wolf.moveTo(feet.getX() + 12.5D, feet.getY(), feet.getZ() + 0.5D);
+        wolf.setPersistenceRequired();
+        level.addFreshEntity(wolf);
+        CASES.add(new Case("knows whoever is made to hunt players, whatever it looks like", 500, () -> {
+            if (cow.getLastHurtByMob() == kratos) {
+                throw new IllegalStateException("he has hurt a real cow");
+            }
+            return !wolf.isAlive();
+        }, () -> "it has " + wolf.getHealth() + " he goes for " + kratos.getTarget()));
+    }
+
+    /** Everybody out of the other mods that are there, one after the other: is it a danger to a player, does it go for Kratos, and what does he do about it. */
+    private static void zoo() {
+        List<EntityType<?>> kinds = new ArrayList<>();
+        for (var entry : net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getEntries()) {
+            if (!List.of("minecraft", "kratos", "naparnik", "tacz", "forge").contains(entry.getKey().location().getNamespace())) {
+                kinds.add(entry.getValue());
+            }
+        }
+        BlockPos feet = arena();
+        FakePlayer owner = player(feet.offset(0, 0, -3), "keeper");
+        KratosEntity[] he = {KratosStore.call(owner)};
+        Mob[] now = {null};
+        int[] at = {0, 0}, sum = {0, 0, 0};
+        boolean[] seen = new boolean[4];
+        float[] had = {0.0F};
+        CASES.add(new Case("fights whatever comes out of the other mods", 200000, () -> {
+            if (he[0].isRemoved() || !he[0].isAlive()) {
+                KratosMod.LOG.info("KCHECK zoo LOST: he is gone, {} health {} at {} while {} was there, the owner {} {}", he[0].getRemovalReason(), he[0].getHealth(), he[0].position(), now[0] == null ? "nobody" : EntityType.getKey(now[0].getType()), owner.position(), owner.isAlive());
+                he[0] = KratosStore.live(owner) != null ? KratosStore.live(owner) : KratosStore.call(owner);
+            }
+            KratosEntity kratos = he[0];
+            if (now[0] == null) {
+                if (at[0] >= kinds.size()) {
+                    KratosMod.LOG.info("KCHECK zoo: {} dangers, he has fought {}, {} of them are dead", sum[0], sum[1], sum[2]);
+                    if (sum[1] < sum[0] * 0.92F) { // some fall to dust by themselves before he is there
+                        throw new IllegalStateException("he has let " + (sum[0] - sum[1]) + " of them be");
+                    }
+                    return true;
+                }
+                EntityType<?> kind = kinds.get(at[0]++);
+                net.minecraft.world.entity.Entity made;
+                try {
+                    made = kind.create(level);
+                } catch (RuntimeException e) {
+                    KratosMod.LOG.info("KCHECK zoo {} cannot be made: {}", EntityType.getKey(kind), e.toString());
+                    return false;
+                }
+                if (!(made instanceof Mob mob)) {
+                    return false;
+                }
+                level.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, new AABB(feet).inflate(60.0D), each -> !(each instanceof KratosEntity) && !(each instanceof net.minecraft.world.entity.player.Player)).forEach(net.minecraft.world.entity.Entity::discard);
+                kratos.refresh();
+                kratos.setTarget(null);
+                kratos.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+                owner.setHealth(20.0F);
+                mob.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 12.5D, 180.0F, 0.0F);
+                mob.setPersistenceRequired();
+                level.addFreshEntity(mob);
+                now[0] = mob;
+                at[1] = time;
+                had[0] = mob.getHealth();
+                java.util.Arrays.fill(seen, false);
+                return false;
+            }
+            Mob mob = now[0];
+            int since = time - at[1];
+            seen[0] |= mob.getTarget() == owner;
+            seen[1] |= mob.getTarget() == kratos;
+            seen[2] |= kratos.getTarget() == mob;
+            seen[3] |= mob.getLastHurtByMob() == kratos || mob.getHealth() < had[0];
+            if (since < 260 && !mob.isRemoved() && !mob.isDeadOrDying()) {
+                return false;
+            }
+            boolean monster = mob instanceof net.minecraft.world.entity.monster.Enemy || mob.getType().getCategory() == net.minecraft.world.entity.MobCategory.MONSTER, hunter = dev.kratos.Prey.hunts(mob);
+            boolean dangerous = monster || hunter || seen[0];
+            boolean gone = mob.isRemoved() && !mob.isDeadOrDying() && !seen[2]; // it has vanished before he could do anything
+            if (dangerous && !gone && (seen[2] || seen[3] || mob.canBeSeenAsEnemy())) { // there are shadows that nobody can do anything to
+                sum[0]++;
+                sum[1] += seen[2] || seen[3] ? 1 : 0;
+                sum[2] += mob.isDeadOrDying() ? 1 : 0;
+            }
+            KratosMod.LOG.info("KCHECK zoo {} {}{}{}: goes for {}{}, he {}{} after {}, it has {} of {}{}", EntityType.getKey(mob.getType()), monster ? "monster " : "", hunter ? "hunter " : "", dangerous ? "" : "harmless",
+                    seen[0] ? "the owner " : "", seen[1] ? "him" : "", seen[2] ? "fights it " : dangerous ? "LETS IT BE " : "leaves it alone ", seen[3] ? "and hits" : "", since, mob.getHealth(), mob.getMaxHealth(), gone ? " and has vanished" : mob.isRemoved() ? " and is gone" : "");
+            if (dangerous && !gone && !seen[3] && !mob.isRemoved()) { // what is it that hurts it, then
+                StringBuilder tried = new StringBuilder();
+                var sources = java.util.Map.of("he", level.damageSources().mobAttack(kratos), "player", level.damageSources().playerAttack(owner), "his owner by him",
+                        new net.minecraft.world.damagesource.DamageSource(level.damageSources().playerAttack(owner).typeHolder(), kratos, owner), "arrow", level.damageSources().arrow(EntityType.ARROW.create(level), owner), "magic", level.damageSources().magic());
+                for (var each : sources.entrySet()) {
+                    mob.invulnerableTime = 0;
+                    float before = mob.getHealth();
+                    boolean hit = !mob.isRemoved() && mob.hurt(each.getValue(), 6.0F);
+                    tried.append(each.getKey()).append('=').append(hit).append(' ').append(before - mob.getHealth()).append("; ");
+                }
+                KratosMod.LOG.info("KCHECK zoo hurts {}: {} seen as an enemy {} invulnerable {} attackable {} invisible {}", EntityType.getKey(mob.getType()), tried, mob.canBeSeenAsEnemy(), mob.isInvulnerable(), mob.isAttackable(), mob.isInvisible());
+            }
+            mob.discard();
+            now[0] = null;
+            return false;
+        }, () -> "at " + at[0] + " of " + kinds.size() + " " + now[0]));
+    }
+
+    private static int shining(BlockPos middle) {
+        return (int) BlockPos.betweenClosedStream(middle.offset(-60, -6, -60), middle.offset(60, 12, 60)).filter(pos -> level.getBlockState(pos).is(KratosMod.SHINE.get())).count();
+    }
+
+    /** It is night. He is the light, sixteen blocks to all sides, it goes with him, not through walls, it is out by day, and nothing of it is left behind. */
+    private static void light() {
+        BlockPos feet = arena();
+        FakePlayer owner = player(feet, "lantern");
+        KratosEntity kratos = KratosStore.call(owner);
+        kratos.goalSelector.removeAllGoals(goal -> true);
+        kratos.targetSelector.removeAllGoals(goal -> true);
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-40, 0, -6), feet.offset(-34, 4, 6))) { // a house without a window
+            boolean wall = pos.getX() == feet.getX() - 40 || pos.getX() == feet.getX() - 34 || Math.abs(pos.getZ() - feet.getZ()) == 6 || pos.getY() == feet.getY() + 4;
+            level.setBlock(pos, wall ? net.minecraft.world.level.block.Blocks.STONE.defaultBlockState() : net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 2);
+        }
+        int[] start = {-1};
+        java.util.function.BiFunction<Integer, Integer, Integer> bright = (x, z) -> level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, feet.offset(x, 1, z));
+        CASES.add(new Case("is the light in the dark", 1500, () -> {
+            if (start[0] < 0) {
+                start[0] = time;
+            }
+            int since = time - start[0];
+            if (since < 100) {
+                kratos.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+                return false;
+            }
+            if (since == 100) {
+                StringBuilder all = new StringBuilder();
+                int least = 15;
+                for (int i = 0; i < 16; i++) {
+                    double a = Math.PI * i / 8.0D;
+                    int near = bright.apply((int) Math.round(Math.cos(a) * 16.0D), (int) Math.round(Math.sin(a) * 16.0D));
+                    least = Math.min(least, near);
+                    all.append(near).append(' ');
+                }
+                int[] east = new int[23];
+                for (int i = 0; i < east.length; i++) {
+                    east[i] = bright.apply(i, 0);
+                }
+                KratosMod.LOG.info("KCHECK light: at 16 blocks {}; from him outwards {}; lights {}; he shines {}", all, java.util.Arrays.toString(east), shining(feet), kratos.shines());
+                if (!kratos.shines() || least < 3 || bright.apply(0, 0) < 14 || bright.apply(16, 0) < 1) {
+                    throw new IllegalStateException("too dark: " + all + " " + java.util.Arrays.toString(east));
+                }
+            }
+            if (since > 100 && since < 200) { // he walks thirty blocks to the west, to the wall of the house
+                kratos.moveTo(feet.getX() + 0.5D - 0.31D * (since - 100), feet.getY(), feet.getZ() + 0.5D);
+                return false;
+            }
+            if (since == 230) {
+                int inside = bright.apply(-37, 0), there = bright.apply(-30, 0), here = bright.apply(0, 0), lights = shining(feet);
+                KratosMod.LOG.info("KCHECK light: thirty blocks on {}, where he was {}, in the house {}, lights {}", there, here, inside, lights);
+                if (there < 14 || here > 0 || inside > 0 || lights > 13) {
+                    throw new IllegalStateException("there " + there + " here " + here + " inside " + inside + " lights " + lights);
+                }
+                level.setDayTime(6000);
+            }
+            if (since == 300) {
+                int lights = shining(feet);
+                level.setDayTime(18000);
+                if (lights > 0 || kratos.shines()) {
+                    throw new IllegalStateException("by day: " + lights + " " + kratos.shines());
+                }
+            }
+            if (since == 380) {
+                if (shining(feet) < 3) {
+                    throw new IllegalStateException("not lit again: " + shining(feet));
+                }
+                level.setBlock(feet.offset(3, 2, 3), KratosMod.SHINE.get().defaultBlockState(), 2); // one that has been left behind
+                kratos.discard();
+            }
+            if (since < 440) {
+                return false;
+            }
+            if (shining(feet) > 0) {
+                throw new IllegalStateException("left behind: " + shining(feet));
+            }
+            return true;
+        }, () -> "since " + (time - start[0]) + " lights " + shining(feet)));
     }
 
     /** Between the two of them it is the closer one. */

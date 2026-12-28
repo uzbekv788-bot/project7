@@ -295,6 +295,10 @@ public final class Film {
             rite(minecraft, t);
             return;
         }
+        if (only.equals("night")) {
+            night(minecraft, t);
+            return;
+        }
         if (only.equals("figure")) {
             figure(minecraft, t);
             return;
@@ -815,6 +819,57 @@ public final class Film {
         Vec3 heart = new Vec3(STAGE.getX() + 0.5D, STAGE.getY() + (diamond ? 1.45D : 1.2D), STAGE.getZ() - 0.5D + 0.55D);
         eye = heart.add(Math.sin(turn) * way[1], way[2] - 1.3D, -Math.cos(turn) * way[1]);
         look = heart;
+    }
+
+    /** The sun goes down, and he begins to shine; he walks through the dark; then his back and his face near by. */
+    private static void night(Minecraft minecraft, int t) throws Exception {
+        BlockPos field = STAGE.offset(4, 0, 62);
+        Vec3 stage = Vec3.atBottomCenterOf(field);
+        if (t == 1) {
+            on(minecraft, (level, player) -> {
+                int[][] trees = {{-8, 7}, {9, 8}, {-15, 3}, {2, 14}, {-22, 9}, {17, 3}, {-28, -4}, {12, -12}, {-21, -14}};
+                for (int[] tree : trees) {
+                    BlockPos root = field.offset(tree[0], 0, tree[1]);
+                    for (BlockPos pos : BlockPos.betweenClosed(root.offset(-2, 3, -2), root.offset(2, 5, 2))) {
+                        level.setBlock(pos, Blocks.OAK_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true), 2);
+                    }
+                    for (int i = 0; i < 5; i++) {
+                        level.setBlock(root.above(i), Blocks.OAK_LOG.defaultBlockState(), 2);
+                    }
+                }
+            });
+            kratos(minecraft, (level, kratos) -> {
+                kratos.goalSelector.removeAllGoals(goal -> true);
+                kratos.targetSelector.removeAllGoals(goal -> true);
+                kratos.moveTo(stage.x, stage.y, stage.z, 180.0F, 0.0F);
+            });
+        }
+        if (t <= 70) {
+            long now = 11600L + t * 92L;
+            on(minecraft, (level, player) -> level.setDayTime(now));
+        }
+        if (t == 125) {
+            kratos(minecraft, (level, kratos) -> kratos.getNavigation().moveTo(stage.x - 15.0D, stage.y, stage.z - 1.0D, 0.9D));
+        }
+        Vec3 he = stage;
+        for (net.minecraft.world.entity.Entity entity : minecraft.level.entitiesForRendering()) {
+            if (entity instanceof KratosEntity) {
+                he = entity.position();
+            }
+        }
+        middle = t < 3 ? he : middle.lerp(he, 0.2D);
+        if (t < 215) {
+            double turn = Math.toRadians(20.0D + t * 0.08D);
+            eye = middle.add(Math.sin(turn) * 16.0D, 9.5D, -Math.cos(turn) * 16.0D);
+            look = middle.add(0.0D, 0.6D, 0.0D);
+        } else {
+            double turn = Math.toRadians(t < 265 ? 90.0D + 0.4D * (t - 215) : -65.0D - 0.4D * (t - 265)), far = t < 265 ? 3.4D : 2.6D;
+            eye = he.add(Math.sin(turn) * far, 1.5D, -Math.cos(turn) * far);
+            look = he.add(0.0D, 1.25D, 0.0D);
+        }
+        if (t == 315) {
+            cut(minecraft);
+        }
     }
 
     /** All round him, near by; then his back, his arm and his face. */

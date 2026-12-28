@@ -149,7 +149,7 @@ final class BladeGoal extends Goal {
     }
 
     private LivingEntity best(double range) {
-        return kratos.enemiesWithin(range).stream().min(Comparator.comparingDouble(this::trouble)).orElse(null);
+        return kratos.enemiesWithin(range).stream().filter(each -> !kratos.isGivenUp(each)).min(Comparator.comparingDouble(this::trouble)).orElse(null);
     }
 
     @Override

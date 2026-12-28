@@ -31,6 +31,9 @@ public final class KratosMod {
     public static final Logger LOG = LogManager.getLogger("Kratos");
 
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
+    private static final DeferredRegister<net.minecraft.world.level.block.Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ID);
+    /** The light he gives in the dark. Nobody can see it, take it or run into it. */
+    public static final RegistryObject<net.minecraft.world.level.block.Block> SHINE = BLOCKS.register("shine", ShineBlock::new);
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     private static final DeferredRegister<ParticleType<?>> PARTICLES = DeferredRegister.create(ForgeRegistries.PARTICLE_TYPES, ID);
 
@@ -79,6 +82,7 @@ public final class KratosMod {
     public KratosMod() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         ENTITIES.register(bus);
+        BLOCKS.register(bus);
         ITEMS.register(bus);
         PARTICLES.register(bus);
         SOUNDS.register(bus);
@@ -90,7 +94,10 @@ public final class KratosMod {
             }
         });
         MinecraftForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> KratosCommand.register(event.getDispatcher()));
-        MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> KratosStore.forgetAll());
+        MinecraftForge.EVENT_BUS.addListener((ServerStoppedEvent event) -> {
+            KratosStore.forgetAll();
+            dev.kratos.entity.Torch.forgetAll();
+        });
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.TickEvent.PlayerTickEvent event) -> {
             if (event.phase == net.minecraftforge.event.TickEvent.Phase.END && event.player.tickCount % 20 == 10 && event.player instanceof net.minecraft.server.level.ServerPlayer owner) {
                 KratosStore.follow(owner);

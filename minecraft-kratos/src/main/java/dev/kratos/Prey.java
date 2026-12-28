@@ -78,14 +78,35 @@ public final class Prey {
             }
             hunts = true;
             boolean plain = goal.getClass() == NearestAttackableTargetGoal.class;
-            if (plain || mob instanceof Enemy && !(mob instanceof EnderMan)) { // the others look for a reason of their own: a cub, or somebody who stares at them
+            if (plain || !(mob instanceof EnderMan) && (mob instanceof Enemy || !(mob instanceof NeutralMob))) { // the others look for a reason of their own: a cub, or somebody who stares at them
                 TargetingConditions same = ObfuscationReflectionHelper.getPrivateValue(NearestAttackableTargetGoal.class, goal, "f_26051_");
                 mob.targetSelector.addGoal(each.getPriority() - 1, new Hunt(mob, same));
             }
         }
-        if (!hunts && mob instanceof Enemy && !(mob instanceof NeutralMob) && !goals.isEmpty()) { // phantoms, guardians
+        if (!hunts && (mob instanceof Enemy || mob.getType().getCategory() == net.minecraft.world.entity.MobCategory.MONSTER) && !(mob instanceof NeutralMob) && !goals.isEmpty()) { // phantoms, guardians
             mob.targetSelector.addGoal(1, new Hunt(mob, null));
         }
+    }
+
+    private static final Map<Mob, Boolean> HUNTERS = new WeakHashMap<>();
+
+    /**
+     * Whether it is made to go for players, whatever it calls itself: many a horror out of another mod is no monster to the game at all.
+     * Not those who only do it when they have been angered.
+     */
+    public static boolean hunts(Mob mob) {
+        return HUNTERS.computeIfAbsent(mob, each -> !(each instanceof NeutralMob)
+                && each.targetSelector.getAvailableGoals().stream().anyMatch(goal -> goal.getGoal() instanceof NearestAttackableTargetGoal<?> hunt && isForPlayers(hunt)));
+    }
+
+    private static final java.util.Set<Mob> IMPOSTORS = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+
+    /** A villager who goes for a player is none. Some horror has put on his face. */
+    public static boolean isImpostor(Mob mob) {
+        if (!mob.level().isClientSide() && !IMPOSTORS.contains(mob) && (mob.getTarget() instanceof Player || mob.getTarget() instanceof KratosEntity || hunts(mob))) {
+            IMPOSTORS.add(mob);
+        }
+        return IMPOSTORS.contains(mob);
     }
 
     private static boolean isForPlayers(NearestAttackableTargetGoal<?> goal) {
@@ -151,7 +172,7 @@ public final class Prey {
 
     @SubscribeEvent
     public static void onTick(LivingEvent.LivingTickEvent event) {
-        if (!(event.getEntity() instanceof Mob mob) || !(mob instanceof Enemy) || mob.level().isClientSide()) {
+        if (!(event.getEntity() instanceof Mob mob) || mob.level().isClientSide() || !(mob instanceof Enemy) && mob.getType().getCategory() != net.minecraft.world.entity.MobCategory.MONSTER) {
             return;
         }
         if (mob instanceof EnderDragon dragon) {

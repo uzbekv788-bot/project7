@@ -76,6 +76,11 @@ public class KratosEntity extends TamableAnimal {
     private static final EntityDataAccessor<Boolean> SWORD = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.BOOLEAN);
     /** Who is on his knees before him (0: nobody). */
     private static final EntityDataAccessor<Integer> DOOMED = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.INT);
+    /** It is dark around him, and the red on his skin burns. */
+    private static final EntityDataAccessor<Boolean> SHINES = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.BOOLEAN);
+    private final Torch torch = new Torch();
+    /** When it has begun or ended, as his picture counts. */
+    public int shoneAt = -100;
     private static final EntityDataAccessor<Boolean> KNEELING = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> STAY = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> LEVEL = SynchedEntityData.defineId(KratosEntity.class, EntityDataSerializers.INT);
@@ -196,6 +201,7 @@ public class KratosEntity extends TamableAnimal {
         entityData.define(RAGING, false);
         entityData.define(STIRRED, false);
         entityData.define(SWORD, false);
+        entityData.define(SHINES, false);
         entityData.define(DOOMED, 0);
         entityData.define(AXE, false);
         entityData.define(STAY, false);
@@ -226,7 +232,7 @@ public class KratosEntity extends TamableAnimal {
 
     /** Those he never touches, not even by accident: players, their animals and companions, villagers and golems. */
     public boolean isFriend(Entity entity) {
-        if (entity == this || entity instanceof Player || entity instanceof KratosEntity || entity instanceof AbstractVillager) {
+        if (entity == this || entity instanceof Player || entity instanceof KratosEntity || entity instanceof AbstractVillager villager && !dev.kratos.Prey.isImpostor(villager)) {
             return true;
         }
         if (entity instanceof OwnableEntity pet && pet.getOwnerUUID() != null || entity instanceof AbstractGolem && !(entity instanceof Enemy)) {
@@ -236,7 +242,7 @@ public class KratosEntity extends TamableAnimal {
         return id != null && "naparnik".equals(id.getNamespace());
     }
 
-    /** Every monster there is, whether it has done anything yet or not, and whatever else goes for his friends. Animals he leaves in peace. */
+    /** Every monster there is, whether it has done anything yet or not, whatever is made to hunt players, and whatever else goes for his friends. Animals he leaves in peace. */
     private boolean isThreat(LivingEntity entity) {
         if (isFriend(entity)) {
             return false;
@@ -244,7 +250,7 @@ public class KratosEntity extends TamableAnimal {
         if (entity instanceof Mob mob && mob.getTarget() != null && isFriend(mob.getTarget())) {
             return true;
         }
-        return (entity instanceof Enemy || entity.getType().getCategory() == net.minecraft.world.entity.MobCategory.MONSTER) && !isSpared(entity);
+        return (entity instanceof Enemy || entity.getType().getCategory() == net.minecraft.world.entity.MobCategory.MONSTER || entity instanceof Mob mob && dev.kratos.Prey.hunts(mob)) && !isSpared(entity);
     }
 
     /** Until when the piglins are left alone, and when he has looked last. */
@@ -1638,7 +1644,41 @@ public class KratosEntity extends TamableAnimal {
             Fuse.putOut(enemy);
             amount = Math.max(amount, enemy.getHealth() * 1.25F + 4.0F);
         }
-        return enemy.hurt(damageSources().mobAttack(this), amount);
+        boolean open = enemy.invulnerableTime <= 10;
+        if (enemy.hurt(damageSources().mobAttack(this), amount)) {
+            unharmed.remove(enemy.getId());
+            return true;
+        }
+        return open && enemy.isAlive() && insist(enemy, amount);
+    }
+
+    /** How often his blows have done nothing at all to somebody. */
+    private final java.util.Map<Integer, Integer> unharmed = new java.util.HashMap<>();
+
+    /** Some of those from other mods can only be hurt by a player. Then it is the owner who strikes, by the hand of Kratos. And a ghost whom nothing hurts he leaves alone after a while. */
+    private boolean insist(LivingEntity enemy, float amount) {
+        var id = ForgeRegistries.ENTITY_TYPES.getKey(enemy.getType());
+        if (id == null || "minecraft".equals(id.getNamespace())) {
+            return false;
+        }
+        if (getOwner() instanceof Player owner && enemy.hurt(new DamageSource(damageSources().playerAttack(owner).typeHolder(), this, owner), amount)) {
+            unharmed.remove(enemy.getId());
+            return true;
+        }
+        if (unharmed.merge(enemy.getId(), 1, Integer::sum) >= 14) {
+            unharmed.clear();
+            leaveAlone(enemy);
+        }
+        return false;
+    }
+
+    public boolean shines() {
+        return entityData.get(SHINES);
+    }
+
+    /** Whether he has given that one up for the time being. */
+    public boolean isGivenUp(LivingEntity enemy) {
+        return beyond.getOrDefault(enemy.getId(), 0) > tickCount;
     }
 
     /** With whatever he has got in his hands at the moment. */
@@ -2386,6 +2426,10 @@ public class KratosEntity extends TamableAnimal {
             yBodyRot = yBodyRotO + Mth.clamp(Mth.wrapDegrees(yBodyRot - yBodyRotO) * 0.45F, -22.0F, 22.0F);
         }
         if (level() instanceof ServerLevel level) {
+            torch.tick(this, level);
+            if (entityData.get(SHINES) != torch.burns()) {
+                entityData.set(SHINES, torch.burns());
+            }
             if (kneel == KNEEL_TICKS - 18) {
                 throat.answer(Voice.DOWN);
             }
@@ -2940,6 +2984,13 @@ public class KratosEntity extends TamableAnimal {
 
     @Override
     public void remove(RemovalReason reason) {
+        if (!level().isClientSide) {
+            if (reason == RemovalReason.UNLOADED_TO_CHUNK || reason == RemovalReason.UNLOADED_WITH_PLAYER) {
+                torch.forget();
+            } else {
+                torch.release();
+            }
+        }
         if (!level().isClientSide && doomed != null) {
             Doom.free(doomed);
             doomed = null;
@@ -3089,6 +3140,9 @@ public class KratosEntity extends TamableAnimal {
 
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        if (SHINES.equals(key)) {
+            shoneAt = tickCount;
+        }
         super.onSyncedDataUpdated(key);
         if (!level().isClientSide) {
             return;

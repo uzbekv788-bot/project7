@@ -49,6 +49,12 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
         return Math.max(before, 1.0F - Move.smooth(since / 14.0F));
     }
 
+    /** And when it is dark it glows like embers, slowly up and down, as long as there is no rage in him. */
+    static float ember(KratosEntity kratos, float now) {
+        float part = Move.smooth((now - kratos.shoneAt) / 30.0F);
+        return (kratos.shines() ? part : 1.0F - part) * (0.60F + 0.10F * Mth.sin(now * 0.07F));
+    }
+
     /** In his rage the red on his skin glows and beats like a heart, and so do his eyes. */
     private static final class Fury extends net.minecraft.client.renderer.entity.layers.RenderLayer<KratosEntity, KratosModel> {
         private static final ResourceLocation BURNING = new ResourceLocation(KratosMod.ID, "textures/entity/kratos_rage.png");
@@ -59,7 +65,7 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
 
         @Override
         public void render(PoseStack pose, MultiBufferSource buffers, int light, KratosEntity kratos, float walk, float speed, float partial, float age, float headYaw, float headPitch) {
-            float beat = beat(kratos, kratos.tickCount + partial);
+            float beat = Math.max(beat(kratos, kratos.tickCount + partial), ember(kratos, kratos.tickCount + partial));
             if (beat > 0.01F && !kratos.isInvisible()) {
                 getParentModel().renderToBuffer(pose, buffers.getBuffer(net.minecraft.client.renderer.RenderType.entityTranslucentEmissive(BURNING)), net.minecraft.client.renderer.LightTexture.FULL_BRIGHT,
                         net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY, 1.0F, 0.45F, 0.40F, Math.min(1.0F, 1.3F * beat));
@@ -159,7 +165,12 @@ final class KratosRenderer extends MobRenderer<KratosEntity, KratosModel> {
             trail(kratos, hand, now, origin, pose, buffers);
             Smithy.wraps(pose, buffers, forearm, TURNS * (1.0F - 0.55F * Math.min(1.0F, out)), light);
         }
-        float beat = beat(kratos, now);
+        float beat = beat(kratos, now), ember = ember(kratos, now) * (1.0F - beat);
+        if (ember > 0.01F) {
+            Quaternionf camera = entityRenderDispatcher.cameraOrientation();
+            Smithy.glow(pose, buffers, at(figure, model.torso).transformPosition(new Vector3f(0.0F, -0.30F, 0.0F)), camera, 1.9F, 0.26F * ember, 1.0F, 0.22F, 0.10F);
+            Smithy.glow(pose, buffers, at(figure, model.head).transformPosition(new Vector3f(0.0F, -0.22F, 0.0F)), camera, 0.8F, 0.20F * ember, 1.0F, 0.20F, 0.09F);
+        }
         if (beat > 0.01F) {
             Quaternionf camera = entityRenderDispatcher.cameraOrientation();
             Smithy.glow(pose, buffers, at(figure, model.torso).transformPosition(new Vector3f(0.0F, -0.30F, 0.0F)), camera, 1.7F + 0.3F * beat, 0.42F * beat, 1.0F, 0.10F, 0.05F);
