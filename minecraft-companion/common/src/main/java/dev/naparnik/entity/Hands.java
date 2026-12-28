@@ -430,7 +430,7 @@ public final class Hands {
     /** Whether he may break it to get on: rock, earth and the like, or rubble he has put there himself. */
     public boolean mayDig(BlockPos pos) {
         BlockState state = companion.level().getBlockState(pos);
-        return BlockSense.isNatural(state) || own.contains(pos.asLong()) && ItemSense.isFiller(new ItemStack(state.getBlock()))
+        return isOwn(pos) || BlockSense.isNatural(state) && !Houses.isPartOf(companion, pos)
                 || BlockSense.isRuinWall(state) && isOnTheWay() && companion.level() instanceof ServerLevel level && level.dimension() == Level.NETHER && Compat.isRuin(level, pos);
     }
 
@@ -448,7 +448,7 @@ public final class Hands {
             for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-3, 0, -3), feet.offset(3, 3, 3))) {
                 BlockState state = level.getBlockState(pos);
                 if (isRubble(state) && !isOwn(pos) && canHarvest(state) && distanceTo(pos, false) < REACH && obstacleTo(pos) == null
-                        && (rubble == null || pos.distSqr(feet) < rubble.distSqr(feet))) {
+                        && (rubble == null || pos.distSqr(feet) < rubble.distSqr(feet)) && !Houses.isPartOf(companion, pos)) {
                     rubble = pos.immutable();
                 }
             }

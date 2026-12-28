@@ -187,7 +187,7 @@ public final class SelfTest {
                 + companion.isRemoved() + " target=" + companion.getTarget() + " hand=" + companion.getMainHandItem() + " bag=" + bag;
     }
 
-    private static void tree(BlockPos base) {
+    static void tree(BlockPos base) {
         level.setBlock(base.below(), Blocks.DIRT.defaultBlockState(), Block.UPDATE_ALL);
         fill(base.offset(-2, 3, -2), base.offset(2, 4, 2), Blocks.OAK_LEAVES.defaultBlockState());
         fill(base.offset(-1, 5, -1), base.offset(1, 5, 1), Blocks.OAK_LEAVES.defaultBlockState());
@@ -293,6 +293,10 @@ public final class SelfTest {
         }
         if ("adventure".equals(System.getenv("SELFTEST_ONLY"))) {
             AdventureTest.overworld();
+            return;
+        }
+        if ("cabin".equals(System.getenv("SELFTEST_ONLY"))) {
+            HouseTest.all();
             return;
         }
         if ("house".equals(System.getenv("SELFTEST_ONLY"))) {

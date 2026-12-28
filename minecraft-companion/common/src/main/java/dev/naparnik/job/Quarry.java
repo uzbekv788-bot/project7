@@ -3,6 +3,7 @@ package dev.naparnik.job;
 import dev.naparnik.entity.BlockSense;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Hands;
+import dev.naparnik.entity.Houses;
 import dev.naparnik.entity.ItemSense;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
@@ -192,7 +193,8 @@ public final class Quarry {
                 continue;
             }
             BlockState state = level.getBlockState(pos);
-            if (isStone(state) && !hands.isOwn(pos) && BlockSense.isExposed(level, pos) && hands.canHarvest(state) && level.getFluidState(pos.above()).isEmpty()) {
+            if (isStone(state) && !hands.isOwn(pos) && BlockSense.isExposed(level, pos) && hands.canHarvest(state) && level.getFluidState(pos.above()).isEmpty()
+                    && !Houses.isPartOf(companion, pos)) {
                 best = pos.immutable();
                 bestScore = score;
             }

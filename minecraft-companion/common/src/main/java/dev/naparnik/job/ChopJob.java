@@ -5,6 +5,7 @@ import dev.naparnik.entity.BlockSense;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Crafter;
 import dev.naparnik.entity.Hands;
+import dev.naparnik.entity.Houses;
 import dev.naparnik.entity.ItemSense;
 import dev.naparnik.entity.Voice;
 import net.minecraft.core.BlockPos;
@@ -27,7 +28,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Cuts whole trees and replants them, wherever the nearest ones are, and brings the owner the wood. Logs without natural leaves around them are left alone: that is a house. */
+/** Cuts whole trees and replants them, wherever the nearest ones are, and brings the owner the wood. Logs without natural leaves around them, or with anything around them that somebody has built, are left alone: that is a house. */
 public final class ChopJob implements Job {
     private static final int MAX_LOGS = 160;
     /** How far he goes for a tree, and how much wood he brings from one trip. */
@@ -49,6 +50,8 @@ public final class ChopJob implements Job {
     /** Off on his own, until he has got so many logs. */
     private int quota;
     private boolean forHimself;
+    /** The trees close to the house are not for his own tools, unless there are no others. */
+    private boolean sparesGarden;
     private int logsBefore;
     private boolean travelling;
     private List<BlockPos> tree = List.of();
@@ -70,7 +73,13 @@ public final class ChopJob implements Job {
         ChopJob job = new ChopJob(companion, 16, false);
         job.quota = logs;
         job.forHimself = true;
+        job.sparesGarden = true;
         return job;
+    }
+
+    /** Whether that log belongs to a tree, and not to anything somebody has built. */
+    public static boolean isTree(CompanionEntity companion, BlockPos log) {
+        return new ChopJob(companion, 16, false).collectTree(log);
     }
 
     public ChopJob(CompanionEntity companion, int radius, boolean helper) {
@@ -106,6 +115,10 @@ public final class ChopJob implements Job {
             }
             boolean enough = quota > 0 && gathered() >= quota;
             if (enough || !findTree() && (helper || !findFarTree())) {
+                if (!enough && sparesGarden) {
+                    sparesGarden = false;
+                    return true;
+                }
                 if (helper || forHimself) {
                     return false;
                 }
@@ -210,7 +223,7 @@ public final class ChopJob implements Job {
         BlockPos self = companion.blockPosition();
         candidates.sort(Comparator.comparingDouble(pos -> pos.distSqr(self)));
         for (BlockPos candidate : candidates) {
-            if (!rejected.contains(candidate) && collectTree(candidate)) {
+            if (!rejected.contains(candidate) && isFree(candidate) && collectTree(candidate)) {
                 return true;
             }
         }
@@ -240,11 +253,15 @@ public final class ChopJob implements Job {
         tops.sort(Comparator.comparingDouble(top -> Math.hypot(top.getX() - center.getX(), top.getZ() - center.getZ()) + 3.0D * Math.abs(top.getY() - ground)));
         for (int i = 0; i < Math.min(tops.size(), 300); i++) {
             BlockPos log = logUnder(tops.get(i));
-            if (log != null && (gathered() == 0 || log.closerThan(start.atY(log.getY()), FAR)) && Trek.isOverLand(level, center, log) && collectTree(log)) {
+            if (log != null && isFree(log) && (gathered() == 0 || log.closerThan(start.atY(log.getY()), FAR)) && Trek.isOverLand(level, center, log) && collectTree(log)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private boolean isFree(BlockPos log) {
+        return !sparesGarden || !Houses.isInTheGarden(companion, log);
     }
 
     @Nullable
@@ -264,6 +281,7 @@ public final class ChopJob implements Job {
         seen.add(start);
         Set<BlockPos> leaves = new HashSet<>();
         List<BlockPos> found = new ArrayList<>();
+        boolean house = Houses.isBuilt(level.getBlockState(start));
         while (!queue.isEmpty() && found.size() < MAX_LOGS) {
             BlockPos log = queue.poll();
             found.add(log);
@@ -271,6 +289,8 @@ public final class ChopJob implements Job {
                 BlockState state = level.getBlockState(near);
                 if (BlockSense.isNaturalLeaves(state)) {
                     leaves.add(near.immutable());
+                } else if (Houses.isBuilt(state) && !hands.isOwn(near)) {
+                    house = true;
                 } else if (state.is(BlockTags.LOGS) && !seen.contains(near)) {
                     BlockPos next = near.immutable();
                     seen.add(next);
@@ -278,7 +298,7 @@ public final class ChopJob implements Job {
                 }
             }
         }
-        if (leaves.size() < 5) {
+        if (house || leaves.size() < 5 || leaves.size() * 4 < found.size()) {
             rejected.addAll(found);
             return false;
         }

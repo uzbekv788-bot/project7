@@ -475,9 +475,10 @@ public final class ProspectJob implements Job {
         }
         RandomSource random = companion.getRandom();
         BlockPos best = null;
-        for (int i = 0; i < 60; i++) {
-            int x = feet.getX() + (6 + random.nextInt(14)) * (random.nextBoolean() ? 1 : -1);
-            int z = feet.getZ() + (6 + random.nextInt(14)) * (random.nextBoolean() ? 1 : -1);
+        for (int i = 0; i < (mine ? 60 : 160) && (best == null || i < 60); i++) { // in a wood or a village he has to look further
+            int far = 14 + Math.max(0, i - 40) / 4;
+            int x = feet.getX() + (6 + random.nextInt(far)) * (random.nextBoolean() ? 1 : -1);
+            int z = feet.getZ() + (6 + random.nextInt(far)) * (random.nextBoolean() ? 1 : -1);
             BlockPos pos = new BlockPos(x, BlockSense.surface(level, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
             if (Math.abs(pos.getY() - feet.getY()) < 10 && (best == null || pos.distSqr(feet) < best.distSqr(feet)) && isWild(pos)) {
                 Path path = companion.getNavigation().createPath(pos, 1);

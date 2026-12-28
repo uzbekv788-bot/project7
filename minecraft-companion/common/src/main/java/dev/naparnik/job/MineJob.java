@@ -4,6 +4,7 @@ import dev.naparnik.data.Companions;
 import dev.naparnik.entity.BlockSense;
 import dev.naparnik.entity.CompanionEntity;
 import dev.naparnik.entity.Hands;
+import dev.naparnik.entity.Houses;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.player.Player;
@@ -361,7 +362,7 @@ public final class MineJob implements Job {
             wet++;
             return Clearing.WORKING;
         }
-        if (!state.getFluidState().isEmpty() || !hands.mayDig(pos) && !isRubble(state) || BlockSense.isRuinWall(state)) { // there is no ore in old walls
+        if (!state.getFluidState().isEmpty() || !hands.mayDig(pos) && !(isRubble(state) && !Houses.isPartOf(companion, pos)) || BlockSense.isRuinWall(state)) { // there is no ore in old walls
             turn();
             return Clearing.BLOCKED;
         }
