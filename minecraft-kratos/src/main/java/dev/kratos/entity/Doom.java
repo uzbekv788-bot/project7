@@ -45,6 +45,7 @@ public final class Doom {
 
     static void hold(LivingEntity victim) {
         victim.clearFire();
+        Fuse.putOut(victim);
         victim.setTicksFrozen(0);
         victim.stopRiding();
         if (victim instanceof Mob mob) {

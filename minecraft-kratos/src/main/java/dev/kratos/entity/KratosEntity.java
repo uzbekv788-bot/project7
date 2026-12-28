@@ -254,7 +254,7 @@ public class KratosEntity extends TamableAnimal {
      * Piglins, as long as somebody trades with them: they have got gold in their hands, or the owner has, or Patrick is about to give them some.
      * And in the End the endermen have to wait until the dragon is dead, or he would never get to it.
      */
-    private boolean isSpared(LivingEntity entity) {
+    public boolean isSpared(LivingEntity entity) {
         if (entity instanceof net.minecraft.world.entity.monster.EnderMan) {
             return level() instanceof ServerLevel world && world.dimension() == Level.END && !world.getDragons().isEmpty();
         }
@@ -705,6 +705,7 @@ public class KratosEntity extends TamableAnimal {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
+        Fuse.watch(this);
         if (throat.isSpeaking() && getTarget() == null && getOwner() != null && getOwner().level() == level() && distanceTo(getOwner()) < 16.0F) {
             getLookControl().setLookAt(getOwner(), 14.0F, 30.0F); // he looks at the one he speaks to, and nowhere else until he has finished
         }
@@ -1633,7 +1634,17 @@ public class KratosEntity extends TamableAnimal {
             DamageSource blades = new DamageSource(level().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE).getHolderOrThrow(BLADES), this);
             return dragon.hurt(dragon.head, blades, amount);
         }
+        if (Fuse.burns(enemy)) { // that one first, and for good
+            Fuse.putOut(enemy);
+            amount = Math.max(amount, enemy.getHealth() * 1.25F + 4.0F);
+        }
         return enemy.hurt(damageSources().mobAttack(this), amount);
+    }
+
+    /** With whatever he has got in his hands at the moment. */
+    void strikeDown(LivingEntity enemy) {
+        enemy.invulnerableTime = 0;
+        enemy.hurt(damageSources().mobAttack(this), enemy.getHealth() * 1.25F + 4.0F);
     }
 
     /** What one can touch of somebody. The dragon is made of several pieces with much air in between. */

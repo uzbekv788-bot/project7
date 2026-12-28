@@ -82,6 +82,11 @@ public final class Check {
                 for (int i = 0; i < 3; i++) {
                     wither(i);
                 }
+            } else if ("prey".equals(System.getenv("KCHECK_ONLY"))) {
+                prey();
+                closer();
+            } else if ("creepers".equals(System.getenv("KCHECK_ONLY"))) {
+                creepers();
             } else if ("market".equals(System.getenv("KCHECK_ONLY"))) {
                 hunts();
                 market();
@@ -98,6 +103,9 @@ public final class Check {
                 watches();
                 hunts();
                 market();
+                prey();
+                closer();
+                creepers();
                 everybody();
                 lowTunnel();
                 axe();
@@ -577,6 +585,140 @@ public final class Check {
             }
             return monsters.stream().noneMatch(LivingEntity::isAlive) && time > 100 && experience(level, owner)[0] > 0;
         }, () -> "left " + monsters.stream().filter(LivingEntity::isAlive).toList() + " target " + kratos.getTarget()));
+    }
+
+    /** One monster of every kind after the other, and he stands there and does nothing: they go for him as they go for a player, and hurt him. Then those who leave players alone. */
+    private static void prey() {
+        BlockPos feet = arena();
+        KratosEntity kratos = KratosStore.call(player(feet.offset(0, 0, -60), "bait"));
+        kratos.goalSelector.removeAllGoals(goal -> true);
+        kratos.targetSelector.removeAllGoals(goal -> true);
+        List<EntityType<? extends Mob>> kinds = List.of(EntityType.ZOMBIE, EntityType.SKELETON, EntityType.SPIDER, EntityType.CAVE_SPIDER, EntityType.CREEPER, EntityType.WITCH, EntityType.PILLAGER, EntityType.VINDICATOR,
+                EntityType.EVOKER, EntityType.RAVAGER, EntityType.BLAZE, EntityType.SLIME, EntityType.MAGMA_CUBE, EntityType.PHANTOM, EntityType.GUARDIAN, EntityType.HOGLIN, EntityType.PIGLIN, EntityType.PIGLIN_BRUTE,
+                EntityType.SILVERFISH, EntityType.ENDERMITE, EntityType.VEX, EntityType.WITHER_SKELETON, EntityType.HUSK, EntityType.STRAY, EntityType.DROWNED, EntityType.GHAST, EntityType.SHULKER, EntityType.ZOGLIN);
+        List<EntityType<? extends Mob>> calm = List.of(EntityType.ENDERMAN, EntityType.ZOMBIFIED_PIGLIN, EntityType.WOLF, EntityType.POLAR_BEAR, EntityType.IRON_GOLEM, EntityType.COW, EntityType.BEE);
+        Mob[] now = {null};
+        int[] at = {0, 0};
+        List<String> times = new ArrayList<>(), failed = new ArrayList<>();
+        java.util.Set<EntityType<?>> hurt = new java.util.HashSet<>();
+        CASES.add(new Case("is a player to every monster", 12000, () -> {
+            boolean wild = at[0] < kinds.size();
+            if (at[0] >= kinds.size() + calm.size()) {
+                KratosMod.LOG.info("KCHECK they have seen him after {}", times);
+                KratosMod.LOG.info("KCHECK {} of {} have hurt him, not {}", hurt.size(), kinds.size(), kinds.stream().filter(kind -> !hurt.contains(kind)).map(kind -> EntityType.getKey(kind).getPath()).toList());
+                if (!failed.isEmpty() || kinds.stream().anyMatch(kind -> !hurt.contains(kind) && !List.of(EntityType.CREEPER, EntityType.BLAZE, EntityType.GHAST, EntityType.GUARDIAN, EntityType.VEX, EntityType.SHULKER).contains(kind))) { // he puts the creeper out, fire does nothing to him, a guardian is no good on land, and the last two take their time
+                    throw new IllegalStateException("wrong: " + failed + " hurt " + hurt.size());
+                }
+                return true;
+            }
+            EntityType<? extends Mob> kind = wild ? kinds.get(at[0]) : calm.get(at[0] - kinds.size());
+            kratos.moveTo(feet.getX() + 0.5D, feet.getY(), feet.getZ() + 0.5D);
+            if (now[0] == null) {
+                kratos.setHealth(kratos.getMaxHealth());
+                kratos.setLastHurtByMob(null);
+                now[0] = mob(kind, feet.offset(0, kind == EntityType.PHANTOM ? 12 : kind == EntityType.GHAST ? 2 : 0, 8));
+                if (now[0] instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin piglin) {
+                    piglin.setImmuneToZombification(true);
+                    piglin.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.GOLDEN_SWORD));
+                } else if (now[0] instanceof net.minecraft.world.entity.monster.hoglin.Hoglin hoglin) {
+                    hoglin.setImmuneToZombification(true);
+                } else if (now[0] instanceof net.minecraft.world.entity.monster.Slime slime) {
+                    slime.setSize(3, true);
+                } else if (now[0] instanceof net.minecraft.world.entity.monster.AbstractSkeleton) {
+                    now[0].setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(kind == EntityType.WITHER_SKELETON ? net.minecraft.world.item.Items.STONE_SWORD : net.minecraft.world.item.Items.BOW));
+                    ((net.minecraft.world.entity.monster.AbstractSkeleton) now[0]).reassessWeaponGoal();
+                } else if (kind == EntityType.PILLAGER) {
+                    now[0].setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CROSSBOW));
+                }
+                at[1] = time;
+                return false;
+            }
+            int since = time - at[1];
+            var memory = net.minecraft.world.entity.ai.memory.MemoryModuleType.ATTACK_TARGET; // hoglins do not say it in any other way
+            boolean seen = now[0].getTarget() == kratos || now[0].getBrain().hasMemoryValue(memory) && now[0].getBrain().getMemory(memory).orElse(null) == kratos;
+            if (seen && wild && times.size() == at[0]) {
+                times.add(EntityType.getKey(kind).getPath() + "=" + since);
+            }
+            net.minecraft.world.damagesource.DamageSource by = kratos.getLastDamageSource();
+            if (kratos.getHealth() < kratos.getMaxHealth() && by != null && by.getEntity() == now[0]) {
+                hurt.add(kind);
+            }
+            if (kind == EntityType.GHAST) {
+                now[0].setPos(feet.getX() + 0.5D, feet.getY() + 2.0D, feet.getZ() + 16.5D); // from higher up it does not see anybody
+            }
+            boolean over = wild ? seen && hurt.contains(kind) || since > (times.size() > at[0] ? 900 : 400) : seen || since > 120;
+            if (over) {
+                if (wild ? times.size() == at[0] : seen) {
+                    failed.add(EntityType.getKey(kind).getPath() + (wild ? " does not care" : " goes for him"));
+                    if (wild) {
+                        times.add(EntityType.getKey(kind).getPath() + "=never");
+                    }
+                }
+                now[0].discard();
+                level.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, new AABB(feet).inflate(40.0D), each -> each != kratos && !(each instanceof net.minecraft.world.entity.player.Player)).forEach(net.minecraft.world.entity.Entity::discard);
+                now[0] = null;
+                at[0]++;
+            }
+            return false;
+        }, () -> "at " + at[0] + " " + times + " " + failed));
+    }
+
+    /** They run up to him now to blow themselves up, one after the other and two at a time, and his owner stands beside him. */
+    private static void creepers() {
+        BlockPos feet = arena();
+        FakePlayer owner = player(feet, "fuse");
+        KratosEntity kratos = KratosStore.call(owner);
+        List<Mob> now = new ArrayList<>();
+        int[] count = {0, 0, 0}; // rounds, killed, gone off
+        int[] quiet = {40};
+        CASES.add(new Case("does not let creepers blow up", 9000, () -> {
+            for (Mob each : List.copyOf(now)) {
+                if (each.isDeadOrDying()) {
+                    count[1]++;
+                    now.remove(each);
+                } else if (each.isRemoved()) {
+                    count[2]++;
+                    now.remove(each);
+                }
+            }
+            if (!now.isEmpty() || --quiet[0] > 0) {
+                return false;
+            }
+            if (count[0] == 12) {
+                KratosMod.LOG.info("KCHECK creepers: {} killed, {} gone off, he has {}", count[1], count[2], kratos.getHealth());
+                if (count[2] > 1) {
+                    throw new IllegalStateException(count[2] + " of " + (count[1] + count[2]) + " have gone off");
+                }
+                return true;
+            }
+            count[0]++;
+            quiet[0] = 70;
+            double turn = count[0] * 2.4D;
+            for (int i = 0; i < (count[0] % 3 == 0 ? 2 : 1); i++) {
+                now.add(mob(EntityType.CREEPER, feet.offset((int) Math.round(Math.cos(turn + i) * 14), 0, (int) Math.round(Math.sin(turn + i) * 14))));
+            }
+            return false;
+        }, () -> "round " + count[0] + " killed " + count[1] + " gone off " + count[2] + " left " + now));
+    }
+
+    /** Between the two of them it is the closer one. */
+    private static void closer() {
+        BlockPos feet = arena();
+        FakePlayer owner = player(feet, "nearer");
+        KratosEntity kratos = KratosStore.call(owner);
+        kratos.goalSelector.removeAllGoals(goal -> true);
+        kratos.targetSelector.removeAllGoals(goal -> true);
+        kratos.moveTo(feet.getX() + 12.5D, feet.getY(), feet.getZ() + 0.5D);
+        Mob his = mob(EntityType.ZOMBIE, feet.offset(17, 0, 0)), mine = mob(EntityType.ZOMBIE, feet.offset(-5, 0, 0));
+        boolean[] seen = {false, false};
+        CASES.add(new Case("the closer one of his owner and him is the prey", 400, () -> {
+            seen[0] |= his.getTarget() == kratos;
+            seen[1] |= mine.getTarget() == owner;
+            if (time < 80 && (his.getTarget() == owner || mine.getTarget() == kratos)) {
+                throw new IllegalStateException("his " + his.getTarget() + " mine " + mine.getTarget());
+            }
+            return seen[0] && seen[1];
+        }, () -> "his " + his.getTarget() + " mine " + mine.getTarget()));
     }
 
     /** As long as his owner has got gold in the hand he leaves the piglins alone, and only them. (Unless he strikes a brute beside them: then they start it.) */

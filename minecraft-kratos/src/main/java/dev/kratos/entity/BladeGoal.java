@@ -136,7 +136,7 @@ final class BladeGoal extends Goal {
             trouble -= 1.5D; // his companions need him too
         }
         if (enemy instanceof Creeper || enemy instanceof RangedAttackMob) {
-            trouble -= 1.2D;
+            trouble -= Fuse.burns(enemy) ? 7.0D : enemy instanceof Creeper ? 2.6D : 1.2D;
         }
         if (kratos.canSeize(enemy)) {
             trouble -= 1.0D;
@@ -241,9 +241,6 @@ final class BladeGoal extends Goal {
                 sword(gap, high, seen);
             }
             return;
-        }
-        if (target instanceof Creeper creeper && creeper.getSwellDir() > 0 && gap < 3.5D && kratos.roll(kratos.yawTo(target) + 180.0F)) {
-            return; // let it burst alone
         }
         if (!busy() && seen && gap < 3.4D && kratos.aside(target) < 60.0F && Math.abs(high) < 1.2D && kratos.canSeize(target) && kratos.onGround() && (kratos.enemiesWithin(4.0D).size() < 4 || inLine(10.0D) >= 2)) {
             seize();
