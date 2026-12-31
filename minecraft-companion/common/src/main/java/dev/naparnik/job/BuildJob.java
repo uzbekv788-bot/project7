@@ -128,6 +128,7 @@ public final class BuildJob implements Job {
             return true;
         }
         companion.say("build_done", 0);
+        companion.wit().say(companion.wit().turn(Voice.SLANTY, Voice.A_START, Voice.ROCKET_SURGERY));
         companion.addXp(30);
         if (!companion.getNavigation().isInProgress() && !BlockSense.isOpen(level, companion.blockPosition())) {
             Companions.placeNear(companion, blueprint.outside());

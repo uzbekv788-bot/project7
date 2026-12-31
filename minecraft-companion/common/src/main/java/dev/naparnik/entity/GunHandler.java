@@ -239,6 +239,7 @@ public final class GunHandler {
             reloadRetry = 10;
         } else {
             companion.say("no_ammo", 1200);
+            companion.wit().quip(Voice.NO_REAL_GUN);
             reloadRetry = 100;
         }
     }

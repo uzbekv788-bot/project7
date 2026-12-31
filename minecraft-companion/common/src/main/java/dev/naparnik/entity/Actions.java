@@ -51,7 +51,7 @@ public final class Actions {
             case MINE -> {
                 companion.startMining(player.getDirection(), Integer.MIN_VALUE);
                 companion.say("mine", 0);
-                companion.wit().answer(Voice.POINT_TAKEN);
+                companion.wit().answer(companion.wit().turn(Voice.POINT_TAKEN, Voice.TAKE_IT_FROM_HERE));
             }
             case DIAMONDS -> fetch(companion, player, OreKind.DIAMOND, 5);
             case GOLD -> fetch(companion, player, OreKind.GOLD, 16);
@@ -65,7 +65,7 @@ public final class Actions {
             case COLLECT -> collect(companion, player);
             case NEXT_STEP -> {
                 companion.tell("next_" + Knowledge.nextStep(player, companion));
-                companion.wit().answer(Voice.NO_PROBLEM);
+                companion.wit().answer(Voice.REVEALED);
             }
             case RODS -> raid(companion, Order.RODS, "rods");
             case PEARLS -> raid(companion, Order.PEARLS, "pearls");
@@ -103,7 +103,7 @@ public final class Actions {
             case DEPOSIT -> {
                 if (companion.homeHere() == null) {
                     companion.say("no_home", 0);
-                    companion.wit().answer(Voice.MAYBE_NOT);
+                    companion.wit().refuse();
                 } else {
                     companion.goDeposit();
                     companion.wit().answer(Voice.POINT_TAKEN);
@@ -142,6 +142,7 @@ public final class Actions {
     }
 
     private static void order(CompanionEntity companion, Order order, String phrase) {
+        boolean hunting = java.util.EnumSet.of(Order.HUNT, Order.RODS, Order.PEARLS, Order.POWDER).contains(companion.order());
         if (order == Order.FOLLOW) {
             companion.breakOff();
         } else {
@@ -149,17 +150,17 @@ public final class Actions {
         }
         companion.say(phrase, 0);
         companion.wit().answer(switch (order) {
-            case FOLLOW -> Voice.NO_PROBLEM;
+            case FOLLOW -> hunting ? Voice.CHASE : companion.wit().turn(Voice.NO_PROBLEM, Voice.MY_PLEASURE, Voice.OF_COURSE, Voice.AGREE);
             case STAY -> Voice.OKAY_WELL;
             case HUNT, RODS, PEARLS, POWDER -> Voice.GREAT_TIME;
             case BARTER -> Voice.NO_PROBLEM;
-            default -> Voice.POINT_TAKEN;
+            default -> companion.wit().turn(Voice.POINT_TAKEN, Voice.TAKE_IT_FROM_HERE);
         });
     }
 
     private static void refuse(CompanionEntity companion, String phrase) {
         companion.say(phrase, 0);
-        companion.wit().answer(Voice.MAYBE_NOT);
+        companion.wit().refuse();
     }
 
     private static void raid(CompanionEntity companion, Order order, String phrase) {
@@ -245,12 +246,12 @@ public final class Actions {
     private static void leadHome(CompanionEntity companion, ServerPlayer player) {
         if (!companion.hasHome()) {
             companion.say("no_home", 0);
-            companion.wit().answer(Voice.MAYBE_NOT);
+            companion.wit().refuse();
             return;
         }
         if (companion.homeHere() != null && companion.homeHere().closerThan(player.blockPosition(), 8.0D)) {
             companion.say("home_here", 0);
-            companion.wit().answer(Voice.MAYBE_NOT);
+            companion.wit().refuse();
             return;
         }
         order(companion, Order.LEAD, "lead");
@@ -264,7 +265,7 @@ public final class Actions {
             companion.startErrand(player.getDirection(), OreList.endless(kind, amount));
         }
         companion.say("fetch", 0, Component.translatable(kind.key()));
-        companion.wit().answer(Voice.GREAT_TIME);
+        companion.wit().answer(kind == OreKind.DIAMOND ? Voice.DIAMOND_RING : Voice.GREAT_TIME);
     }
 
     /** Off for everything on the list. He does not come back before he has got it all. */
@@ -272,7 +273,7 @@ public final class Actions {
         OreList list = companion.wishes();
         if (list.isEmpty()) {
             companion.say("list_empty", 0);
-            companion.wit().answer(Voice.MAYBE_NOT);
+            companion.wit().refuse();
             return;
         }
         if (list.isDone()) {
@@ -285,13 +286,13 @@ public final class Actions {
             } else {
                 companion.say("list_elsewhere", 0);
             }
-            companion.wit().answer(Voice.MAYBE_NOT);
+            companion.wit().refuse();
             return;
         }
         if (world == Level.NETHER && list.lacks(kind -> kind == OreKind.NETHERITE) && !companion.hands().canHarvest(Blocks.ANCIENT_DEBRIS.defaultBlockState())) {
             companion.say("need_diamond_pickaxe", 0);
             if (!list.lacks(kind -> kind != OreKind.NETHERITE && kind.isIn(world))) {
-                companion.wit().answer(Voice.MAYBE_NOT);
+                companion.wit().refuse();
                 return;
             }
         }
@@ -311,7 +312,7 @@ public final class Actions {
                 && companion.hands().count(stack -> stack.is(ItemTags.STONE_TOOL_MATERIALS)) < 24) {
             companion.say("stones_for_netherite", 2400);
         }
-        companion.wit().answer(Voice.COME_ON);
+        companion.wit().answer(companion.wit().turn(Voice.COME_ON, Voice.NEED_TIME, Voice.NEED_REST));
     }
 
     /** Buttons of the list: one more or one less of an ore. Their numbers come after those of all actions. */
@@ -331,7 +332,7 @@ public final class Actions {
         Blueprint blueprint = new Blueprint(type, origin, ahead);
         companion.startBuilding(blueprint);
         companion.say("build", 0, Component.translatable(blueprint.key()));
-        companion.wit().answer(Voice.POINT_TAKEN);
+        companion.wit().answer(type == Blueprint.Type.HOUSE ? Voice.BUILDING_HOUSE : companion.wit().turn(Voice.POINT_TAKEN, Voice.TAKE_IT_FROM_HERE));
     }
 
     /** Hands matching items to the player. */
@@ -347,7 +348,11 @@ public final class Actions {
             }
         }
         companion.say(given > 0 ? "take_it" : "nothing", 0);
-        companion.wit().answer(given > 0 ? Voice.POINT_TAKEN : Voice.MAYBE_NOT);
+        if (given > 0) {
+            companion.wit().answer(Voice.POINT_TAKEN);
+        } else {
+            companion.wit().refuse();
+        }
     }
 
     /** The owner used up a stack while building: pass them the same block. */

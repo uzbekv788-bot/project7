@@ -58,6 +58,9 @@ public final class DepositJob implements Job {
             }
         }
         boolean stored = unload(home);
+        if (stored && near) {
+            companion.wit().quip(Voice.STOPPING_BY);
+        }
         boolean rest = companion.hands().findSlot(this::belongsInChest) >= 0;
         if (rest && putUpChest(home)) {
             stored |= unload(home);

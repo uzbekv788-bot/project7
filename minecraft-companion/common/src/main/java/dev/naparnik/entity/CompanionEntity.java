@@ -957,7 +957,7 @@ public class CompanionEntity extends PlatformCompanion {
         });
         parcel.clear();
         say(list.getSiblings().isEmpty() ? "prospect_no_room" : phrase, 0, list);
-        wit.say(Voice.HI);
+        wit.present();
         boolean more = order() == Order.PROSPECT && (errand == null || errand.isEndless() || !errand.isComplete(hands));
         if (order() == Order.PROSPECT && errand != null && !errand.isEndless() && !more) {
             say("list_done", 0, errand.describe());
@@ -1162,7 +1162,9 @@ public class CompanionEntity extends PlatformCompanion {
         if (morning) {
             heal(getMaxHealth());
             say("good_morning", 200);
-            shout(Voice.SOFT);
+            if (!wit.say(wit.turn(Voice.NO_IDEA, Voice.COME_ON))) {
+                shout(Voice.SOFT);
+            }
         }
     }
 
@@ -1250,6 +1252,7 @@ public class CompanionEntity extends PlatformCompanion {
         }
         if (downedTicks <= 0) {
             revive(0.4F);
+            wit.say(Voice.WALK_IT_OFF);
         }
     }
 
@@ -1581,7 +1584,7 @@ public class CompanionEntity extends PlatformCompanion {
         boolean absolute = source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
         if (!absolute && (isDowned() || isFriend(source.getEntity()))) {
             if (source.getEntity() instanceof Player player && isOwner(player)) {
-                wit.say(Voice.HUG_OR_HIT);
+                wit.say(wit.turn(Voice.HUG_OR_HIT, Voice.TAKE_IT_EASY, Voice.SORRY));
             }
             return false;
         }
@@ -1698,7 +1701,7 @@ public class CompanionEntity extends PlatformCompanion {
                 }
             }
             revive(share);
-            wit.say(Voice.THANKS);
+            wit.say(wit.turn(Voice.THANKS, Voice.WALK_IT_OFF));
             return InteractionResult.CONSUME;
         }
         wakeUp();

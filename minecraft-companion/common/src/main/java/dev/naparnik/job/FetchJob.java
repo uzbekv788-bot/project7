@@ -80,7 +80,7 @@ public final class FetchJob extends TripJob {
                 return true;
             }
             if (failed) {
-                companion.wit().say(Voice.MAYBE_NOT);
+                companion.wit().giveUp();
             }
             companion.finishMarks();
             return companion.order() == dev.naparnik.entity.Order.FETCH;

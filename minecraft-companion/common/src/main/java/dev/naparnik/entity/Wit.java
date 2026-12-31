@@ -5,6 +5,7 @@ import dev.naparnik.platform.Compat;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Enemy;
@@ -36,6 +37,10 @@ public final class Wit {
     private static final int CHEER_GAP = 400;
     /** After so long he says hello again when the owner opens his bag. */
     private static final int GREETING_GAP = 2400;
+    /** So long he remembers that the owner has died. */
+    private static final int MOURNING = 6000;
+    /** Somebody with so many hearts is worth a word of his own. */
+    private static final float BIG = 60.0F;
 
     private final CompanionEntity companion;
     private final Map<Voice, Integer> resting = new EnumMap<>(Voice.class);
@@ -60,6 +65,19 @@ public final class Wit {
     private int nextCheer;
     private int cheers;
     private int recited;
+    /** How often he has already chosen between several lines, by the first one of them. */
+    private final Map<Voice, Integer> turns = new EnumMap<>(Voice.class);
+    /** The owner has died, and he has not seen them since. */
+    private int mournsUntil;
+    /** Whom he or the owner has beaten: a cheat, or somebody big. */
+    private boolean fraud;
+    private boolean bigOne;
+    private boolean ownersBigOne;
+    /** The most who have been after them at once in this fight, and whether it was a crowd that is gone now. */
+    private int most;
+    private boolean relieved;
+    private int ownerLevel = -1;
+    private String world = "";
     /** An answer to be given as soon as he has finished shouting. */
     @Nullable
     private Voice next;
@@ -80,6 +98,33 @@ public final class Wit {
         return true;
     }
 
+    /** One of several lines that all fit: they take turns, so that he does not always say the same. */
+    public Voice turn(Voice... lines) {
+        int round = turns.merge(lines[0], 1, Integer::sum) - 1;
+        for (int i = 0; i < lines.length; i++) {
+            Voice line = lines[Math.floorMod(round + i, lines.length)];
+            if (isRested(line)) {
+                return line;
+            }
+        }
+        return lines[Math.floorMod(round, lines.length)];
+    }
+
+    /** Has to say no to the owner. */
+    public void refuse() {
+        answer(turn(Voice.MAYBE_NOT, Voice.NOT_LIKE_THAT, Voice.DIFFERENT));
+    }
+
+    /** It has turned out that it does not work. */
+    public void giveUp() {
+        say(turn(Voice.MAYBE_NOT, Voice.NOT_LIKE_THAT, Voice.DIFFERENT));
+    }
+
+    /** Is back with what he has got. */
+    public void present() {
+        say(turn(Voice.HI, Voice.HAVE_IT, Voice.HOW_I_DO, Voice.ROCKET_SURGERY));
+    }
+
     /** Answers an order: every time, at once, whatever he was just saying. */
     public void answer(Voice line) {
         if (isSpeaker()) {
@@ -92,7 +137,7 @@ public final class Wit {
     /** The owner turns to him after a while. */
     void greet() {
         if (companion.tickCount > nextGreeting && companion.getTarget() == null && !companion.isShouting()) {
-            say(Voice.HI);
+            say(turn(Voice.HI, Voice.GOOD_TO_SEE));
         }
     }
 
@@ -110,7 +155,7 @@ public final class Wit {
             return true;
         }
         resting.put(line, companion.tickCount + line.rest);
-        nextGreeting = line == Voice.HI ? companion.tickCount + GREETING_GAP : nextGreeting;
+        nextGreeting = line == Voice.HI || line == Voice.GOOD_TO_SEE ? companion.tickCount + GREETING_GAP : nextGreeting;
         last = line;
         said++;
         companion.shoutNow(line);
@@ -159,6 +204,9 @@ public final class Wit {
             wonAt = companion.tickCount;
         }
         zombie |= victim instanceof Zombie;
+        fraud |= victim instanceof net.minecraft.world.entity.monster.Witch || victim instanceof net.minecraft.world.entity.monster.SpellcasterIllager;
+        bigOne |= his && victim instanceof Enemy && victim.getMaxHealth() >= BIG;
+        ownersBigOne |= !his && victim instanceof Enemy && victim.getMaxHealth() >= BIG;
         annoyed |= victim instanceof Enemy && victim == opponent && companion.tickCount - opponentSince > LONG_FIGHT;
         struck |= his && victim instanceof Enemy && !GunBridge.isGun(companion.getMainHandItem()) && companion.distanceToSqr(victim) < 25.0D;
         saved |= !his && victim instanceof Mob mob && mob.getTarget() == companion;
@@ -166,12 +214,19 @@ public final class Wit {
 
     /** Fighting side by side puts him in a good mood. */
     private void cheer() {
-        Voice line = zombie && isRested(Voice.LOONY) ? Voice.LOONY
+        if (companion.tickCount < nextCheer || companion.isShouting()) {
+            return;
+        }
+        Voice line = relieved && isRested(Voice.NERVOUS) ? Voice.NERVOUS
+                : ownersBigOne && isRested(Voice.VERY_WELL) ? Voice.VERY_WELL
+                : bigOne && last != Voice.HOW_I_DO ? Voice.HOW_I_DO
+                : fraud && isRested(Voice.FRAUD) ? Voice.FRAUD
+                : zombie && isRested(Voice.LOONY) ? Voice.LOONY
                 : saved && last != Voice.THANKS ? Voice.THANKS
                 : annoyed && isRested(Voice.ANNOYING) ? Voice.ANNOYING
                 : struck && cheers % 3 == 2 && isRested(Voice.TWEAKED) ? Voice.TWEAKED
-                : cheers % 3 == 1 ? Voice.THANKS_FOR_TIME : Voice.BOYS;
-        if (companion.tickCount >= nextCheer && !companion.isShouting() && say(line)) {
+                : cheers % 3 == 1 ? turn(Voice.THANKS_FOR_TIME, Voice.HOW_I_DO) : turn(Voice.BOYS, Voice.TALKING_ABOUT);
+        if (say(line)) {
             nextCheer = companion.tickCount + CHEER_GAP;
             cheers++;
         }
@@ -201,6 +256,9 @@ public final class Wit {
             opponent = null;
         }
         Player owner = companion.owner();
+        if (owner != null && owner.isDeadOrDying()) {
+            mournsUntil = companion.tickCount + MOURNING;
+        }
         if (owner == null || !owner.isAlive() || companion.isShouting()) {
             return;
         }
@@ -212,8 +270,13 @@ public final class Wit {
             return;
         }
         if (near && owner.tickCount > 80 && Companions.isBack(owner)) {
-            say(Voice.HI);
+            say(turn(Voice.HI, Voice.GOOD_TO_SEE));
         }
+        if (near && companion.tickCount < mournsUntil && owner.tickCount > 40) {
+            mournsUntil = 0;
+            say(Voice.SPELL);
+        }
+        lookRound(owner, near);
         if (warnedAbout != null) {
             if (warnedAbout.isDeadOrDying()) {
                 say(Voice.THOUGHT_SO); // whatever he has said a moment ago
@@ -231,6 +294,7 @@ public final class Wit {
         if (attackers.size() >= CROWD) {
             quip(Voice.OUT_OF_ORDER);
         }
+        comment(owner, near, attackers);
         boolean together = companion.getTarget() != null && owner.getLastHurtMob() instanceof Enemy
                 && owner.tickCount - owner.getLastHurtMobTimestamp() < 60;
         boolean audible = companion.distanceToSqr(owner) < 400.0D;
@@ -243,12 +307,65 @@ public final class Wit {
             annoyed = false;
             struck = false;
             zombie = false;
+            fraud = false;
+            bigOne = false;
+            ownersBigOne = false;
+            relieved = false;
         }
         if (near && companion.order() == Order.FOLLOW && target == null && companion.tickCount - lastFight > 600 && companion.ownerIdleTime() > BORED) {
             quip(Voice.CAN_WE_GO);
         }
         if (companion.tickCount % 40 < 10 && companion.getTarget() == null) {
             meetVillagers(companion.distanceToSqr(owner) > 24.0D * 24.0D);
+        }
+    }
+
+    /** How the fight goes for the two of them. */
+    private void comment(Player owner, boolean near, List<Mob> attackers) {
+        relieved |= attackers.isEmpty() && most >= CROWD;
+        most = attackers.isEmpty() ? 0 : Math.max(most, attackers.size());
+        if (attackers.isEmpty() || !near) {
+            return;
+        }
+        if (owner.getHealth() < owner.getMaxHealth() * 0.35F) {
+            quip(Voice.DOING_FINE);
+        } else if (attackers.size() == 1 && most >= 3) {
+            most = 1;
+            if (isRested(Voice.ONE_MORE)) {
+                say(Voice.ONE_MORE);
+            }
+        } else if (attackers.size() >= 2 && attackers.stream().noneMatch(mob -> mob.getTarget() == companion)) {
+            quip(Voice.LEAVE_ME_ALONE);
+        }
+    }
+
+    /** Where they are, and how the owner is. */
+    private void lookRound(Player owner, boolean near) {
+        String here = companion.level().dimension().location().toString();
+        if (!here.equals(world) && near) {
+            boolean other = !world.isEmpty();
+            world = here;
+            if (other && isRested(Voice.INTERESTING_PLACE)) {
+                say(Voice.INTERESTING_PLACE);
+            }
+        }
+        if (owner.experienceLevel != ownerLevel) {
+            if (near && ownerLevel >= 0 && owner.experienceLevel / 10 > ownerLevel / 10 && isRested(Voice.CONGRATULATIONS)) {
+                say(Voice.CONGRATULATIONS);
+            }
+            ownerLevel = owner.experienceLevel;
+        }
+        if (near && (owner.hasEffect(MobEffects.CONFUSION) || owner.hasEffect(MobEffects.BLINDNESS) || owner.hasEffect(MobEffects.DARKNESS))) {
+            quip(Voice.VISIONS);
+        }
+        if (near && companion.tickCount % 200 < 10 && companion.getTarget() == null && companion.getHealth() < companion.getMaxHealth() * 0.6F
+                && companion.hands().count(stack -> Compat.foodValue(stack, companion) > 0) == 0) {
+            quip(Voice.GUM);
+        }
+        if (near && companion.tickCount % 200 < 10 && companion.order() == Order.FOLLOW && companion.getTarget() == null && companion.tickCount - lastFight > 1200
+                && isRested(Voice.NO_SPIRITS) && !companion.level().canSeeSky(companion.blockPosition().above()) && companion.level().getMaxLocalRawBrightness(companion.blockPosition()) < 6
+                && companion.level().getEntitiesOfClass(Mob.class, companion.getBoundingBox().inflate(24.0D, 10.0D, 24.0D), mob -> mob instanceof Enemy && mob.isAlive()).isEmpty()) {
+            quip(Voice.NO_SPIRITS);
         }
     }
 
@@ -265,6 +382,8 @@ public final class Wit {
     CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putInt("next", Math.max(0, nextLine - companion.tickCount));
+        tag.putString("world", world);
+        turns.forEach((line, round) -> tag.putInt("turn_" + line.key, round));
         resting.forEach((line, until) -> {
             if (until > companion.tickCount) {
                 tag.putInt(line.key, until - companion.tickCount);
@@ -275,7 +394,11 @@ public final class Wit {
 
     void load(CompoundTag tag) {
         nextLine = companion.tickCount + tag.getInt("next");
+        world = tag.getString("world");
         for (Voice line : Voice.values()) {
+            if (tag.contains("turn_" + line.key)) {
+                turns.put(line, tag.getInt("turn_" + line.key));
+            }
             if (tag.contains(line.key)) {
                 resting.put(line, companion.tickCount + tag.getInt(line.key));
             }

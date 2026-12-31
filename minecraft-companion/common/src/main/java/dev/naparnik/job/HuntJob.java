@@ -77,7 +77,7 @@ public final class HuntJob implements Job {
                     return true;
                 }
                 companion.say("no_game", 0);
-                companion.wit().say(Voice.MAYBE_NOT);
+                companion.wit().giveUp();
                 return false;
             }
         }
@@ -137,7 +137,7 @@ public final class HuntJob implements Job {
         Crafter.cookMeat(companion);
         int given = Companions.handOver(companion, owner, ItemSense::isMeat, hands.count(ItemSense::isMeat) - ownMeat());
         companion.say(given > 0 ? "hunt_brought" : "prospect_no_room", 0, given);
-        companion.wit().say(Voice.HI);
+        companion.wit().present();
         return false;
     }
 }

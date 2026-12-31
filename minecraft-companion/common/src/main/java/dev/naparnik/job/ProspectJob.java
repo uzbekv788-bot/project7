@@ -335,7 +335,7 @@ public final class ProspectJob implements Job {
                 }
                 return;
             }
-            companion.wit().say(Voice.MAYBE_NOT);
+            companion.wit().giveUp();
             companion.setOrder(Order.FOLLOW);
             return;
         }
@@ -1181,7 +1181,7 @@ public final class ProspectJob implements Job {
         if (pause++ == 0) {
             companion.getNavigation().stop();
             trips++;
-            companion.wit().say(Voice.HI);
+            companion.wit().present();
         } else if (pause == 20) {
             deliver((ServerPlayer) owner);
         } else if (pause == 60 && companion.isStorageFull()) { // no room for anything, there or here
@@ -1191,6 +1191,7 @@ public final class ProspectJob implements Job {
             companion.syncOreList();
             if (!list().isEndless()) {
                 companion.say("list_done", 0, list().describe());
+                companion.wit().say(Voice.TALKING_ABOUT);
                 companion.setOrder(Order.FOLLOW);
                 return;
             }
@@ -1285,6 +1286,9 @@ public final class ProspectJob implements Job {
             MutableComponent list = Component.empty();
             given.forEach((item, count) -> list.append(list.getSiblings().isEmpty() ? "" : ", ").append(count + " × ").append(item.getDescription()));
             companion.say("prospect_brought", 0, list);
+            if (given.containsKey(Items.DIAMOND) || given.containsKey(Items.ANCIENT_DEBRIS)) {
+                companion.wit().say(Voice.YOURS);
+            }
             if (given.containsKey(Items.ANCIENT_DEBRIS)) {
                 companion.say("debris_how", 6000);
             }
@@ -1294,6 +1298,7 @@ public final class ProspectJob implements Job {
         } else {
             if (noRoom || !isThrough()) {
                 companion.say(noRoom ? "prospect_no_room" : "prospect_nothing", 0);
+                companion.wit().say(Voice.SORRY);
             }
         }
         if (noRoom && !given.isEmpty()) {

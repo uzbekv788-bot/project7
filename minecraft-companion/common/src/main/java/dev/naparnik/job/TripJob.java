@@ -86,7 +86,7 @@ abstract class TripJob implements Job {
             return true;
         }
         companion.say(phrase, 0);
-        companion.wit().say(Voice.MAYBE_NOT);
+        companion.wit().giveUp();
         return false;
     }
 
@@ -150,7 +150,7 @@ abstract class TripJob implements Job {
             }
         }
         companion.say(given > 0 ? phrase() : "prospect_no_room", 0, given);
-        companion.wit().say(Voice.HI);
+        companion.wit().present();
         finished();
         return false;
     }

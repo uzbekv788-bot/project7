@@ -121,7 +121,7 @@ public final class GuideJob implements Job {
             detour++;
             if (++failures > 8) {
                 companion.say("guide_lost", 0);
-                companion.wit().say(Voice.MAYBE_NOT);
+                companion.wit().say(Voice.NO_IDEA);
                 return false;
             }
         }
@@ -138,6 +138,7 @@ public final class GuideJob implements Job {
         }
         if (++thinking == 15) {
             companion.say("guide_search", 0);
+            companion.wit().say(Voice.FIGURING_OUT);
         }
         if (!search.advance()) {
             return false;
@@ -146,7 +147,7 @@ public final class GuideJob implements Job {
         search = null;
         if (goal == null) {
             companion.say("guide_unknown", 0);
-            companion.wit().say(Voice.MAYBE_NOT);
+            companion.wit().say(Voice.GUESSING);
             return false;
         }
         companion.setDestination(goal);

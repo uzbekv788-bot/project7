@@ -127,7 +127,7 @@ public final class ChopJob implements Job {
                     return true;
                 }
                 companion.say("no_trees", 0);
-                companion.wit().say(Voice.MAYBE_NOT);
+                companion.wit().giveUp();
                 return false;
             }
             tree = List.copyOf(logs);
@@ -208,7 +208,7 @@ public final class ChopJob implements Job {
         }
         int given = Companions.handOver(companion, owner, ItemSense::isLog, hands.count(ItemSense::isLog) - ownLogs());
         companion.say(given > 0 ? "chop_brought" : "prospect_no_room", 0, given);
-        companion.wit().say(Voice.HI);
+        companion.wit().present();
         return false;
     }
 

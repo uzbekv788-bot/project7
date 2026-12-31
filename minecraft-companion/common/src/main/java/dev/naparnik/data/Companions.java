@@ -472,7 +472,7 @@ public final class Companions {
                 came++;
                 if (came == 1) {
                     companion.say("called", 0);
-                    companion.wit().answer(Voice.HI);
+                    companion.wit().answer(companion.wit().turn(Voice.HI, Voice.FINDABLE, Voice.DISTRACTED));
                 }
             }
         }

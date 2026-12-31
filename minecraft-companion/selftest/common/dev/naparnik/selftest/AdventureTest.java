@@ -754,9 +754,9 @@ final class AdventureTest {
         ServerPlayer owner = SelfTest.player(feet, "impatient");
         CompanionEntity companion = SelfTest.hire(owner);
         Actions.mark(companion, owner, feet.offset(3, 6, 0));
-        SelfTest.check("needs a better pickaxe for a diamond", companion.order() == Order.FOLLOW && companion.wit().last() == Voice.MAYBE_NOT);
+        SelfTest.check("needs a better pickaxe for a diamond", companion.order() == Order.FOLLOW && Voice.REFUSALS.contains(companion.wit().last()));
         Actions.mark(companion, owner, feet.offset(-3, 0, 0));
-        SelfTest.check("does not break somebody's planks", companion.order() == Order.FOLLOW && companion.wit().last() == Voice.MAYBE_NOT);
+        SelfTest.check("does not break somebody's planks", companion.order() == Order.FOLLOW && Voice.REFUSALS.contains(companion.wit().last()));
     }
 
     private static void goesOnWithTheList() {

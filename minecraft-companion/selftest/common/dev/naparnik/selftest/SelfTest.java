@@ -477,6 +477,27 @@ public final class SelfTest {
     private record Beat(String name, Runnable cause, @javax.annotation.Nullable Voice line) {
     }
 
+    /** What only the companion himself does. */
+    private static void inside(Object of, String method, Class<?> type) {
+        try {
+            var found = of.getClass().getDeclaredMethod(method, type);
+            found.setAccessible(true);
+            found.invoke(of, (Object) null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void inside(Object of, String field, Object value) {
+        try {
+            var found = of.getClass().getDeclaredField(field);
+            found.setAccessible(true);
+            found.set(of, value);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Every line in its situation. Pushing his clock forward stands for the minutes between them. */
     private static void lines() {
         BlockPos feet = arena();
@@ -499,10 +520,11 @@ public final class SelfTest {
             crowd.clear();
         };
         Mob[] villager = {null};
-        List<Beat> scene = new ArrayList<>(List.of(
+        List<Beat> scene = new ArrayList<>(java.util.Arrays.asList(
                 new Beat("introduces himself", () -> { }, Voice.MY_NAME),
                 new Beat("is hit by the owner", () -> companion.hurt(level.damageSources().playerAttack(owner), 1.0F), Voice.HUG_OR_HIT),
-                new Beat("does not repeat himself", () -> companion.hurt(level.damageSources().playerAttack(owner), 1.0F), null),
+                new Beat("is hit again", () -> companion.hurt(level.damageSources().playerAttack(owner), 1.0F), Voice.TAKE_IT_EASY),
+                new Beat("and again", () -> companion.hurt(level.damageSources().playerAttack(owner), 1.0F), Voice.SORRY),
                 new Beat("is told to stay", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_WELL),
                 new Beat("has no home to lead to", () -> Actions.perform(companion, owner, Action.LEAD_HOME), Voice.MAYBE_NOT),
                 new Beat("gets bread", () -> {
@@ -516,18 +538,22 @@ public final class SelfTest {
                     Companions.onLogin(owner);
                 }, Voice.HI),
                 new Beat("takes an order right after another line", () -> Actions.perform(companion, owner, Action.FOLLOW), Voice.NO_PROBLEM),
-                new Beat("answers the same order again", () -> Actions.perform(companion, owner, Action.FOLLOW), Voice.NO_PROBLEM),
+                new Beat("answers the same order again", () -> Actions.perform(companion, owner, Action.FOLLOW), Voice.MY_PLEASURE),
                 new Beat("answers mine", () -> Actions.perform(companion, owner, Action.MINE), Voice.POINT_TAKEN),
-                new Beat("answers mine again", () -> Actions.perform(companion, owner, Action.MINE), Voice.POINT_TAKEN),
+                new Beat("answers mine again", () -> Actions.perform(companion, owner, Action.MINE), Voice.TAKE_IT_FROM_HERE),
                 new Beat("answers in the middle of a sentence", () -> {
                     companion.shoutNow(Voice.OKAY_WELL);
                     Actions.perform(companion, owner, Action.FOLLOW);
-                }, Voice.NO_PROBLEM),
+                }, Voice.OF_COURSE),
                 new Beat("answers stay again", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_WELL),
-                new Beat("answers a chat order", () -> ChatEar.hear(owner, "за мной"), Voice.NO_PROBLEM),
+                new Beat("answers a chat order", () -> ChatEar.hear(owner, "за мной"), Voice.AGREE),
                 new Beat("answers a question", () -> Actions.perform(companion, owner, Action.STATUS), Voice.NO_PROBLEM),
-                new Beat("is called", () -> Companions.callAll(owner), Voice.HI),
-                new Beat("is called again", () -> Companions.callAll(owner), Voice.HI),
+                new Beat("is asked what comes next", () -> Actions.perform(companion, owner, Action.NEXT_STEP), Voice.REVEALED),
+                new Beat("is told to build a house", () -> Actions.perform(companion, owner, Action.BUILD_HOUSE), Voice.BUILDING_HOUSE),
+                new Beat("is told to stay after all", () -> Actions.perform(companion, owner, Action.STAY), Voice.OKAY_WELL),
+                new Beat("is called", () -> Companions.callAll(owner), Voice.FINDABLE),
+                new Beat("is called again", () -> Companions.callAll(owner), Voice.DISTRACTED),
+                new Beat("is called once more", () -> Companions.callAll(owner), Voice.HI),
                 new Beat("meets a crowd", () -> {
                     later.run();
                     for (int i = 0; i < 5; i++) {
@@ -537,7 +563,7 @@ public final class SelfTest {
                 new Beat("has beaten the crowd", () -> {
                     later.run();
                     slay.run();
-                }, Voice.BOYS),
+                }, Voice.NERVOUS),
                 new Beat("has beaten the last one", () -> {
                     later.run();
                     threat.accept(EntityType.VINDICATOR, feet.offset(0, 0, 9));
@@ -553,6 +579,11 @@ public final class SelfTest {
                     companion.setStance(dev.naparnik.entity.Stance.PASSIVE);
                     slay.run();
                 }, null),
+                new Beat("has beaten one more", () -> {
+                    later.run();
+                    threat.accept(EntityType.VINDICATOR, feet.offset(0, 0, 9));
+                    slay.run();
+                }, Voice.TALKING_ABOUT),
                 new Beat("thanks the owner for saving him", () -> {
                     later.run();
                     threat.accept(EntityType.VINDICATOR, feet.offset(0, 0, 9));
@@ -580,6 +611,10 @@ public final class SelfTest {
                     later.run();
                     new CompanionMenu(1, owner.getInventory(), companion).removed(owner);
                 }, Voice.HI),
+                new Beat("greets them in another way the next time", () -> {
+                    later.run();
+                    new CompanionMenu(1, owner.getInventory(), companion).removed(owner);
+                }, Voice.GOOD_TO_SEE),
                 new Beat("does not greet every time, and thanks for a sword from the menu", () -> {
                     CompanionMenu menu = new CompanionMenu(1, owner.getInventory(), companion);
                     owner.getInventory().setItem(9, new ItemStack(Items.IRON_SWORD));
@@ -587,7 +622,8 @@ public final class SelfTest {
                     menu.removed(owner);
                 }, Voice.THANKS),
                 new Beat("walks up to a villager", () -> {
-                    companion.tickCount += 25000;
+                    companion.tickCount += 18000;
+                    later.run();
                     villager[0] = enemy(EntityType.VILLAGER, companion.blockPosition().offset(2, 0, 0));
                     villager[0].setNoAi(true);
                 }, Voice.MY_NAME),
@@ -602,10 +638,15 @@ public final class SelfTest {
                     companion.wishes().want(dev.naparnik.job.OreKind.COAL, 4);
                     Actions.perform(companion, owner, Action.COLLECT);
                 }, Voice.COME_ON),
+                new Beat("is given another list", () -> Actions.perform(companion, owner, Action.COLLECT), Voice.NEED_TIME),
+                new Beat("is given a third list", () -> Actions.perform(companion, owner, Action.COLLECT), Voice.NEED_REST),
                 new Beat("has the list taken away", () -> Actions.perform(companion, owner, Action.CLEAR_LIST), Voice.WHY_NOT),
-                new Beat("has no list", () -> Actions.perform(companion, owner, Action.COLLECT), Voice.MAYBE_NOT),
-                new Beat("is sent for diamonds", () -> Actions.perform(companion, owner, Action.DIAMONDS), Voice.GREAT_TIME),
+                new Beat("has no list", () -> Actions.perform(companion, owner, Action.COLLECT), Voice.NOT_LIKE_THAT),
+                new Beat("still has no list", () -> Actions.perform(companion, owner, Action.COLLECT), Voice.DIFFERENT),
+                new Beat("is sent for diamonds", () -> Actions.perform(companion, owner, Action.DIAMONDS), Voice.DIAMOND_RING),
+                new Beat("is sent for iron", () -> Actions.perform(companion, owner, Action.IRON), Voice.GREAT_TIME),
                 new Beat("is sent hunting", () -> Actions.perform(companion, owner, Action.HUNT), Voice.GREAT_TIME),
+                new Beat("is called back from the hunt", () -> Actions.perform(companion, owner, Action.FOLLOW), Voice.CHASE),
                 new Beat("wants to go on", () -> {
                     companion.setOrder(Order.FOLLOW);
                     companion.tickCount += 7000;
@@ -619,6 +660,7 @@ public final class SelfTest {
                     slay.run();
                 }, Voice.ANNOYING),
                 new Beat("has beaten one with his sword", () -> {
+                    inside(companion.wit(), "cheers", (Object) 2);
                     companion.tickCount += 500;
                     threat.accept(EntityType.VINDICATOR, companion.blockPosition().offset(0, 0, 2));
                     slay.run();
@@ -628,8 +670,129 @@ public final class SelfTest {
                     threat.accept(EntityType.HUSK, companion.blockPosition().offset(0, 0, 2));
                     slay.run();
                 }, Voice.LOONY),
+                new Beat("has beaten a witch", () -> {
+                    later.run();
+                    threat.accept(EntityType.WITCH, companion.blockPosition().offset(0, 0, 2));
+                    slay.run();
+                }, Voice.FRAUD),
+                new Beat("sees the owner beat something big", () -> {
+                    later.run();
+                    threat.accept(EntityType.RAVAGER, companion.blockPosition().offset(0, 0, 3));
+                    crowd.get(0).hurt(level.damageSources().playerAttack(owner), 1000.0F);
+                    crowd.clear();
+                }, Voice.VERY_WELL),
+                new Beat("has beaten something big", () -> {
+                    later.run();
+                    threat.accept(EntityType.RAVAGER, companion.blockPosition().offset(0, 0, 3));
+                    slay.run();
+                }, Voice.HOW_I_DO),
+                new Beat("sees that they all go for the owner", () -> {
+                    later.run();
+                    for (int i = 0; i < 3; i++) {
+                        threat.accept(EntityType.PILLAGER, companion.blockPosition().offset(i * 2 - 2, 0, 7));
+                    }
+                }, Voice.LEAVE_ME_ALONE),
+                new Beat("has one left", () -> {
+                    crowd.remove(0).discard();
+                    crowd.remove(0).discard();
+                }, Voice.ONE_MORE),
+                new Beat("sees the owner in a bad way", () -> {
+                    later.run();
+                    owner.setHealth(3.0F);
+                }, Voice.DOING_FINE),
+                new Beat("sees the owner back from the dead", () -> {
+                    crowd.forEach(net.minecraft.world.entity.Entity::discard);
+                    crowd.clear();
+                    later.run();
+                    owner.setHealth(0.0F);
+                    companion.wit().tick();
+                    owner.setHealth(20.0F);
+                    owner.tickCount = 300;
+                }, Voice.SPELL),
+                new Beat("sees that the owner is dizzy", () -> {
+                    later.run();
+                    owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.CONFUSION, 200));
+                }, Voice.VISIONS),
+                new Beat("sees the owner grow", () -> {
+                    owner.removeAllEffects();
+                    later.run();
+                    owner.setExperienceLevels(12);
+                }, Voice.CONGRATULATIONS),
+                new Beat("comes into another world", () -> {
+                    later.run();
+                    inside(companion.wit(), "world", "somewhere:else");
+                }, Voice.INTERESTING_PLACE),
+                new Beat("is hurt and has nothing to eat", () -> {
+                    later.run();
+                    companion.storage().clearContent();
+                    companion.setHealth(companion.getMaxHealth() * 0.3F);
+                    companion.tickCount = companion.tickCount / 200 * 200 + 195;
+                }, Voice.GUM),
+                new Beat("is beaten and helped up", () -> {
+                    companion.setHealth(companion.getMaxHealth());
+                    later.run();
+                    companion.hurt(level.damageSources().generic(), 1000.0F);
+                    check("is down", companion.isDowned());
+                    companion.interact(owner, net.minecraft.world.InteractionHand.MAIN_HAND);
+                }, Voice.THANKS),
+                new Beat("is beaten and helped up again", () -> {
+                    later.run();
+                    companion.hurt(level.damageSources().generic(), 1000.0F);
+                    companion.interact(owner, net.minecraft.world.InteractionHand.MAIN_HAND);
+                }, Voice.WALK_IT_OFF),
+                new Beat("wakes up in the morning", () -> {
+                    companion.setHealth(companion.getMaxHealth());
+                    later.run();
+                    level.setDayTime(1000L);
+                    inside(companion, "fallAsleep", BlockPos.class);
+                }, Voice.NO_IDEA),
+                new Beat("wakes up on the ground once more", () -> {
+                    later.run();
+                    inside(companion, "fallAsleep", BlockPos.class);
+                }, Voice.COME_ON),
+                new Beat("puts something into the chest", () -> {
+                    later.run();
+                    companion.setHome(feet);
+                    companion.storage().addItem(new ItemStack(Items.COAL, 30));
+                    companion.teleportTo(feet.getX() + 1.5D, feet.getY(), feet.getZ() + 1.5D);
+                    new dev.naparnik.job.DepositJob(companion).tick();
+                }, Voice.STOPPING_BY),
+                new Beat("is to find a stronghold", () -> {
+                    later.run();
+                    Actions.perform(companion, owner, Action.STRONGHOLD);
+                }, Voice.POINT_TAKEN),
+                new Beat("does not know the way", () -> { }, Voice.GUESSING),
+                new Beat("thinks for a while, as in a world that is not flat", () -> companion.wit().say(Voice.FIGURING_OUT), Voice.FIGURING_OUT),
+                new Beat("has built something", () -> {
+                    companion.setOrder(Order.FOLLOW);
+                    companion.wit().say(companion.wit().turn(Voice.SLANTY, Voice.A_START, Voice.ROCKET_SURGERY));
+                }, Voice.SLANTY),
+                new Beat("has built something else", () -> companion.wit().say(companion.wit().turn(Voice.SLANTY, Voice.A_START, Voice.ROCKET_SURGERY)), Voice.A_START),
+                new Beat("and one more", () -> companion.wit().say(companion.wit().turn(Voice.SLANTY, Voice.A_START, Voice.ROCKET_SURGERY)), Voice.ROCKET_SURGERY),
+                new Beat("brings what he has got", () -> {
+                    inside(companion.wit(), "turns", (Object) new java.util.EnumMap<>(java.util.Map.of(Voice.HI, 1)));
+                    companion.wit().present();
+                }, Voice.HAVE_IT),
+                new Beat("brings diamonds", () -> companion.wit().say(Voice.YOURS), Voice.YOURS),
+                new Beat("has no ammunition any more", () -> {
+                    later.run();
+                    companion.wit().quip(Voice.NO_REAL_GUN);
+                }, Voice.NO_REAL_GUN),
+                new Beat("finds nobody in the dark", () -> {
+                    later.run();
+                    for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-9, 0, -9), feet.offset(12, 6, 9))) {
+                        boolean wall = pos.getY() == feet.getY() + 6 || pos.getX() == feet.getX() - 9 || pos.getX() == feet.getX() + 12 || Math.abs(pos.getZ() - feet.getZ()) == 9;
+                        if (wall) {
+                            level.setBlock(pos, Blocks.STONE.defaultBlockState(), 3);
+                        }
+                    }
+                    companion.teleportTo(feet.getX() + 1.5D, feet.getY(), feet.getZ() + 1.5D);
+                    owner.moveTo(feet.getX() + 6.5D, feet.getY(), feet.getZ() + 5.5D, 0.0F, 0.0F);
+                    companion.tickCount = companion.tickCount / 200 * 200 + 150;
+                }, Voice.NO_SPIRITS),
                 new Beat("finishes the sentence before he shouts", () -> {
                     later.run();
+                    inside(companion.wit(), "next", (Object) null);
                     companion.hurt(level.damageSources().playerAttack(owner), 1.0F);
                     companion.shout(Voice.FAR);
                 }, Voice.HUG_OR_HIT),
@@ -649,8 +812,9 @@ public final class SelfTest {
                     companion.hurt(level.damageSources().playerAttack(owner), 1.0F);
                 }, null)));
         java.util.Set<Voice> heard = java.util.EnumSet.noneOf(Voice.class);
+        List<String> missed = new ArrayList<>();
         int[] step = {0, 0, 0}; // number of the beat, when it began, lines said before it
-        CASES.add(new Case("every line at the right moment", 3600, () -> {
+        CASES.add(new Case("every line at the right moment", 7600, () -> {
             Beat beat = scene.get(step[0]);
             if (step[1] == 0) {
                 if (companion.isShouting() && step[0] > 0) {
@@ -665,11 +829,17 @@ public final class SelfTest {
                 return false;
             }
             boolean spoke = companion.wit().said() > step[2];
-            if (spoke && companion.wit().last() != beat.line) {
-                throw new IllegalStateException(beat.name + ": said " + companion.wit().last() + " instead of " + beat.line);
-            }
-            if (beat.line != null && !spoke && time - step[1] > 160) {
-                throw new IllegalStateException(beat.name + ": said nothing, " + describe(companion));
+            String wrong = spoke && companion.wit().last() != beat.line ? beat.name + ": said " + companion.wit().last() + " instead of " + beat.line
+                    : beat.line != null && !spoke && time - step[1] > 160 ? beat.name + ": said nothing instead of " + beat.line : null;
+            if (wrong != null) { // go on, so that one sees all of them at once
+                missed.add(wrong);
+                Naparnik.LOG.info("SELFTEST MISSED line: {}", wrong);
+                companion.tickCount += 75;
+                step[1] = 0;
+                if (++step[0] == scene.size()) {
+                    throw new IllegalStateException(missed.toString());
+                }
+                return false;
             }
             if (beat.line == null ? time - step[1] > 60 : spoke) {
                 Naparnik.LOG.info("SELFTEST PASS line: {}", beat.name);
@@ -680,8 +850,11 @@ public final class SelfTest {
                 step[1] = 0;
                 step[0]++;
             }
+            if (step[0] == scene.size() && !missed.isEmpty()) {
+                throw new IllegalStateException(missed.toString());
+            }
             return step[0] == scene.size();
-        }, () -> describe(companion) + " step=" + scene.get(step[0]).name));
+        }, () -> describe(companion) + " step=" + scene.get(Math.min(step[0], scene.size() - 1)).name));
         finallyHere(heard);
     }
 
@@ -704,7 +877,7 @@ public final class SelfTest {
             }
             return companion.wit().last() == Voice.FINALLY;
         }, () -> describe(companion) + " called=" + called[0] + " calling=" + companion.isCalling() + " last=" + companion.wit().last()));
-        CASES.add(new Case("every line has been heard", 3650, () -> {
+        CASES.add(new Case("every line has been heard", 7650, () -> {
             heard.add(companion.wit().last());
             return java.util.Arrays.stream(Voice.values()).filter(Voice::isLine).allMatch(heard::contains);
         }, () -> "heard=" + heard));

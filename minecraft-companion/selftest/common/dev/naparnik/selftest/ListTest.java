@@ -147,7 +147,7 @@ final class ListTest {
         CompanionEntity companion = SelfTest.hire(owner);
         companion.wishes().want(OreKind.NETHERITE, 4);
         Actions.perform(companion, owner, Action.COLLECT);
-        SelfTest.check("does not go for netherite with a stone pickaxe", companion.order() == Order.FOLLOW && companion.wit().last() == Voice.MAYBE_NOT);
+        SelfTest.check("does not go for netherite with a stone pickaxe", companion.order() == Order.FOLLOW && Voice.REFUSALS.contains(companion.wit().last()));
         companion.wishes().want(OreKind.QUARTZ, 4);
         Actions.perform(companion, owner, Action.COLLECT);
         SelfTest.check("goes for the quartz all the same", companion.order() == Order.PROSPECT);
@@ -160,7 +160,7 @@ final class ListTest {
         CompanionEntity companion = SelfTest.hire(owner);
         companion.wishes().want(OreKind.IRON, 4);
         Actions.perform(companion, owner, Action.COLLECT);
-        SelfTest.check("does not look for iron in the Nether", companion.order() == Order.FOLLOW && companion.wit().last() == Voice.MAYBE_NOT);
+        SelfTest.check("does not look for iron in the Nether", companion.order() == Order.FOLLOW && Voice.REFUSALS.contains(companion.wit().last()));
         dev.naparnik.ChatEar.hear(owner, "собери 20 кварца и 4 назирита");
         SelfTest.check("quartz and netherite in the chat", companion.wishes().wanted(OreKind.QUARTZ) == 20 && companion.wishes().wanted(OreKind.NETHERITE) == 4 && companion.wishes().wanted(OreKind.IRON) == 0
                 && companion.order() == Order.PROSPECT);
