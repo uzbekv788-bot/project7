@@ -45,7 +45,7 @@ public enum Voice {
     /** He has lost the owner. */
     SEEN_LISBON("line_seen", 38, 1200),
     /** Meets a zombie, or has just finished one off. */
-    LOONY("line_loony", 23, 500),
+    LOONY("line_loony", 27, 500),
     /** Another list. That takes a while. */
     NEED_TIME("line_need", 28, 0),
     /** And one more list. */
