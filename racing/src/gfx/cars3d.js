@@ -29,7 +29,11 @@ export function loadCar(id) {
         g.computeBoundingSphere();
         geo[name] = g;
       }
-      return { ...head, geo };
+      // Height of the number plate, for its digits
+      const [q, mm] = [geo.body.attributes.position, geo.body.attributes.mm];
+      let [lo, hi] = [9, -9];
+      for (let i = 0; i < q.count; i++) if (mm.getX(i) === 16) [lo, hi] = [Math.min(lo, q.getY(i)), Math.max(hi, q.getY(i))];
+      return { ...head, geo, plate: (lo + hi) / 2 };
     });
   models.set(id, p);
   pending.push(p.then(() => {}));
@@ -37,10 +41,10 @@ export function loadCar(id) {
 }
 
 const blob = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-const blobMat = shader({
+const blobMat = (size) => shader({
   transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...KEEP_ALPHA,
   vertex: `varying vec2 vQ; varying vec3 vP; uniform vec2 uSize; void main(){ vQ = position.xz*(uSize+1.3); vec4 p = modelMatrix*vec4(vQ.x,.02,vQ.y,1.); vP = p.xyz; gl_Position = projectionMatrix*viewMatrix*p; }`,
-  uniforms: { uSize: { value: new THREE.Vector2(2, 4.5) }, uA: { value: 1 } },
+  uniforms: { uSize: { value: size }, uA: { value: 1 } },
   fragment: `varying vec2 vQ; varying vec3 vP; uniform vec2 uSize; uniform float uA;
     void main(){ vec2 q = abs(vQ)-uSize*.5+.32; float d = length(max(q,0.))+min(max(q.x,q.y),0.)-.32; gl_FragColor = vec4(0.,0.,0., uA*.92*smoothstep(.34,-.42,d)); }`,
 });
@@ -70,10 +74,10 @@ export class CarView {
       };
       this.wheels.push({ hi: inst(model.geo[k]), lo: inst(model.geo[k + "_lo"]), cal: inst(model.geo[k + "s"]) });
     }
-    this.shadow = new THREE.Mesh(blob, blobMat.clone());
-    this.shadow.material.uniforms = { ...blobMat.uniforms, uSize: { value: new THREE.Vector2(model.box[2] * 2, model.box[1] - model.box[0]) }, uA: { value: 1 } };
+    this.shadow = new THREE.Mesh(blob, blobMat(new THREE.Vector2(model.box[2] * 2, model.box[1] - model.box[0])));
     this.shadow.matrixAutoUpdate = false;
     this.shadow.renderOrder = -5;
+    this.u.uPlate.value.set(model.plate, Math.floor(Math.random() * 900));
     this.setLook({ paint, paint2, metal, livery, rim });
     this.setLod(0);
   }

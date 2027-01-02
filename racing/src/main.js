@@ -176,6 +176,7 @@ class App {
     this.session?.dispose();
     this.session = null;
     this.#clearCar();
+    $("hud").classList.remove("off");
     try {
       await this.#world(track, !!reverse);
       const s = new Session({ engine: this.engine, world: this.world, input: this.input, audio: this.audio, hudRoot: $("hud"), setup, settings: save.set, onEnd: (r) => this.#end(r) });

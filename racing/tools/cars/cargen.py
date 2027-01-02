@@ -7,7 +7,7 @@ from meshkit import (Curve, Mesh, blob, box, cut, drop, ellipsoid, grad, inset, 
 
 MATS = dict(paint=0, glass=1, gloss=2, plastic=3, carbon=4, chrome=5, drl=6, tail=7, grille=8, gap=9, interior=10,
             bucket=11, lens=12, amber=13, rubber=14, accent=15, plate=16, caliper=17, disc=18, rim=19, reverse=20,
-            clear=21, seat=22, mirror=23, redglass=24)
+            clear=21, seat=22, mirror=23, redglass=24, seam=25)
 M = MATS
 
 
@@ -98,13 +98,13 @@ class Car:
         s.cuts.append((phi, size))
         s.ops.append(dict(phi=phi, mat=M[mat], depth=depth, wall=M[wall], axis=axis, cover=cover))
 
-    def gap(s, kind, pts, w=0.0028, lim=None, where=None):
+    def gap(s, kind, pts, w=0.0038, lim=None, where=None):
         d = polyline(pts)
         v = s.view(kind, lambda a, b: d(a, b) - w, lim=lim)
         phi = v if where is None else (lambda x, y, z: np.maximum(v(x, y, z), where(x, y, z)))
         sd = side_of(pts)
         uv = {"side": lambda x, y, z: (x, z), "front": lambda x, y, z: (y, z), "rear": lambda x, y, z: (y, z), "top": lambda x, y, z: (x, y)}[kind]
-        s.region(phi, "gap", size=None)
+        s.region(phi, "seam", size=None)
         s.cuts[-1] = (phi, None, lambda x, y, z: sd(*uv(x, y, z)), lambda x, y, z: (d(*uv(x, y, z)) < 0.07) & (v(x, y, z) < 0.07))
 
     def side_glass(s, pts, r=0.03, frame=0.014, mat="glass"):
@@ -159,7 +159,7 @@ class Car:
         for i, xa in enumerate((s.xf, s.xr)):
             ra, zw = s.arch[i], s.rw[i]
             arches.append(lambda x, y, z, xa=xa, ra=ra, zw=zw: np.maximum(np.hypot(x - xa, np.maximum(z - zw, 0) * 1.0 + np.minimum(z - zw, 0) * 0.15) - ra, float(s.W(xa)) * s.arch_in - y))
-        skip = (M["gap"],) if s.level < 2 else (M["gap"], M["gloss"], M["accent"], M["plastic"])
+        skip = (M["gap"], M["seam"]) if s.level < 2 else (M["gap"], M["seam"], M["gloss"], M["accent"], M["plastic"])
         keep = [detail or o["mat"] not in skip for o in s.ops]
         cuts = [c for c, k in zip(s.cuts, keep) if k]
         ops = [o for o, k in zip(s.ops, keep) if k]
@@ -328,7 +328,7 @@ class Car:
         q = s.hit((x, 1.6, z), (0, -1, 0))
         if flush:
             g = poly([(x - L / 2, z - 0.014), (x + L / 2, z - 0.014), (x + L / 2, z + 0.014), (x - L / 2, z + 0.014)], 0.012)
-            s.region(lambda X, Y, Z: np.maximum(np.abs(g(X, Z)) - 0.002, 0.3 - Y), "gap", size=0.016)
+            s.region(lambda X, Y, Z: np.maximum(np.abs(g(X, Z)) - 0.002, 0.3 - Y), "seam", size=0.016)
             return
         xs = np.linspace(x - L / 2, x + L / 2, 9)
         P = []

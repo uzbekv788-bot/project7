@@ -6,8 +6,8 @@ export const NIGHTS = [
     name: "Первый ток", text: "Тебя здесь не знают. Самое время это исправить.", need: 0,
     events: [
       ev("n1a", "Причал", "race", "port", { laps: 2, skill: 0.3, rivals: 9, pool: ["osa", "luna"] }),
-      ev("n1b", "Против стрелки", "trial", "city", { tight: 1.12, stars: [16, 10, 5] }),
-      ev("n1c", "Тихая охота", "hunt", "port", { seconds: 120, skill: 0.3, rivals: 9, stars: [1200, 750, 350], pool: ["osa", "luna"] }),
+      ev("n1b", "Против стрелки", "trial", "city", { tight: 1.06, stars: [23, 17, 10] }),
+      ev("n1c", "Тихая охота", "hunt", "port", { seconds: 120, skill: 0.3, rivals: 9, stars: [900, 550, 250], pool: ["osa", "luna"] }),
       ev("n1d", "Последний вылетает", "elim", "canyon", { skill: 0.34, rivals: 7, elimEvery: 26, pool: ["osa", "luna", "ryu"] }),
     ],
     boss: ev("n1x", "Дуэль: Лис", "duel", "city", { laps: 2, rivals: 1, skill: 0.62, stars: [1, 1, 1], pool: ["ryu"], boss: "Лис", prize: "ryu" }),
@@ -16,9 +16,9 @@ export const NIGHTS = [
     name: "Мокрый асфальт", text: "Порт не спит, и дождь не кончается.", need: 7,
     events: [
       ev("n2a", "Ночная смена", "race", "port", { skill: 0.5, reverse: true, pool: ["ryu", "osa", "vepr"] }),
-      ev("n2b", "Тяжёлый груз", "hunt", "canyon", { seconds: 130, skill: 0.5, stars: [1700, 1100, 500], pool: ["vepr", "ryu"] }),
+      ev("n2b", "Тяжёлый груз", "hunt", "canyon", { seconds: 130, skill: 0.5, stars: [1300, 800, 400], pool: ["vepr", "ryu"] }),
       ev("n2c", "Береговая линия", "race", "coast", { skill: 0.5, pool: ["ryu", "osa", "luna", "vepr"] }),
-      ev("n2d", "Пыль и песок", "trial", "canyon", { tight: 1.06, stars: [20, 13, 7] }),
+      ev("n2d", "Пыль и песок", "trial", "canyon", { tight: 1.03, stars: [22, 16, 9] }),
     ],
     boss: ev("n2x", "Дуэль: Барс", "duel", "canyon", { laps: 2, rivals: 1, skill: 0.72, stars: [1, 1, 1], pool: ["vepr"], boss: "Барс", prize: "vepr" }),
   },
@@ -27,8 +27,8 @@ export const NIGHTS = [
     events: [
       ev("n3a", "Неоновая миля", "race", "city", { skill: 0.62, pool: ["gromoboy", "ryu", "korsar"] }),
       ev("n3b", "Выжить у моря", "elim", "coast", { skill: 0.62, rivals: 9, elimEvery: 24, pool: ["gromoboy", "ryu", "vepr"] }),
-      ev("n3c", "Охота в тумане", "hunt", "port", { seconds: 130, skill: 0.62, reverse: true, stars: [2200, 1500, 800], pool: ["gromoboy", "vepr", "korsar"] }),
-      ev("n3d", "Обратный ход", "race", "canyon", { skill: 0.64, reverse: true, pool: ["gromoboy", "korsar"] }),
+      ev("n3c", "Охота в тумане", "hunt", "port", { seconds: 130, skill: 0.62, reverse: true, stars: [1500, 900, 450], pool: ["gromoboy", "vepr", "korsar"] }),
+      ev("n3d", "Обратный ход", "race", "canyon", { skill: 0.58, reverse: true, pool: ["gromoboy", "korsar"] }),
     ],
     boss: ev("n3x", "Дуэль: Шторм", "duel", "coast", { laps: 2, rivals: 1, skill: 0.82, stars: [1, 1, 1], pool: ["gromoboy"], boss: "Шторм", prize: "gromoboy" }),
   },
@@ -37,8 +37,8 @@ export const NIGHTS = [
     events: [
       ev("n4a", "Серпантин", "race", "coast", { skill: 0.76, reverse: true, pool: ["korsar", "gromoboy", "stilet"] }),
       ev("n4b", "Час пик", "elim", "city", { skill: 0.76, rivals: 11, elimEvery: 20, pool: ["korsar", "stilet", "gromoboy"] }),
-      ev("n4c", "Без тормозов", "trial", "coast", { tight: 0.98, stars: [26, 17, 9] }),
-      ev("n4d", "Пять кругов порта", "race", "port", { laps: 5, skill: 0.78, pool: ["korsar", "stilet"] }),
+      ev("n4c", "Без тормозов", "trial", "coast", { tight: 1.0, stars: [18, 13, 8] }),
+      ev("n4d", "Пять кругов порта", "race", "port", { laps: 5, skill: 0.7, pool: ["korsar", "stilet"] }),
     ],
     boss: ev("n4x", "Дуэль: Зима", "duel", "port", { laps: 3, rivals: 1, skill: 0.92, stars: [1, 1, 1], pool: ["korsar"], boss: "Зима", prize: "korsar" }),
   },
@@ -46,7 +46,7 @@ export const NIGHTS = [
     name: "Разряд", text: "Последняя ночь. Все, кто чего-то стоит, на старте.", need: 36,
     events: [
       ev("n5a", "Столица света", "race", "city", { skill: 0.88, reverse: true, pool: ["stilet", "korsar", "noctis"] }),
-      ev("n5b", "Большая охота", "hunt", "coast", { seconds: 150, skill: 0.88, stars: [3200, 2200, 1200], pool: ["stilet", "korsar"] }),
+      ev("n5b", "Большая охота", "hunt", "coast", { seconds: 150, skill: 0.88, stars: [2200, 1400, 700], pool: ["stilet", "korsar"] }),
       ev("n5c", "Рудник не прощает", "elim", "canyon", { skill: 0.9, rivals: 11, elimEvery: 18, pool: ["stilet", "noctis"] }),
       ev("n5d", "Финальная серия", "race", "coast", { laps: 4, skill: 0.92, pool: ["stilet", "noctis", "korsar"] }),
     ],

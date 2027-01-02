@@ -217,7 +217,7 @@ export class World {
       const j = (i + 1) % t.n;
       if (!high(i) || !high(j)) continue;
       const q = (k, s) => at(t, k, s > 0 ? t.wl[k] - 0.5 : -t.wr[k] + 0.5, -1.9);
-      b.quad(m.concrete, q(i, 1), q(i, -1), q(j, -1), q(j, 1), [0, 0, 18, 2], flat("#77756f"));
+      b.quad(m.concrete, q(i, 1), q(j, 1), q(j, -1), q(i, -1), [0, 0, 2, 18], flat("#77756f"));
       const c = at(t, i, 0);
       this.grid.shade(c[0], c[2], t.wl[i] + 1, 0.35);
       if (i % 13 !== 6) continue;
@@ -234,7 +234,7 @@ export class World {
   }
 
   /** Walls, roof and light strips of a tunnel. */
-  tunnel(use, { color = "#ffcf8a", tint = flat("#8f8c84"), h = 6.4, portal = true } = {}) {
+  tunnel(use, { color = "#ffcf8a", tint = flat("#8f8c84"), h = 6.4, portal = true, power = 1.5 } = {}) {
     const { t, b, m } = this;
     const prof = [[0.72, -0.3], [0.72, 3.4], [0.2, 4.9], [-1.6, 6.0], [-4.2, h]];
     for (const s of [1, -1]) {
@@ -246,14 +246,14 @@ export class World {
       const j = (i + 1) % t.n;
       if (!use(i) || !use(j)) continue;
       const q = (k, s) => at(t, k, s > 0 ? t.wl[k] - 4.2 : -t.wr[k] + 4.2, h);
-      b.quad(m.concrete, q(i, 1), q(i, -1), q(j, -1), q(j, 1), [0, 0, 9, 2], flat("#6a6861"));
+      b.quad(m.concrete, q(i, 1), q(j, 1), q(j, -1), q(i, -1), [0, 0, 2, 9], flat("#6a6861"));
       const c = at(t, i, 0);
       this.grid.shade(c[0], c[2], t.wl[i] + 1.5, 0.04);
       if (i % 4 === 0) {
         for (const s of [1, -1]) {
           const p = at(t, i, s * (t.hw[i] - 2.9), h - 0.42);
           b.box(m.paint, p[0], p[1], p[2], 0.34, 0.1, 2.5, this.head(i), glow(color, 20));
-          this.grid.add(p[0], p[2], 11, hex(color, 1.5), [t.tx[i], t.tz[i]]);
+          this.grid.add(p[0], p[2], 11, hex(color, power), [t.tx[i], t.tz[i]]);
         }
       }
     }
@@ -670,7 +670,7 @@ export class World {
     }, { cell: 5.5, pad: 420 });
     for (const s of [1, -1]) this.guardrail(s, (i) => !tun(i) && side(i, s) < 0.58);
     for (const s of [1, -1]) this.jersey(s, (i) => !tun(i) && side(i, s) >= 0.58, flat("#b08a68"));
-    this.tunnel(tun, { color: "#ffb35a", tint: flat("#a4714e") });
+    this.tunnel(tun, { color: "#ffb35a", tint: flat("#a4714e"), power: 13 });
     this.#mountainOver(mat, tun, 30);
     const P = plants();
     for (let k = 0; k < 2600; k++) {
@@ -769,7 +769,7 @@ export class World {
   /* ------------------------------------------------ Залив Эльм ------------------------------------------------ */
   coast() {
     const { t, b, m, r, noise } = this;
-    const mat = terrain({ flat: "forest", second: "grass", rock: "greyrock", tint: [0.78, 0.86, 0.62], rockTint: [0.78, 0.76, 0.74], rockScale: 0.075, scale: 0.2, mix: 0.46, strata: 0.15 });
+    const mat = terrain({ flat: "forest", second: "grass", rock: "greyrock", tint: [0.78, 0.86, 0.62], rockTint: [0.46, 0.45, 0.43], rockScale: 0.075, scale: 0.2, mix: 0.46, strata: 0.15 });
     const tun = this.zone("tunnel");
     const shore = (x, z) => -62 + (noise.fbm(z * 0.008, 2.2, 3) - 0.5) * 60;
     const natural = (x, z) => {
@@ -795,7 +795,7 @@ export class World {
       this.guardrail(s, (i) => !tun(i) && !sharp(i, s));
       sweep(b, stone, t, s, [[0, -0.1], [0.04, 0.85], [0.5, 0.85], [0.56, -0.8]], { use: (i) => !tun(i) && sharp(i, s), tint: flat("#cfc8bb") });
     }
-    this.tunnel(tun, { color: "#ffd79a", tint: flat("#a8a59c") });
+    this.tunnel(tun, { color: "#ffd79a", tint: flat("#a8a59c"), power: 13 });
     this.#mountainOver(mat, tun, 34);
     const P = plants();
     const greens = [[0.85, 0.95, 0.8, 0], [0.7, 0.85, 0.72, 0], [1, 1, 0.85, 0]];

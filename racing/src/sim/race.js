@@ -27,7 +27,7 @@ export class Race {
     this.cars = [];
     this.players = [];
     this.#grid(o);
-    this.items = new Items(this, { density: o.items ?? 1, allowed: this.mode === "trial" ? ["forsazh"] : undefined, seed: (o.seed ?? 1) + 9 });
+    this.items = new Items(this, { density: o.items ?? ({ hunt: 1.7, trial: 0.5 }[this.mode] ?? 1), allowed: this.mode === "trial" ? ["forsazh"] : undefined, seed: (o.seed ?? 1) + 9 });
     this.order = [...this.cars];
     this.#mode();
     this.#rank();
@@ -67,8 +67,10 @@ export class Race {
         // Rivals in slower classes are brought up to the pace of the event.
         const pace = players[0] ? CAR[players[0].car].top : spec.top;
         car.pace = clamp(lerp(1, pace / spec.top, 0.8), 0.85, 1.25);
+        const own = clamp(skill + this.r.range(-0.12, 0.10), 0.2, 1);
+        car.pace *= lerp(0.875, 1.0, own);
         car.tune = car.pace;
-        car.driver = new Driver(car, this, { skill: clamp(skill + this.r.range(-0.12, 0.10), 0.2, 1), seed: i + (this.o.seed ?? 1) * 31, aggression: clamp(skill * 0.8 + this.r.range(-0.2, 0.2), 0.05, 1) });
+        car.driver = new Driver(car, this, { skill: own, seed: i + (this.o.seed ?? 1) * 31, aggression: clamp(skill * 0.8 + this.r.range(-0.2, 0.2), 0.05, 1) });
         a++;
       }
       this.cars.push(car);
@@ -80,11 +82,15 @@ export class Race {
     if (this.mode === "elim") this.elimT = this.o.elimEvery ?? 28;
     if (this.mode === "hunt") this.left = this.o.seconds ?? 120;
     if (this.mode === "trial") {
-      const pace = this.players[0] ? this.players[0].spec.top * 0.66 : 45;
-      this.gates = Array.from({ length: 8 }, (_, i) => this.track.wrap(((i + 1) / 8) * L));
+      // Each stretch is worth the time a perfect lap needs for it, plus a margin that shrinks gate by gate
+      const sp = this.players[0].spec;
+      const v = this.track.speedProfile(sp.grip * 9.81 * 0.99, 16, sp.top);
+      const N = 8;
+      this.par = new Array(N).fill(0);
+      for (let i = 0; i < v.length; i++) this.par[Math.min(N - 1, Math.floor((i / v.length) * N))] += this.track.ds / v[i];
+      this.gates = Array.from({ length: N }, (_, i) => this.track.wrap(((i + 1) / N) * L));
       this.gate = 0;
-      this.gateTime = (L / 8 / pace) * (this.o.tight ?? 1);
-      this.left = this.gateTime * 1.9;
+      this.left = this.par[0] * 1.3 + 7;
       this.passed = 0;
     }
   }
@@ -285,7 +291,7 @@ export class Race {
     for (const c of this.cars) {
       if (!c.driver || c.player) continue;
       const g = c.progress - lead;
-      const k = g > 40 ? 1 - 0.09 * sat((g - 40) / 260) : g < -40 ? 1 + 0.07 * sat((-g - 40) / 260) : 1;
+      const k = g > 40 ? 1 - 0.10 * sat((g - 40) / 240) : g < -40 ? 1 + 0.06 * c.driver.skill * sat((-g - 40) / 260) : 1;
       c.tune = lerp(c.tune, c.pace * k, 0.004);
     }
   }
@@ -319,7 +325,7 @@ export class Race {
       if (g < 0 && g > -40) {
         this.gate = (this.gate + 1) % this.gates.length;
         this.passed++;
-        this.left += this.gateTime * Math.max(0.80, 1 - this.passed * 0.012);
+        this.left += this.par[this.gate] * (this.o.tight ?? 1) * Math.max(0.5, 1.22 - this.passed * 0.02);
         this.emit("gate", { car: c, left: this.left });
       }
       if (this.left <= 0 && !c.finished) {

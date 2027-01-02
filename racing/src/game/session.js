@@ -148,7 +148,7 @@ export class Session {
       cam.update(p, p.pose ?? p, sd, { lookBack: cam.back, intro, orbit });
       this.hit[i] = Math.max(0, this.hit[i] - dt * 2.2);
       const sp = clamp(p.speed / 85, 0, 1);
-      return { camera: cam.cam, focus: F.set(p.x, p.y + 1.2, p.z), rect: this.split ? [i ? 0.5 : 0, 0, 0.5, 1] : undefined, look: { uHit: this.hit[i], uCA: 0.004 + sp * sp * 0.012 + (p.boosting ? 0.02 : 0) + this.hit[i] * 0.05, blur: 1 + (p.boosting ? 0.5 : 0) }, car: p };
+      return { camera: cam.cam, focus: F.set(p.x, p.y + 1.2, p.z), rect: this.split ? [i ? 0.5 : 0, 0, 0.5, 1] : undefined, look: { uHit: this.hit[i], uCA: 0.002 + sp * sp * 0.004 + (p.boosting ? 0.008 : 0) + this.hit[i] * 0.03, blur: 1 + (p.boosting ? 0.5 : 0) }, car: p };
     });
     if (!views.length) return;
 

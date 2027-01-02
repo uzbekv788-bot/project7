@@ -243,11 +243,12 @@ export function road(name, { tint = [1, 1, 1], lines = [0.85, 0.85, 0.82], lanes
       float q = fbm(uw*.06), q1 = vn(uw*.9), q3 = vn(vec2(s*.035, d*.5+40.));
       vec3 c = mix(texture(tC,uv).rgb, texture(tC,uv*.31+.2).rgb, .4); vec4 t = mix(texture(tN,uv), texture(tN,uv*.31+.2), .3);
       float patchy = smoothstep(.60,.66,vn(vec2(floor(s*.06)*3.7, floor(d*.28)*1.9)))*.8+smoothstep(.55,.75,q)*.5;
-      c = mix(c, texture(tC2,uv*.9).rgb, sat(patchy)*.75); t = mix(t, texture(tN2,uv*.9), sat(patchy)*.75);
+      c = mix(c, texture(tC2,uv*.9).rgb, sat(patchy)*.5); t = mix(t, texture(tN2,uv*.9), sat(patchy)*.5);
       c *= uTint*mix(.72,1.12,q)*mix(.9,1.06,q1);
       // Rubber laid down along the racing line
       float rl = exp(-pow((d-vA.y)/2.3,2.))*mix(.6,1.,q3); float tr = exp(-pow((abs(d-vA.y)-.8)/.42,2.));
       c *= 1.-.28*rl-.16*tr*rl; float rough = t.b*mix(1.,.86,rl);
+      rough = mix(max(rough,.80), rough, uWet); // dry tarmac scatters the sun
       // Paint
       float edge = bar(abs(d), hw-.45, .09, px), L = uOpt.w, paint = edge; float aw = 2.*hw/uOpt.x;
       float ld = abs(fract(d/aw+.5*mod(uOpt.x,2.)+.5)-.5)*aw; float inner = step(abs(d), hw-aw*.5);
@@ -348,6 +349,8 @@ const CAR_FRAG = /* glsl */ `
 varying vec3 vP, vN, vO, vON; flat in float vM; varying float vAO;
 uniform vec3 uPaint, uPaint2; uniform vec4 uLook; uniform vec4 uLamp; uniform float uMask, uFlash, uDirt, uDent; uniform vec3 uGlow;
 // uLook: metallic share, flakes, livery, unused. uLamp: head, tail, brake, indicator.
+uniform vec2 uPlate;
+const int DIG[10] = int[10](31599,29850,29671,31207,18925,31183,31695,18727,31727,31215);
 float hexa(vec2 p){ p.x *= 1.1547; p.y += mod(floor(p.x),2.)*.5; p = abs(fract(p)-.5); return abs(max(p.x*1.5+p.y,p.y*2.)-1.); }
 void main(){
   int id = int(vM+.5); vec3 N = normalize(vN), V = normalize(cameraPosition-vP); if (!gl_FrontFacing) N = -N;
@@ -370,18 +373,22 @@ void main(){
   }
   else if (id == 2) { c = vec3(.011); rough = .13; coat = .6; }
   else if (id == 3) { c = vec3(.024); rough = .62; }
-  else if (id == 4) { vec2 q = (abs(vON.y)>.6 ? vO.xz : abs(vON.x)>.6 ? vO.zy : vO.xy)*95.; float w = step(.5,fract((floor(q.x)+floor(q.y))*.25)), f = smoothstep(7.,2.,dist); c = vec3(mix(.022,mix(.010,.040,w),f)); rough = .3; metal = .25; coat = 1.; }
+  else if (id == 4) { vec2 q = (abs(vON.y)>.6 ? vO.xz : abs(vON.x)>.6 ? vO.zy : vO.xy)*170.; float w = step(.5,fract((floor(q.x)+floor(q.y))*.25)), f = smoothstep(4.5,1.5,dist); c = vec3(mix(.020,mix(.013,.030,w),f)); rough = .3; metal = .25; coat = 1.; }
   else if (id == 5) { c = vec3(.78); rough = .12; metal = 1.; }
   else if (id == 6) { c = vec3(.5); em = vec3(.92,.96,1.)*(1.5+13.*uLamp.x); }
   else if (id == 7) { c = vec3(.35,.01,.01); em = vec3(1.,.020,.008)*(.6+6.5*uLamp.y+26.*uLamp.z); }
   else if (id == 8) { vec2 q = (abs(vON.x)>.6 ? vO.zy : abs(vON.y)>.6 ? vO.xz : vO.xy); float h = hexa(q*26.), f = smoothstep(13.,4.,dist); float m = smoothstep(.16,.30,h); c = vec3(mix(.008,mix(.030,.0015,m),f)); rough = .4; ao *= mix(.8,mix(1.,.15,m),f); }
   else if (id == 9) { c = vec3(.004); rough = .9; ao *= .6; }
+  else if (id == 25) { float f = smoothstep(2.,9.,dist); c = mix(vec3(.004), uPaint*.5, f); rough = mix(.9,.4,f); ao *= mix(.6,1.,f); } // panel gaps melt into the paint far away
   else if (id == 10) { c = vec3(.018); rough = .75; }
-  else if (id == 11) { c = vec3(.10,.10,.11); rough = .3; metal = .8; em = vec3(.7,.8,1.)*.25*uLamp.x; }
+  else if (id == 11) { c = vec3(.045,.047,.052); rough = .22; metal = .9; em = vec3(.7,.8,1.)*.05*uLamp.x; }
   else if (id == 12) { c = vec3(.3); rough = .05; coat = 1.; em = vec3(1.,.97,.90)*(.5+34.*uLamp.x*pow(sat(dot(N,V)),3.)); }
   else if (id == 13) { c = vec3(.6,.2,.01); em = vec3(1.,.35,.02)*(.25+5.*uLamp.w); }
-  else if (id == 14) { c = vec3(.016); rough = .82; c *= mix(1.,1.8,uWet*0.); }
-  else if (id == 16) { vec2 q = vO.xy*vec2(vON.z < 0. ? -1. : 1., 1.); float k = fract(q.x*19.+.5), ch = floor(q.x*19.+.5), yy = fract(q.y*1.)-0.; c = vec3(.020,.022,.026); float on = step(abs(ch),4.)*step(.16,k)*step(k,.84)*step(.30,fract(h12(vec2(ch,7.))*9.1+floor(k*3.)*.37+floor(q.y*64.)*.41)); c = mix(c, vec3(.62,.60,.50), on*smoothstep(8.,3.,dist)*.9); rough = .35; }
+  else if (id == 14) { c = vec3(.0085); rough = .95; }
+  else if (id == 16) { // number plate: five digits on a dark ground
+    vec2 q = vec2(vON.z < 0. ? vO.x : -vO.x, vO.y-uPlate.x)/vec2(.066,.066); c = vec3(.016,.018,.022); rough = .35;
+    float n = floor(q.x+2.5), f = smoothstep(11.,5.,dist); vec2 g = vec2(fract(q.x+.5)*4.-.5, (q.y+.5)*5.);
+    if (n >= 0. && n < 5. && g.x > 0. && g.x < 3. && g.y > 0. && g.y < 5.) { int k = int(h12(vec2(n,uPlate.y))*9.99); int bits = DIG[k]; int i = int(g.x)+3*(4-int(g.y)); c = mix(c, vec3(.58,.56,.47), float((bits>>i)&1)*f); } }
   else if (id == 17) { c = vec3(.75,.28,.005); rough = .35; coat = .5; }
   else if (id == 18) { c = vec3(.42); metal = 1.; rough = .34; }
   else if (id == 19) { c = uLook.w > .5 ? vec3(.55,.56,.58) : vec3(.050); rough = .26; metal = .9; coat = .4; }
@@ -398,7 +405,7 @@ void main(){
   o = lit(vP, N, V, c*(1.-metal), f0, rough, ao);
   o += envSpec(uEnv, R, N, V, f0, rough)*aos;
   if (coat > 0.) {
-    float nv = sat(dot(N,V)), F = (.04+.96*pow(1.-nv,5.))*coat; o *= 1.-F*.8;
+    float nv = sat(dot(N,V)), F = (.075+.925*pow(1.-nv,5.))*coat; o *= .88-F*.7;
     vec3 e = textureLod(uEnv, R, .0).rgb; o += e*F*sat(aos*1.3-.1);
     vec3 k = vec3(0); if (dot(N,uSunDir) > 0. && uSunColor.r > 0.) brdf(uSunDir, uSunColor*sunShadow(vP,N), N, V, vec3(0), vec3(.04), .02, k);
     vec3 g = gridLight(vP); brdf(normalize(vec3(.2,1.,.1)), g, N, V, vec3(0), vec3(.04), .03, k); o += k*coat*ao;
@@ -411,7 +418,7 @@ void main(){
 export function carUniforms() {
   return {
     uPaint: { value: new THREE.Color(0.5, 0.02, 0.02) }, uPaint2: { value: new THREE.Color(0.9, 0.9, 0.9) }, uLook: { value: new THREE.Vector4(0.35, 1, 0, 0) }, uLamp: { value: new THREE.Vector4(1, 1, 0, 0) },
-    uMask: { value: 1 }, uFlash: { value: 0 }, uDirt: { value: 0.3 }, uDent: { value: 0 }, uGlow: { value: new THREE.Vector3() }, uFadeA: { value: 1 },
+    uMask: { value: 1 }, uFlash: { value: 0 }, uDirt: { value: 0.3 }, uDent: { value: 0 }, uPlate: { value: new THREE.Vector2(0.5, 1) }, uGlow: { value: new THREE.Vector3() }, uFadeA: { value: 1 },
   };
 }
 export const carPaint = (uniforms) => shader({ vertex: CAR_VERT, fragment: CAR_FRAG, uniforms, side: THREE.DoubleSide });

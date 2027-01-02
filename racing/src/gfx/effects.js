@@ -36,7 +36,7 @@ class Sprites {
         transparent: true, depthWrite: false, ...(additive ? ADD_ALPHA : PREMULT),
         vertex: /* glsl */ `
         attribute vec4 a0, a1, a2; varying vec2 vQ; varying vec4 vC; varying float vK, vS; varying vec3 vP;
-        void main(){ vec4 v = viewMatrix*vec4(a0.xyz,1.); float s = a0.w; vec2 q = position.xy; vK = a2.w; vS = a2.x; vQ = q; vC = a1; vP = a0.xyz;
+        void main(){ vec4 v = viewMatrix*vec4(a0.xyz,1.); float s = a0.w, close = smoothstep(1.2,4.5,-v.z); vec2 q = position.xy; vK = a2.w; vS = a2.x; vQ = q; vC = a1; if (a2.w < .5) vC.a *= close; vP = a0.xyz;
           if (vK > .5 && vK < 1.5) { vec3 d = (viewMatrix*vec4(a2.xyz,0.)).xyz; float l = length(d.xy)+1e-4; vec2 u = d.xy/l; v.xy += u*q.x*(s+l*.022)+vec2(-u.y,u.x)*q.y*s*.5; vS = 0.; }
           else { float a = vK < .5 || vK > 2.5 ? a2.x : 0.; v.xy += mat2(cos(a),sin(a),-sin(a),cos(a))*q*s; }
           gl_Position = projectionMatrix*v; }`,
@@ -538,13 +538,13 @@ export class Effects {
         for (const s of [1, -1]) {
           if (facing > 0.1) {
             const p = at(s * box[2] * 0.66, 0.62, box[1] - 0.2);
-            extra.push({ x: p[0], y: p[1], z: p[2], s: 1.5, c: [0.8, 0.9, 1], a: 1.3 * facing });
+            extra.push({ x: p[0], y: p[1], z: p[2], s: 0.9 + Math.min(d, 60) * 0.018, c: [0.8, 0.9, 1], a: (c.player ? 0.35 : 0.95) * facing });
           } else if (facing < -0.1) {
             const p = at(s * box[2] * 0.68, 0.72, box[0] + 0.03);
             extra.push({ x: p[0], y: p[1], z: p[2], s: brake ? 1.1 : 0.72, c: [1, 0.05, 0.025], a: (brake ? 1.1 : 0.42) * -facing });
           }
         }
-        if (c.player || d < 60) spots.push({ x: c.x + f[0] * 1.9 + c.up.x * 0.6, y: c.y + 0.68, z: c.z + f[1] * 1.9, dx: f[0], dy: c.loc.ty * Math.cos(c.yaw - c.loc.heading) - 0.045, dz: f[1], power: c.player ? 11 : 7, d: c.player ? -1 : d });
+        if (c.player || d < 60) spots.push({ x: c.x + f[0] * (box[1] + 0.12) + c.up.x * 0.6, y: c.y + 0.68, z: c.z + f[1] * (box[1] + 0.12), dx: f[0], dy: c.loc.ty * Math.cos(c.yaw - c.loc.heading) - 0.045, dz: f[1], power: c.player ? 11 : 7, d: c.player ? -1 : d });
         if (d < 45) lights.push({ x: c.x - f[0] * 2.9, y: c.y + 0.7, z: c.z - f[1] * 2.9, r: 7, color: brake ? [5, 0.12, 0.05] : [1.3, 0.03, 0.015], d: d + 22 });
       } else if (brake && d < 60) for (const s of [1, -1]) {
         const p = at(s * box[2] * 0.68, 0.72, box[0] + 0.03);
@@ -577,7 +577,7 @@ export class Effects {
             if (!c.grounded) continue;
             const rate = dt * 60 * this.k * (d < 40 ? 1 : 0.5);
             if (w === 1 && mk > 0.15 && wet < 0.6 && Math.random() < mk * 0.55 * rate) this.puff(p[0], gy + 0.25, p[2], { vx: c.vx * 0.25 + (Math.random() - 0.5) * 2, vz: c.vz * 0.25 + (Math.random() - 0.5) * 2, vy: 0.7, s: 0.45, s1: 2.6, a: 0.30 * mk, c: [0.62, 0.62, 0.64], life: 1.0 + Math.random() * 0.7 });
-            if (wet > 0.6 && speed > 16 && Math.random() < (speed / 90) * 0.55 * rate) this.puff(p[0], gy + 0.15, p[2], { vx: c.vx * 0.55 + (Math.random() - 0.5) * 3, vz: c.vz * 0.55 + (Math.random() - 0.5) * 3, vy: 1.0 + speed * 0.018, s: 0.25, s1: 1.9, a: 0.15 + 0.1 * slide, c: [0.55, 0.6, 0.66], life: 0.55, g: -2.4 });
+            if (wet > 0.6 && speed > 16 && Math.random() < (speed / 90) * 0.55 * rate) this.puff(p[0], gy + 0.15, p[2], { vx: c.vx * 0.55 + (Math.random() - 0.5) * 3, vz: c.vz * 0.55 + (Math.random() - 0.5) * 3, vy: 1.0 + speed * 0.018, s: 0.2, s1: 1.5, a: 0.055 + 0.08 * slide, c: [0.5, 0.55, 0.6], life: 0.5, g: -2.4 });
             if ((c.offroad || this.e.theme.sun) && speed > 14 && Math.random() < (c.offroad ? 0.7 : 0.05) * rate) this.puff(p[0], gy + 0.2, p[2], { vx: c.vx * 0.3 + (Math.random() - 0.5) * 2, vz: c.vz * 0.3 + (Math.random() - 0.5) * 2, vy: 1, s: 0.5, s1: 3.2, a: c.offroad ? 0.4 : 0.12, c: race.track.def.theme === "canyon" ? [0.55, 0.37, 0.24] : [0.42, 0.38, 0.32], life: 1.3 });
           }
         });

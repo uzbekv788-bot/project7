@@ -39,7 +39,7 @@ export class Post {
         gl_FragColor = vec4(mix(texture(tC, vUv).rgb, c, uMix), 1.); }`, { tC: tex(), tB: tex(), uPx: { value: new THREE.Vector2() }, uMix: { value: 0.72 } });
 
     this.mFinal = pass(/* glsl */ `varying vec2 vUv; uniform sampler2D tC, tD, tB; uniform mat4 uInv, uPrev; uniform vec2 uRes;
-      uniform float uBlur, uBloom, uExp, uTime, uVig, uSat, uFade, uHit, uCA, uCon; uniform vec3 uLift, uGain, uFlash;
+      uniform float uBlur, uBloom, uExp, uTime, uVig, uSat, uFade, uHit, uCon; uniform vec3 uLift, uGain, uFlash;
       float ign(vec2 p){ return fract(52.9829189*fract(dot(p, vec2(.06711056,.00583715)))); }
       vec3 curve(vec3 x){ // filmic curve with soft shoulders
         x = max(x,0.); vec3 a = x*(x*2.51+.03), b = x*(x*2.43+.59)+.14; return clamp(a/b,0.,1.); }
@@ -57,7 +57,6 @@ export class Post {
             c /= n;
           }
         }
-        if (uCA > 0.) { vec2 o = q*dot(q,q)*uCA; c.r = mix(c.r, texture(tC, vUv-o).r, .9); c.b = mix(c.b, texture(tC, vUv+o).b, .9); }
         c += texture(tB, vUv).rgb*uBloom;
         c = c*uExp + uFlash;
         c *= 1.-uVig*smoothstep(.15,.85,dot(q,q)*1.9);
@@ -72,10 +71,10 @@ export class Post {
         c *= 1.-uFade;
         gl_FragColor = vec4(c, dot(c, vec3(.299,.587,.114))); }`, {
       tC: tex(), tD: tex(), tB: tex(), uInv: { value: this.invVP }, uPrev: { value: this.prevVP }, uRes: { value: new THREE.Vector2() }, uBlur: { value: 0 }, uBloom: { value: 0.14 }, uExp: { value: 1 },
-      uTime: { value: 0 }, uVig: { value: 0.35 }, uSat: { value: 1.06 }, uFade: { value: 0 }, uHit: { value: 0 }, uCA: { value: 0.006 }, uCon: { value: 0.25 }, uLift: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uFlash: { value: new THREE.Vector3() },
+      uTime: { value: 0 }, uVig: { value: 0.35 }, uSat: { value: 1.06 }, uFade: { value: 0 }, uHit: { value: 0 }, uCon: { value: 0.25 }, uLift: { value: new THREE.Vector3() }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uFlash: { value: new THREE.Vector3() },
     });
 
-    this.mFxaa = pass(/* glsl */ `varying vec2 vUv; uniform sampler2D tC; uniform vec2 uPx; uniform float uSharp;
+    this.mFxaa = pass(/* glsl */ `varying vec2 vUv; uniform sampler2D tC; uniform vec2 uPx; uniform float uSharp, uCA;
       #define L(o) texture(tC, vUv+(o)*uPx).a
       void main(){
         vec4 m = texture(tC, vUv); float a=L(vec2(-1,-1)), b=L(vec2(1,-1)), c=L(vec2(-1,1)), d=L(vec2(1,1));
@@ -93,7 +92,8 @@ export class Post {
           vec3 n = (texture(tC, vUv+vec2(0,1)*uPx).rgb+texture(tC, vUv-vec2(0,1)*uPx).rgb+texture(tC, vUv+vec2(1,0)*uPx).rgb+texture(tC, vUv-vec2(1,0)*uPx).rgb)*.25;
           col = clamp(col+(col-n)*uSharp, 0., 1.);
         }
-        gl_FragColor = vec4(col, 1.); }`, { tC: tex(), uPx: { value: new THREE.Vector2() }, uSharp: { value: 0.35 } });
+        vec2 q = vUv-.5, o = q*dot(q,q)*uCA; if (dot(o/uPx,o/uPx) > .2) { col.r = texture(tC, vUv-o).r; col.b = texture(tC, vUv+o).b; } // colour fringe of a wide lens
+        gl_FragColor = vec4(col, 1.); }`, { uCA: { value: 0 }, tC: tex(), uPx: { value: new THREE.Vector2() }, uSharp: { value: 0.35 } });
   }
 
   resize(w, h) {
@@ -168,13 +168,14 @@ export class Post {
     // Blur length is tied to shutter time, not to frame rate.
     f.uBlur.value = this.opts.blur ? Math.min(1.1, (0.011 * look.blur) / Math.max(dt, 0.004)) : 0;
     f.uTime.value = (f.uTime.value + dt) % 100;
-    for (const k of ["uExp", "uVig", "uSat", "uFade", "uHit", "uCA", "uCon"]) f[k].value = look[k];
+    for (const k of ["uExp", "uVig", "uSat", "uFade", "uHit", "uCon"]) f[k].value = look[k];
     f.uLift.value.copy(look.uLift);
     f.uGain.value.copy(look.uGain);
     f.uFlash.value.copy(look.uFlash);
     this.#run(this.mFinal, this.opts.fxaa ? this.ldr : null);
     if (this.opts.fxaa) {
       this.mFxaa.uniforms.tC.value = this.ldr.texture;
+      this.mFxaa.uniforms.uCA.value = look.uCA;
       this.mFxaa.uniforms.uPx.value.set(1 / this.w, 1 / this.h);
       this.r.setRenderTarget(null);
       this.r.setViewport(...rect);

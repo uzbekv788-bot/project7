@@ -113,8 +113,8 @@ export function sweep(batch, mat, t, side, profile, { use = () => true, tint = [
       const q = (j, m) => at(t, j, side * (off(j) + P[m][0]), P[m][1]);
       const [A, B, C, D] = [q(a, k), q(b, k), q(b, k + 1), q(a, k + 1)];
       const uv = [u0, vs[k] * vscale, u1, vs[k + 1] * vscale];
-      if (side > 0 !== flip) batch.quad(mat, B, A, D, C, [uv[2], uv[1], uv[0], uv[3]], col);
-      else batch.quad(mat, A, B, C, D, uv, col);
+      if (side > 0 !== flip) batch.quad(mat, A, B, C, D, uv, col);
+      else batch.quad(mat, B, A, D, C, [uv[2], uv[1], uv[0], uv[3]], col);
     }
   }
 }

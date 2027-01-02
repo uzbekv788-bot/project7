@@ -16,7 +16,7 @@ export class Driver {
     this.stuck = 0;
     this.noise = 0;
     const spec = car.spec;
-    this.profile = race.track.speedProfile(spec.grip * G * lerp(0.80, 0.99, skill), lerp(11, 16, skill), spec.top * 1.35);
+    this.profile = race.track.speedProfile(spec.grip * G * lerp(0.78, 0.93, skill), lerp(11, 15.5, skill), spec.top * 1.35);
     this.f = {};
   }
 
@@ -75,7 +75,7 @@ export class Driver {
     inp.steer = clamp(wantYaw / Math.max(maxYaw, 0.05), -1, 1);
 
     const i = Math.floor(track.wrap(car.s + v * 0.12) / track.ds) % track.n;
-    const limit = Math.min(this.profile[i] * lerp(0.93, 1.02, this.skill), brakeFor);
+    const limit = Math.min(this.profile[i] * lerp(0.93, 0.995, this.skill), brakeFor);
     const over = v - limit;
     inp.throttle = over < 0 ? 1 : over < 1.5 ? 0.3 : 0;
     inp.brake = over > 2 ? sat((over - 1.5) / 5) : 0;

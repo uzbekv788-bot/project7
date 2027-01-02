@@ -20,7 +20,7 @@ export const THEMES = {
   canyon: {
     sky: [1.15, 0.0, 1.15, 7], skyTint: [1.08, 0.98, 0.92], horizon: [0.12, 0.06, 0.02], stars: 0,
     sun: { turn: 2.25, height: 15, color: [9.2, 5.7, 3.1] }, amb: [0.05, 0.03, 0.02], ground: [0.30, 0.17, 0.09],
-    fog: [0.50, 0.40, 0.33], fogSun: [0.95, 0.50, 0.20, 7], density: 0.00062, fogY: [0, 0.008],
+    fog: [0.50, 0.40, 0.33], fogSun: [0.62, 0.32, 0.12, 9], density: 0.00052, fogY: [0, 0.008],
     wet: 0, rain: 0, grid: 0.3, head: 0.25,
     look: { uExp: 0.68, bloom: 0.11, uSat: 1.08, uCon: 0.3, uVig: 0.3, uLift: [0.008, 0.003, 0.0], uGain: [1.05, 1.0, 0.93] },
   },

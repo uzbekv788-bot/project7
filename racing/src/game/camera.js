@@ -32,15 +32,17 @@ export class ChaseCamera {
   }
 
   update(car, pose, dt, { lookBack = false, intro = 0, orbit = null } = {}) {
-    const m = MODES[this.mode];
+    const m = MODES[car.wreck > 0 ? 1 : this.mode];
     const c = this.cam;
     this.t += dt;
     const v = car.speed;
     const sp = sat(v / 85);
     const slide = car.grounded ? car.slip * 0.55 * sat(v / 15) : 0;
-    const want = pose.yaw + (m.rigid ? 0 : clamp(slide, -0.5, 0.5));
+    // A wrecked car spins; the camera keeps looking down the road instead
+    const lost = car.wreck > 0;
+    const want = lost ? car.loc.heading : pose.yaw + (m.rigid ? 0 : clamp(slide, -0.5, 0.5));
     if (this.yaw == null) this.yaw = want;
-    this.yaw += angleDiff(this.yaw, want) * ease(m.rigid ? 60 : 7.5, dt);
+    this.yaw += angleDiff(this.yaw, want) * ease(m.rigid ? 60 : lost ? 2.5 : 7.5, dt);
     this.boost = lerp(this.boost ?? 0, car.boosting ? 1 : 0, ease(4, dt));
     this.acc = lerp(this.acc ?? 0, clamp(car.aLong / 25, -1, 1), ease(4, dt));
     const back = m.back + (m.rigid ? 0 : sp * 0.9 + this.boost * 0.8 + this.acc * 0.35);
