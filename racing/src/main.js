@@ -241,6 +241,7 @@ class App {
   }
 
   #end(race) {
+    $("hints")?.remove();
     const me = race.players[0];
     const e = this.event;
     const parts = [];
@@ -302,6 +303,7 @@ class App {
     return this.launch(...this.again_);
   }
   async quit(screen = "main") {
+    $("hints")?.remove();
     this.session?.dispose();
     this.session = null;
     this.paused = false;

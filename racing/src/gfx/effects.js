@@ -551,11 +551,11 @@ export class Effects {
             extra.push({ x: p[0], y: p[1], z: p[2], s: 0.9 + Math.min(d, 60) * 0.018, c: [0.8, 0.9, 1], a: (c.player ? 0.35 : 0.95) * facing });
           } else if (facing < -0.1) {
             const p = at(s * box[2] * 0.68, 0.72, box[0] + 0.03);
-            extra.push({ x: p[0], y: p[1], z: p[2], s: brake ? 1.1 : 0.72, c: [1, 0.05, 0.025], a: (brake ? 1.1 : 0.42) * -facing });
+            extra.push({ x: p[0], y: p[1], z: p[2], s: brake ? 1.1 : 0.72, c: [1, 0.05, 0.025], a: (brake ? 0.85 : 0.4) * -facing });
           }
         }
         if (c.player || d < 60) spots.push({ x: c.x + f[0] * (box[1] + 0.12) + c.up.x * 0.6, y: c.y + 0.68, z: c.z + f[1] * (box[1] + 0.12), dx: f[0], dy: c.loc.ty * Math.cos(c.yaw - c.loc.heading) - 0.045, dz: f[1], power: c.player ? 11 : 7, d: c.player ? -1 : d });
-        if (d < 45) lights.push({ x: c.x - f[0] * 2.9, y: c.y + 0.7, z: c.z - f[1] * 2.9, r: 7, color: brake ? [5, 0.12, 0.05] : [1.3, 0.03, 0.015], d: d + 22 });
+        if (d < 45) lights.push({ x: c.x - f[0] * 2.9, y: c.y + 0.7, z: c.z - f[1] * 2.9, r: 7, color: brake ? [2.1, 0.05, 0.02] : [0.9, 0.02, 0.01], d: d + 22 });
       } else if (brake && d < 60) for (const s of [1, -1]) {
         const p = at(s * box[2] * 0.68, 0.72, box[0] + 0.03);
         extra.push({ x: p[0], y: p[1], z: p[2], s: 0.6, c: [1, 0.05, 0.025], a: 0.5 });

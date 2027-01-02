@@ -214,7 +214,7 @@ nav.row button { padding-inline: 26px; }
 .h-warn.show { opacity: 1; animation: blink 0.28s steps(2) infinite; }
 .h-wrong { top: 36%; bottom: auto; background: var(--hot); color: var(--ink); text-shadow: none; font-size: calc(62 * var(--u)); }
 .h-wrong.show { opacity: 1; }
-#hints { position: absolute; left: 50%; bottom: 31%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: min(900px, 92vw); transition: opacity 0.8s; }
+#hints { position: absolute; left: 50%; top: 20px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; width: min(620px, 52vw); font-size: 15px; transition: opacity 0.8s; }
 #hints div { display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 6px; background: #0b0d10c9; font-weight: 600; }
 #hints b { padding: 3px 11px; background: var(--paper); color: var(--ink); }
 #hints.bye { opacity: 0; }
