@@ -37,7 +37,7 @@ python3 -m http.server 8080
 ## Тесты и генераторы
 
 ```
-node --test racing/tests/sim.test.mjs       # физика, правила, полные гонки без графики
+node --test racing/tests/*.test.mjs         # физика, правила, полные гонки без графики
 python3 racing/tools/cars/build.py          # машины: numpy, scipy, scikit-image, trimesh, embreex, mapbox_earcut
 python3 racing/tools/audio/music.py         # музыка: numpy, scipy, ffmpeg
 python3 racing/tools/textures/fetch.py      # текстуры и небо с Poly Haven: opencv-python

@@ -110,27 +110,6 @@ test("a shield takes one hit, a wreck brings the car back", () => {
   assert.ok(c.wreck <= 0 && c.hull > 0);
 });
 
-for (const d of TRACKS) {
-  test(`${d.id}: twelve rivals finish three laps and fight`, () => {
-    const r = new Race({ track: tracks[d.id], rivals: 12, skill: 0.8, laps: 3, seed: 4 });
-    let worst = 0;
-    const ev = run(r, 330, () => {
-      for (const c of r.cars) {
-        assert.ok(Number.isFinite(c.x + c.y + c.z + c.yaw + c.vx), "finite");
-        worst = Math.max(worst, c.d - c.loc.wl, -c.d - c.loc.wr);
-      }
-    });
-    const done = r.cars.filter((c) => c.finished);
-    const n = (t) => ev.filter((e) => e.type === t).length;
-    const times = done.map((c) => c.time);
-    console.log(`  ${d.id}: ${done.length}/12 finished, ${Math.min(...times).toFixed(0)}-${Math.max(...times).toFixed(0)}s, best lap ${Math.min(...done.map((c) => c.best)).toFixed(1)}s, pickups ${n("pickup")}, fired ${n("fire")}, hurt ${n("hurt")}, wrecks ${n("wreck")}, crashes ${n("crash")}, respawns ${n("respawn")}, outside ${worst.toFixed(2)}`);
-    assert.equal(done.length, 12);
-    assert.ok(worst < 0.3, `left the road by ${worst}`);
-    assert.ok(n("pickup") > 40 && n("fire") > 25 && n("hurt") > 20);
-    assert.ok(n("respawn") < 60);
-  });
-}
-
 test("slipstream helps a car that follows, a close pass is rewarded", () => {
   const r = new Race({ track: tracks.canyon, rivals: 12, skill: 0.7, laps: 2, seed: 8 });
   let best = 0;
