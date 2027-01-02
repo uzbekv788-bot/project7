@@ -104,7 +104,7 @@ vec3 lit(vec3 P, vec3 N, vec3 V, vec3 diff, vec3 f0, float rough, float ao){
   float a = max(rough*rough, .004);
   vec3 g = gridLight(P);
   vec3 c = diff*irradiance(N)*ao*gAmb;
-  c += diff*g*mix(.30,1.,sat(N.y*.6+.4))*ao;
+  c += diff*g*mix(.55,1.,sat(N.y*.6+.4))*ao;
   brdf(normalize(vec3(.12,1.,.08)), g*.35, N, V, vec3(0), f0, max(a,.05), c);
   if (uSunColor.r+uSunColor.g+uSunColor.b > 0. && dot(N,uSunDir) > 0.) brdf(uSunDir, uSunColor*sunShadow(P,N), N, V, diff, f0, max(a,.01), c);
   for (int i=0;i<${NPL};i++){

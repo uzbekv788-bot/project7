@@ -98,11 +98,28 @@ export class Race {
     this.acc = Math.min(this.acc + time, 0.12);
     while (this.acc >= DT) {
       this.acc -= DT;
+      for (const c of this.cars) {
+        c.ox = c.x;
+        c.oy = c.y;
+        c.oz = c.z;
+        c.oyaw = c.yaw;
+      }
       this.#tick(DT);
     }
     const e = this.events;
     this.events = [];
     return e;
+  }
+
+  /** Smooth pose between two fixed steps, for drawing at any frame rate. */
+  pose(c, out = {}) {
+    const t = this.acc / DT;
+    const far = c.ox == null || Math.hypot(c.x - c.ox, c.z - c.oz) > 4;
+    out.x = far ? c.x : lerp(c.ox, c.x, t);
+    out.y = far ? c.y : lerp(c.oy, c.y, t);
+    out.z = far ? c.z : lerp(c.oz, c.z, t);
+    out.yaw = far ? c.yaw : c.oyaw + Math.atan2(Math.sin(c.yaw - c.oyaw), Math.cos(c.yaw - c.oyaw)) * t;
+    return out;
   }
 
   #tick(dt) {

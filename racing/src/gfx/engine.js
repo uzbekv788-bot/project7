@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { NPL, NSPOT, U } from "./glsl.js";
-import { depthCards, depthOnly, pending, sky, tex } from "./materials.js";
+import { depthCards, depthOnly, halos, pending, sky, tex } from "./materials.js";
 import { Post } from "./post.js";
 import { SUN_U, THEMES } from "./themes.js";
 
@@ -94,6 +94,10 @@ export class Engine {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(10, 40, 24), m);
     ball.frustumCulled = false;
     this.skyScene.add(ball);
+
+    if (this.halo) this.fx.remove(this.halo);
+    this.halo = T.halo && world.lamps?.length ? halos(world.lamps, { size: T.halo[0], gain: T.halo[1] }) : null;
+    if (this.halo) this.fx.add(this.halo);
 
     U.uFog.value.set(...T.fog, T.density);
     U.uFogSun.value.set(...T.fogSun);

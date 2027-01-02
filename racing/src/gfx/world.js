@@ -75,6 +75,16 @@ export class World {
     this.occTex = this.grid.occlusion();
   }
 
+  dispose() {
+    for (const q of [this.scene, this.roadScene]) q.traverse((m) => {
+      m.geometry?.dispose();
+      m.material?.dispose();
+    });
+    this.atlas.tex.dispose();
+    this.gridTex.dispose();
+    this.occTex.dispose();
+  }
+
   head(i) {
     return Math.atan2(this.t.tx[i], this.t.tz[i]);
   }
@@ -286,7 +296,7 @@ export class World {
     }
   }
 
-  building(mat, x, z, h, sx, sz, H, { floor = 3.4, win = 2.6, style = 1, tint = flat("#9a9690"), base = 0, seed = this.r() * 50, crown = null, roof = true } = {}) {
+  building(mat, x, z, h, sx, sz, H, { floor = 3.4, win = 2.6, style = 1, tint = flat("#9a9690"), base = 0, seed = this.r.int(900), crown = null, roof = true } = {}) {
     const { b, m, r } = this;
     b.box(mat, x, base, z, sx, H, sz, h, tint, { aux: [seed, floor, win, style] });
     if (roof) {
@@ -819,7 +829,7 @@ export class World {
       if (!this.free(p[0], p[2], h, sx + 2, sz + 2, 7)) continue;
       const y = this.heightAt(p[0], p[2]);
       if (y < 0) continue;
-      b.box(house, p[0], y - 4, p[2], sx, H + 4, sz, h, flat(r.pick(["#efe6d6", "#e9d2b4", "#f4f1ea", "#d9b79a", "#cfd8dc"])), { aux: [r() * 40, 3.1, r.range(2.4, 3.2), 1], top: false });
+      b.box(house, p[0], y - 4, p[2], sx, H + 4, sz, h, flat(r.pick(["#efe6d6", "#e9d2b4", "#f4f1ea", "#d9b79a", "#cfd8dc"])), { aux: [r.int(900), 3.1, r.range(2.4, 3.2), 1], top: false });
       const [c, q] = [Math.cos(h), Math.sin(h)];
       const V = (a, v, e) => [p[0] + c * a + q * e, y + v, p[2] - q * a + c * e];
       const [A, E] = [sx / 2 + 0.6, sz / 2 + 0.6];

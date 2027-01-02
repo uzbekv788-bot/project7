@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Разряд</title>
+    <meta name="claude:search" content="«Разряд»: оригинальная игра в жанре аркадных боевых гонок на русском языке, играется прямо в браузере. Игрок гоняет на вымышленных машинах по ночному городу, дождливому порту, каньону и горному серпантину, подбирает бонусы, сбивает соперников и проходит карьеру из пяти ночей. Реалистичная трёхмерная картинка с мокрым асфальтом, есть игра вдвоём на одном экране, клавиатура, геймпад и сенсорное управление." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <link rel="stylesheet" href="src/fonts.css" />
+    <link rel="stylesheet" href="src/style.css" />
+    <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.min.js" } }</script>
+  </head>
+  <body>
+    <canvas id="view" aria-label="Игра"></canvas>
+    <div id="hud"></div>
+    <div id="touch">
+      <div class="steer"><i></i></div>
+      <button data-t="pause" aria-label="Пауза" class="t-pause"><svg viewBox="0 0 24 24"><path d="M7 4v16M17 4v16" /></svg></button>
+      <div class="pads">
+        <button data-t="next" aria-label="Сменить бонус">Слот</button><button data-t="back" aria-label="Бонус назад">Назад</button><button data-t="fire" class="fire" aria-label="Бонус вперёд">Бонус</button>
+        <button data-t="brake" aria-label="Тормоз">Тормоз</button><button data-t="drift" aria-label="Занос">Занос</button><button data-t="boost" class="boost" aria-label="Контур">Контур</button>
+      </div>
+    </div>
+    <main id="menu" class="menu"></main>
+    <div id="load" class="on" role="status"><b>Разряд</b><p>Загружаю город</p><i></i></div>
+    <noscript>Для игры нужен JavaScript.</noscript>
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>
