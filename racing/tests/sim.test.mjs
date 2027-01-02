@@ -131,6 +131,14 @@ for (const d of TRACKS) {
   });
 }
 
+test("slipstream helps a car that follows, a close pass is rewarded", () => {
+  const r = new Race({ track: tracks.canyon, rivals: 12, skill: 0.7, laps: 2, seed: 8 });
+  let best = 0;
+  const ev = run(r, 60, () => r.cars.forEach((c) => (best = Math.max(best, c.draft))));
+  assert.ok(best > 0.5, `draft ${best}`);
+  assert.ok(ev.some((e) => e.type === "graze"));
+});
+
 test("modes end: elimination, hunt, trial, duel", () => {
   const t = tracks.port;
   const auto = (o) => {

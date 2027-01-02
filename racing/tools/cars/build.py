@@ -1,9 +1,10 @@
-"""Build cars into assets/cars/*.car.  python build.py [names] [--preview]
+"""Build cars into assets/cars/*.json.  python build.py [names] [--preview]
 
-File layout: uint32 header length, JSON header, then raw arrays (see `pack`). Axes are converted to the
+Each file is one base64 string, a type every web host serves. Inside: uint32 header length, JSON header, raw arrays (see `pack`). Axes are converted to the
 game's: x left, y up, z forward. --preview writes only the .npz used by preview.py.
 """
 
+import base64
 import json
 import os
 import struct
@@ -88,8 +89,8 @@ def pack(path, parts, meta):
         head["parts"][name] = e
     h = json.dumps(head, separators=(",", ":")).encode()
     h += b" " * (-(len(h) + 4) % 4)
-    with open(path, "wb") as fh:
-        fh.write(struct.pack("<I", len(h)) + h + bytes(blob))
+    with open(path, "w") as fh:
+        fh.write('"' + base64.b64encode(struct.pack("<I", len(h)) + h + bytes(blob)).decode() + '"\n')
 
 
 def main():
@@ -149,8 +150,8 @@ def main():
             out[w] = (*q, np.where(r > 0.95 * r.max(), 1, 1 - 0.75 * depth))
         os.makedirs(OUT, exist_ok=True)
         box = [float(v[:, 0].min()), float(v[:, 0].max()), float(np.abs(v[:, 1]).max()), float(v[:, 2].max())]
-        pack(os.path.join(OUT, f"{name}.car"), out, dict(name=name, hubs=hubs, radius=list(c.rw), width=list(c.tw), box=box))
-        print(name, {k: len(p[3]) for k, p in out.items() if k[0] in "bg"}, os.path.getsize(os.path.join(OUT, f"{name}.car")) // 1024, "KB", f"{time.time() - t:.1f}s", flush=True)
+        pack(os.path.join(OUT, f"{name}.json"), out, dict(name=name, hubs=hubs, radius=list(c.rw), width=list(c.tw), box=box))
+        print(name, {k: len(p[3]) for k, p in out.items() if k[0] in "bg"}, os.path.getsize(os.path.join(OUT, f"{name}.json")) // 1024, "KB", f"{time.time() - t:.1f}s", flush=True)
 
 
 if __name__ == "__main__":

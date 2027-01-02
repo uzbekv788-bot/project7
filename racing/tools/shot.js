@@ -50,5 +50,18 @@ e.setLights([], [{ x: c.x + hd[0] * 2, y: c.y + 0.65, z: c.z + hd[1] * 2, dx: hd
 const focus = new THREE.Vector3(c.x, c.y + 1.1, c.z);
 await e.prepare(focus);
 for (let i = 0; i < 2; i++) e.render([{ camera: cam, focus }], 0.016);
+// Move the camera along the lap without the cars: used by the audit sheets
+window.at = (u, h = 2.2) => {
+  const q = track.point(u * track.length, 1, 0, {});
+  const a = track.at(u * track.length + 40, {});
+  const b = track.point(u * track.length + 40, 0, 1.5, {});
+  cam.position.set(q.x, q.y + h, q.z);
+  cam.lookAt(b.x, b.y + 1.2, b.z);
+  const f = new THREE.Vector3(q.x, q.y + 1.2, q.z);
+  e.setLights([], [{ x: q.x, y: q.y + 0.65, z: q.z, dx: Math.sin(a.heading), dy: -0.05, dz: Math.cos(a.heading), power: 9 }]);
+  e.probeAll(f);
+  delete cam.userData.prevVP;
+  e.render([{ camera: cam, focus: f }], 0.016);
+};
 window.info = { build: Math.round(t1 - t0), calls: e.r.info.render.calls, tris: e.r.info.render.triangles, world: world.stats.tris, meshes: world.stats.meshes.length, programs: e.r.info.programs.length };
 window.ready = true;

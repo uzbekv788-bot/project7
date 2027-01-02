@@ -32,6 +32,7 @@ export class CarSim {
     this.wreck = 0;
     this.ghost = 0;
     this.spin = 0;
+    this.draft = 0;
   }
 
   /** Put the car on the road, pointing along it. */
@@ -121,6 +122,11 @@ export class CarSim {
       top *= 1.2 + 0.07 * this.boostPower;
       this.boosting = true;
     }
+    if (this.draft > 0) {
+      // Less air to push behind another car
+      top *= 1 + 0.055 * this.draft;
+      push = Math.max(push, 2.4 * this.draft);
+    }
     if (this.slow > 0) top *= 0.5;
     let a = 0;
     const speedF = Math.abs(vF);
@@ -160,7 +166,7 @@ export class CarSim {
       yawT *= 1 - into * smooth(wide * 0.55, wide, Math.abs(slip));
       // Off the wheel, the tail settles by itself.
       yawT += slip * (1 - Math.abs(this.steer)) * 1.5;
-      hold = grip * (input.handbrake ? 0.60 : 0.86);
+      hold = grip * (input.handbrake ? 1.06 : 0.98); // a held slide turns tighter than grip alone
     } else {
       const understeer = input.throttle > 0.9 && input.brake === 0 ? 0.97 : 1.05;
       yawT = this.steer * Math.min(vr * 0.24, (grip * understeer) / vr);

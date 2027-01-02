@@ -234,6 +234,7 @@ export class Audio {
       case "land": return mine(c) && this.shot("land", { gain: sat(e.force / 9) });
       case "lap": return mine(c) && this.ui("lap");
       case "gate": return mine(c) && this.ui("lap");
+      case "graze":
       case "thread": return mine(c) && this.ui("merge");
       case "out": return this.ui(mine(c) ? "empty" : "count");
       case "finish": return mine(c) && this.ui(e.place === 1 ? "win" : "lap");

@@ -175,6 +175,7 @@ export class Race {
       if (c.landed > 3) this.emit("land", { car: c, force: c.landed });
     }
     for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) this.#touch(live[i], live[j]);
+    if (this.ticks % 6 === 0) for (const c of live) this.#air(c, live, dt * 6);
     if (this.state === "count") return;
     this.items.step(dt);
     for (const c of live) this.#lap(c);
@@ -183,9 +184,34 @@ export class Race {
     this.#rules(dt);
   }
 
+  /** Slipstream behind a car, and a reward for passing within a hand's breadth. */
+  #air(c, live, dt) {
+    let d = 0;
+    c.close ??= new Map();
+    for (const o of live) {
+      if (o === c || o.wreck > 0 || c.wreck > 0) continue;
+      const g = this.track.gap(c.s, o.s);
+      const side = Math.abs(o.d - c.d);
+      if (g > 4.5 && g < 26 && side < 1.5 && c.vF > 30) d = Math.max(d, (1 - side / 1.5) * (1 - (g - 4.5) / 24));
+      // Remember how close the cars came while side by side
+      if (Math.abs(g) < 4 && c.vF - o.vF > 5 && c.vF > 28) c.close.set(o, Math.min(c.close.get(o) ?? 9, side));
+      else if (c.close.has(o)) {
+        const m = c.close.get(o);
+        c.close.delete(o);
+        if (g < -3 && m < 2.75 && !(c.bumped > this.time - 1)) {
+          c.energy = Math.min(100, c.energy + 9);
+          c.score += 15;
+          this.emit("graze", { car: c, other: o });
+        }
+      }
+    }
+    c.draft = lerp(c.draft, sat(d * 1.6), 1 - Math.exp(-dt * 3));
+  }
+
   #touch(a, b) {
     const v = collideCars(a, b);
     if (v < 1.5) return;
+    a.bumped = b.bumped = this.time;
     this.emit("crash", { car: a, other: b, force: v, at: a.hitPoint });
     if (v < 7) return;
     // The heavier and the faster one comes out better.

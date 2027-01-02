@@ -335,7 +335,7 @@ export class World {
     }
     this.deck();
     this.tunnel(tun, { color: "#dfe8ff" });
-    for (let i = 4; i < t.n; i += 16) if (!tun(i)) this.lamp(i, (i / 16) % 2 ? 1 : -1, { color: i % 48 < 16 ? "#ffe2b8" : "#e4ecff", power: 2.1, h: 9.5 });
+    for (let i = 4, k = 0; i < t.n; i += 14, k++) if (!tun(i)) this.lamp(i, k % 2 ? 1 : -1, { color: k % 3 ? "#e4ecff" : "#ffe2b8", power: 2.1, h: 9.5 });
 
     // Street walls of buildings
     const tints = ["#8d8a86", "#6e7480", "#a79c8d", "#565b66", "#8a7468", "#7e8a94"];
@@ -382,6 +382,16 @@ export class World {
         if (r() < 0.5) this.board("tall" + r.int(6), p[0] + f[0] * (sz / 2 + 0.9) + c[0] * (sx / 2 - 0.6), 6, p[2] + f[1] * (sz / 2 + 0.9) + c[1] * (sx / 2 - 0.6), 1.7, h + Math.PI / 2, 3, { flicker: r() < 0.3 ? 3 : 0 });
         if (H > 30 && r() < 0.35) this.board("ad" + r.int(6), p[0] + f[0] * (sz / 2 + 0.3), r.range(10, 16), p[2] + f[1] * (sz / 2 + 0.3), Math.min(sx * 0.7, 20), h, 2.0);
       }
+    }
+    // Street trees under the lamps
+    const P = plants();
+    for (const s of [1, -1]) for (let i = 5; i < t.n; i += 9) {
+      if (!low(i) || tun(i) || r() < 0.25) continue;
+      const p = at(t, i, s * ((s > 0 ? t.wl[i] : t.wr[i]) + 3.4));
+      if (this.map.clear(p[0], p[2]) < 2.4) continue;
+      const q = r.range(5.5, 8.5);
+      this.card(P, [2, 3], p[0], 0.1, p[2], q, { sway: 0.5, tint: [0.8, 0.95, 0.75, 0] });
+      b.box(m.concrete, p[0], 0.1, p[2], 1.3, 0.35, 1.3, this.head(i), flat("#8a8d94"));
     }
     // Blocks behind, out to the horizon
     for (let n = 0; n < 420; n++) {
@@ -445,7 +455,7 @@ export class World {
     }
     this.deck({ pillars: true });
     this.tunnel(tun, { color: "#ffb45e" });
-    for (let i = 6; i < t.n; i += 17) if (!tun(i)) this.lamp(i, (i / 17) % 2 ? 1 : -1, { color: "#ffae52", power: 2.5, h: 10.5, reach: 23 });
+    for (let i = 6, k = 0; i < t.n; i += 13, k++) if (!tun(i)) this.lamp(i, k % 2 ? 1 : -1, { color: "#ffae52", power: 2.5, h: 10.5, reach: 23 });
 
     const cols = ["#a33a24", "#1f4f86", "#2d6b4a", "#c9821f", "#8d9196", "#6b2233", "#31383f", "#b8b2a2", "#0f6d78"].map((c) => flat(c, 0.75));
     for (const s of [1, -1]) {
@@ -457,7 +467,7 @@ export class World {
           const h = this.head(i);
           if (p[0] < QX - 14 || !this.free(p[0], p[2], h, 2.6, 12.4, 2.3)) continue;
           const n = 1 + r.int(3) + row;
-          for (let k = 0; k < n; k++) if (k === 0 || r() < 0.9) this.container(p[0] + r.range(-0.1, 0.1), 0 + k * 2.6, p[2], h, r.pick(cols));
+          for (let k = 0; k < n && (k === 0 || r() < 0.9); k++) this.container(p[0] + r.range(-0.1, 0.1), k * 2.6, p[2], h, r.pick(cols));
         }
       }
     }
@@ -670,7 +680,7 @@ export class World {
     }, { cell: 5.5, pad: 420 });
     for (const s of [1, -1]) this.guardrail(s, (i) => !tun(i) && side(i, s) < 0.58);
     for (const s of [1, -1]) this.jersey(s, (i) => !tun(i) && side(i, s) >= 0.58, flat("#b08a68"));
-    this.tunnel(tun, { color: "#ffb35a", tint: flat("#a4714e"), power: 13 });
+    this.tunnel(tun, { color: "#ffdcb4", tint: flat("#a89078"), power: 9 });
     this.#mountainOver(mat, tun, 30);
     const P = plants();
     for (let k = 0; k < 2600; k++) {
@@ -684,15 +694,16 @@ export class World {
       const q = r();
       if (q < 0.10 && slope < 0.5) this.card(P, 4, p[0], y - 0.2, p[2], r.range(5, 8.5), { sway: 0.2, tint: [1.1, 1.0, 0.85, 0] });
       else if (q < 0.55 && slope < 0.7) this.card(P, q < 0.3 ? 5 : 7, p[0], y - 0.15, p[2], r.range(1.0, 2.5), { tint: [1.25, 1.02, 0.62, 0] });
-      else this.boulder(mat, p[0], y - 0.3, p[2], r() < 0.08 ? r.range(2.2, 5) : r.range(0.3, 1.3), r.int(5));
+      else if (slope < 0.55) this.boulder(mat, p[0], y - 0.3, p[2], r() < 0.08 ? r.range(2.2, 5) : r.range(0.3, 1.3), r.int(5));
     }
     // Mine headframe and sheds by the start
     const shed = surface("iron", { scale: 0.35, bump: 1.4, rough: 1, gray: 0.3, lift: 1.3 });
-    for (const [f, s, d, sx, sz, H] of [[0.985, 1, 30, 16, 26, 8], [0.03, -1, 34, 22, 14, 7], [0.055, 1, 32, 12, 18, 9]]) {
+    for (const [f, s, d, sx, sz, H] of [[0.985, 1, 30, 16, 26, 8], [0.03, -1, 34, 22, 14, 7], [0.055, 1, 32, 12, 18, 9], [0.99, -1, 30, 14, 24, 8], [0.01, -1, 62, 20, 12, 7], [0.045, -1, 30, 12, 20, 6], [0.35, 1, 36, 14, 18, 7], [0.36, -1, 34, 12, 16, 6], [0.58, 1, 40, 16, 12, 7], [0.80, -1, 36, 12, 20, 8]]) {
       const i = Math.floor(f * t.n);
       const p = at(t, i, s * (t.wl[i] + d));
       const y = this.heightAt(p[0], p[2]);
       const h = this.head(i);
+      if ([-1, 1].some((a) => Math.abs(this.heightAt(p[0] + a * 11, p[2] + a * 9) - y) > 4 || Math.abs(this.heightAt(p[0] + a * 11, p[2] - a * 9) - y) > 4)) continue;
       b.box(shed, p[0], y - 3, p[2], sx, H + 3, sz, h, flat("#b98a62"));
       b.box(shed, p[0], y + H, p[2], sx + 1.4, 0.3, sz + 1.4, h, flat("#8a5a3c"));
     }
@@ -809,12 +820,14 @@ export class World {
       const y = this.heightAt(p[0], p[2]);
       if (y < -2.5) continue;
       const slope = Math.hypot(this.heightAt(p[0] + 3, p[2]) - y, this.heightAt(p[0], p[2] + 3) - y) / 3;
+      const view = p[0] < -6 && p[2] > -260 && p[2] < 340; // keep the sea in sight along the straight
       const grove = noise.fbm(p[0] * 0.012, p[2] * 0.012, 2);
       const q = r();
+      if (view && q < 0.72) continue;
       if (c > 5 && slope < 1.1 && grove > 0.42 && q < 0.62) this.card(P, [0, 1], p[0], y - 0.4, p[2], r.range(9, 19), { tint: r.pick(greens), sway: 0.8 });
       else if (c > 5 && slope < 0.7 && q < 0.72) this.card(P, [2, 3], p[0], y - 0.3, p[2], r.range(6, 10), { tint: r.pick(greens), sway: 0.5 });
       else if (slope < 0.9 && q < 0.93) this.card(P, r() < 0.7 ? 5 : 7, p[0], y - 0.15, p[2], r.range(1, 2.6), { tint: r.pick(greens) });
-      else this.boulder(mat, p[0], y - 0.4, p[2], r() < 0.12 ? r.range(1.6, 3.6) : r.range(0.3, 1.1), r.int(5));
+      else if (slope < 0.6) this.boulder(mat, p[0], y - 0.4, p[2], r() < 0.12 ? r.range(1.6, 3.6) : r.range(0.3, 1.1), r.int(5));
     }
     // Village by the start and a lighthouse
     const house = facade({ wall: "plaster", litShare: 0.22, glow: 0.9 });

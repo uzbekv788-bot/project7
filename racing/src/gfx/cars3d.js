@@ -4,15 +4,19 @@ import { carGlass, carPaint, carUniforms, pending } from "./materials.js";
 
 const models = new Map();
 
-/** Read a .car file made by tools/cars/build.py. */
+/** Read a car made by tools/cars/build.py: a base64 string holding a header and raw arrays. */
 export function loadCar(id) {
   if (models.has(id)) return models.get(id);
-  const p = fetch(`assets/cars/${id}.car`)
+  const p = fetch(`assets/cars/${id}.json`)
     .then((r) => {
       if (!r.ok) throw new Error(`car ${id}: ${r.status}`);
-      return r.arrayBuffer();
+      return r.json();
     })
-    .then((buf) => {
+    .then((text) => {
+      const raw = atob(text);
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      const buf = bytes.buffer;
       const n = new DataView(buf).getUint32(0, true);
       const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
       const base = 4 + n;

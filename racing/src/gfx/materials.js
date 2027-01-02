@@ -242,7 +242,7 @@ export function road(name, { tint = [1, 1, 1], lines = [0.85, 0.85, 0.82], lanes
       vec2 uv = vP.xz*uScl, uw = vP.xz;
       float q = fbm(uw*.06), q1 = vn(uw*.9), q3 = vn(vec2(s*.035, d*.5+40.));
       vec3 c = mix(texture(tC,uv).rgb, texture(tC,uv*.31+.2).rgb, .4); vec4 t = mix(texture(tN,uv), texture(tN,uv*.31+.2), .3);
-      float patchy = smoothstep(.60,.66,vn(vec2(floor(s*.06)*3.7, floor(d*.28)*1.9)))*.8+smoothstep(.55,.75,q)*.5;
+      float patchy = smoothstep(.74,.78,vn(vec2(floor(s*.06)*3.7, floor(d*.28)*1.9)))*.8+smoothstep(.55,.75,q)*.5;
       c = mix(c, texture(tC2,uv*.9).rgb, sat(patchy)*.5); t = mix(t, texture(tN2,uv*.9), sat(patchy)*.5);
       c *= uTint*mix(.72,1.12,q)*mix(.9,1.06,q1);
       // Rubber laid down along the racing line
@@ -272,7 +272,7 @@ export function road(name, { tint = [1, 1, 1], lines = [0.85, 0.85, 0.82], lanes
       vec3 Nw = N0;
       if (uRain > 0.) for (int k=0;k<2;k++){ vec2 rp = uw*(2.1+float(k)*1.3), ri = floor(rp), rf = fract(rp)-.5; vec2 o = h22(ri+float(k)*19.); float ph = fract(uTime*(1.1+o.x*.5)+o.y); vec2 rr = rf-(o-.5)*.5; float rd = length(rr), w = sin((rd-ph*.5)*55.)*exp(-abs(rd-ph*.5)*26.)*(1.-ph); Nw.xz += rr/(rd+.01)*w*.10*uRain; }
       N = normalize(mix(mix(N,N0,film*.55), normalize(Nw), pud));
-      vec3 f0 = vec3(mix(.04,.028,pud)), R = reflect(-V, normalize(mix(N0,N,mix(.35,1.,pud)*.6))); R.y = abs(R.y);
+      vec3 f0 = vec3(mix(mix(.016,.04,uWet),.028,pud)), R = reflect(-V, normalize(mix(N0,N,mix(.35,1.,pud)*.6))); R.y = abs(R.y);
       vec3 o = lit(vP, N, V, c, f0, max(rough,.09), 1.);
       vec3 env = textureLod(uEnv, R, sqrt(rough)*uEnvMip*.9).rgb; vec2 ab = envAB(rough, sat(dot(N,V)));
       if (uSsr > .5 && rough < .6) { vec4 h = march(vP, normalize(R), rough); env = mix(env, h.rgb, h.a); }
@@ -292,8 +292,8 @@ export function sky(map, { dir }) {
     varying vec3 vD; uniform sampler2D tC; uniform vec4 uSky; uniform vec3 uTintA, uTintB; uniform float uStars;
     vec3 skyColor(vec3 d){
       float u = atan(d.x,d.z)/(2.*PI)+.5+uSky.y, v = acos(clamp(d.y,-1.,1.))/PI/(1126./2048.);
-      vec3 c = texture(tC, vec2(fract(u), 1.-min(v,.905))).rgb; c = pow(c,vec3(2.2)); c = c/max(1.-c,.004);
-      float l = dot(c,vec3(.3,.5,.2)); c = mix(vec3(l),c,uSky.z)*uSky.x*uTintA;
+      vec3 c = texture(tC, vec2(fract(u), 1.-min(v,.905))).rgb; c = pow(c,vec3(2.2)); c = c/max(1.-c,.06);
+      float l = dot(c,vec3(.3,.5,.2)); c = mix(c, vec3(l)*vec3(1.05,1.,.9), smoothstep(3.,9.,l)); c = mix(vec3(l),c,uSky.z)*uSky.x*uTintA;
       c += uTintB*exp(-max(d.y,0.)*6.)*(.55+.45*vn(vec2(atan(d.x,d.z)*5.,1.)));
       return c; }
     void main(){
@@ -301,6 +301,7 @@ export function sky(map, { dir }) {
       if (uStars > 0. && d.y > .02) { vec3 q = d*260.; vec2 g = vec2(atan(d.x,d.z)*170.,d.y*230.); vec2 i = floor(g); float h = h12(i); vec2 o = fract(g)-.5; c += uStars*step(.985,h)*smoothstep(.22,.0,length(o))*(.4+.6*h12(i+3.))*smoothstep(.02,.3,d.y); }
       vec3 f = uFog.rgb+uFogSun.rgb*pow(sat(dot(d,uSunDir)*.5+.5),uFogSun.w);
       c = mix(c, f, exp(-max(d.y+.005,0.)*uSky.w)*step(.001,uSky.w));
+      float sd = dot(d, uSunDir); if (uSunColor.r > 0.) c += uSunColor*(smoothstep(.99982,.99990,sd)*9.+pow(sat(sd),2600.)*1.1+pow(sat(sd),190.)*.09);
       gl_FragColor = vec4(min(c,vec3(80.)),1.);
     }`,
   });

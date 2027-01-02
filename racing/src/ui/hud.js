@@ -168,6 +168,8 @@ export class Hud {
       case "wreck":
         if (e.by === me && e.car !== me) this.say(`${nm(e.car)} разбит, +250`, "hit");
         return e.car === me && this.shout("Авария", "bad", 1500);
+      case "graze":
+        return e.car === me && this.say("Впритирку: +9 в Контур", "good");
       case "thread":
         return e.car === me && this.say("Точно в проём!", "good");
       case "lap":

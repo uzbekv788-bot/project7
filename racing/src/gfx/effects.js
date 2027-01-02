@@ -570,6 +570,11 @@ export class Effects {
         }
         if (d < 60) lights.push({ x: c.x - f[0] * 3, y: c.y + 0.6, z: c.z - f[1] * 3, r: 10, color: col.map((v) => v * 6), d: d + 4 });
       }
+      // Air pulled along in a slipstream
+      if (c.player && c.draft > 0.25 && Math.random() < c.draft * dt * 50) {
+        const p = at((Math.random() - 0.5) * 3.4, 0.5 + Math.random() * 1.3, 2 + Math.random() * 6);
+        this.light.add({ x: p[0], y: p[1], z: p[2], vx: c.vx * 0.25, vy: 0, vz: c.vz * 0.25, s: 0.022, c: [0.75, 0.88, 1], a: 0.5 * c.draft, life: 0.22, t: 0, r: 0, rv: 0, k: 1 });
+      }
       // Tyres: marks, smoke, spray, dust
       const wet = this.e.theme.wet;
       const speed = c.speed;

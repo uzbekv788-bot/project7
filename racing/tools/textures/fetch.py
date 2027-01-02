@@ -17,10 +17,10 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ass
 CACHE = os.environ.get("TEX_CACHE", "/tmp/tex")
 TEX = {
     "road": "clean_asphalt", "road2": "asphalt_02", "concrete": "concrete_wall_007", "slab": "concrete_floor_worn_001", "container": "container_side", "metal": "box_profile_metal_sheet",
-    "iron": "corrugated_iron_02", "redrock": "cliff_side", "rock": "rock_face_03", "greyrock": "marble_cliff_05", "sand": "sandy_gravel_02", "soil": "red_laterite_soil_stones", "grass": "aerial_grass_rock",
+    "iron": "corrugated_iron_02", "redrock": "cliff_side", "greyrock": "marble_cliff_05", "sand": "sandy_gravel_02", "soil": "red_laterite_soil_stones", "grass": "aerial_grass_rock",
     "forest": "forrest_ground_01", "paving": "rectangular_paving", "brick": "factory_brick", "plaster": "white_plaster_02",
 }
-SKY = {"port": "kloppenheim_07_puresky", "city": "belfast_sunset_puresky", "canyon": "wasteland_clouds_puresky", "coast": "evening_road_01_puresky", "garage": "kloofendal_overcast_puresky"}
+SKY = {"port": "kloppenheim_07_puresky", "city": "belfast_sunset_puresky", "canyon": "wasteland_clouds_puresky", "coast": "evening_road_01_puresky"}
 
 
 # The API asks every client to name itself: https://github.com/Poly-Haven/Public-API
