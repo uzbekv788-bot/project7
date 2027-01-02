@@ -234,6 +234,8 @@ class Song:
         out = np.tanh(out * drive) / np.tanh(drive)
         out *= 0.93 / np.abs(out).max()
         os.makedirs(OUT, exist_ok=True)
+        # A little extra at the end lets the player choose a loop window clear of MP3 padding
+        out = np.concatenate([out, out[:, : int(0.35 * SR)]], 1)
         pcm = (np.clip(out.T, -1, 1) * 32767).astype("<i2").tobytes()
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "s16le", "-ar", str(SR), "-ac", "2", "-i", "-", "-b:a", "128k", f"{OUT}/{name}.mp3"], input=pcm, check=True)
         print(name, f"{s.n / SR:.0f}s", "rms", round(float(np.sqrt((out**2).mean())), 3), flush=True)

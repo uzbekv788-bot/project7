@@ -36,6 +36,13 @@ class App {
   }
 
   async start() {
+    this.#progress();
+    $("view").addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      this.manual = true;
+      $("load").className = "on";
+      $("load").innerHTML = "<b>Видеокарта сбросилась</b><p>Прогресс сохранён. Обнови страницу, чтобы продолжить.</p>";
+    });
     try {
       await this.#world("city", false);
       await this.showCar(save.car);
@@ -53,7 +60,26 @@ class App {
   #loading(on, title = "", sub = "") {
     const l = $("load");
     l.className = on ? "on" : "";
-    if (on) l.innerHTML = `<b>${title}</b><p>${sub}</p><i></i>`;
+    if (!on) return;
+    l.innerHTML = `<b>${title}</b><p>${sub}</p><i><u></u></i>`;
+    this.#progress();
+  }
+
+  /** The bar follows files that have really arrived. */
+  #progress() {
+    const bar = $("load").querySelector("u");
+    const seen = new Set();
+    let done = 0;
+    const tick = () => {
+      if (!bar?.isConnected || !$("load").classList.contains("on")) return;
+      for (const p of pending) if (!seen.has(p)) {
+        seen.add(p);
+        p.then(() => done++);
+      }
+      bar.style.width = `${Math.round((100 * done) / Math.max(seen.size, 6))}%`;
+      setTimeout(tick, 90);
+    };
+    tick();
   }
 
   async #world(id, reverse) {
@@ -187,6 +213,7 @@ class App {
       this.paused = false;
       this.input.grab = true;
       this.audio.startRace(s.race, TRACK[track].theme);
+      this.#hints();
       $("touch").classList.toggle("on", this.input.touch.on);
     } catch (e) {
       console.error(e);
@@ -194,6 +221,23 @@ class App {
     }
     this.#loading(false);
     this.last = performance.now();
+  }
+
+  /** Controls, shown over the first two races. */
+  #hints() {
+    $("hints")?.remove();
+    save.seen.races = (save.seen.races ?? 0) + 1;
+    store();
+    if (save.seen.races > 2) return;
+    const t = this.input.touch.on;
+    const pad = this.input.pads?.length;
+    const list = t ? [["Слева", "руль"], ["Занос", "копит Контур"], ["Контур", "рывок"], ["Бонус", "удар вперёд"]] : pad ? [["RT", "газ"], ["B", "занос, копит Контур"], ["A", "Контур, рывок"], ["X", "бонус вперёд"], ["Y", "бонус назад"]] : [["W A S D", "газ и руль"], ["Пробел", "занос, копит Контур"], ["Shift", "Контур, рывок"], ["E", "бонус вперёд"], ["Q", "бонус назад"]];
+    const d = document.createElement("div");
+    d.id = "hints";
+    d.innerHTML = list.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join("");
+    $("hud").append(d);
+    setTimeout(() => d.classList.add("bye"), 13000);
+    setTimeout(() => d.remove(), 14000);
   }
 
   #end(race) {

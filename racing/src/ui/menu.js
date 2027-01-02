@@ -214,7 +214,7 @@ export class Menu {
         <em>${lock ? (boss && !shut ? `Нужно 6 разрядов этой ночи, есть ${got}` : "Закрыто") : boss ? (save.won.includes(e.prize) ? "Побеждён" : `Приз: ${CAR[e.prize].name}`) : `Максимум: ${goal}`}</em>${boss ? "" : stars(s)}</button>`;
     };
     return `${this.top("Карьера")}<div class="scroll"><div class="nights" role="tablist">${NIGHTS.map((q, k) => `<button role="tab" aria-selected="${k === i}" class="${k === i ? "on" : ""} ${have < q.need ? "shut" : ""}" data-do="night:${k}"><i>${k + 1}</i>${q.name}</button>`).join("")}</div>
-      <div class="night"><p>${shut ? `Откроется, когда наберёшь ${n.need} разрядов. Сейчас ${have}.` : n.text}</p><div class="evs">${n.events.map((e) => row(e)).join("")}${row(n.boss, true)}</div></div></div>`;
+      <div class="night"><button class="mycar" data-do="go:garage"><span>Твоя машина</span><b>${CAR[save.car].name}</b><em>Сменить</em></button><p>${shut ? `Откроется, когда наберёшь ${n.need} разрядов. Сейчас ${have}.` : n.text}</p><div class="evs">${n.events.map((e) => row(e)).join("")}${row(n.boss, true)}</div></div></div>`;
   }
 
   garage() {

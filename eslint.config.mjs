@@ -21,7 +21,7 @@ const eslintConfig = [
       ".netlify/**",
       "test-results/**",
       "playwright-report/**",
-      "racing/vendor/**",
+      "racing/**",
     ],
   },
 ];

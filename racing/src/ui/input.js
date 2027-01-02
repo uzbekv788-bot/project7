@@ -28,7 +28,13 @@ export class Input {
 
   /** Once per frame, before reading. */
   poll() {
-    const pads = [...(navigator.getGamepads?.() ?? [])].filter((p) => p?.connected && p.buttons.length >= 10);
+    let all = [];
+    try {
+      all = navigator.getGamepads?.() ?? [];
+    } catch {
+      /* Some frames forbid gamepads: keyboard and touch still work. */
+    }
+    const pads = [...all].filter((p) => p?.connected && p.buttons.length >= 10);
     this.pads = pads;
     pads.slice(0, 2).forEach((p, i) => {
       const prev = this.padPrev[i] ?? [];

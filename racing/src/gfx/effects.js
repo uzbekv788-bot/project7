@@ -175,6 +175,16 @@ export class Effects {
     this.T = {};
   }
 
+  /** Build every shader before the start, so that the first shield or barrier does not stutter. */
+  warm(cam) {
+    const hid = [...this.shields, ...this.wallMeshes, this.discs, this.solid.mesh, this.light.mesh, this.pick].filter((m) => !m.visible);
+    hid.forEach((m) => (m.visible = true));
+    this.e.r.setRenderTarget(this.e.post.hdr ?? null);
+    this.e.r.compile(this.e.fx, cam);
+    this.e.r.compile(this.e.under, cam);
+    hid.forEach((m) => (m.visible = false));
+  }
+
   dispose() {
     this.e.fx.remove(this.all);
     this.e.under.remove(this.skids.mesh, this.discs);
@@ -333,7 +343,7 @@ export class Effects {
   }
 
   blast(x, y, z, color, size = 1, carry = [0, 0]) {
-    this.flash(x, y + 1, z, color.map((c) => c * 26 * size), 16 + 10 * size, 0.35);
+    this.flash(x, y + 1, z, color.map((c) => c * (this.e.theme.sun ? 11 : 26) * size), 16 + 10 * size, 0.35);
     this.glow(x, y + 0.8, z, { s: 3.4 * size, s1: 6 * size, c: color, a: 2.4, life: 0.22 });
     for (let i = 0; i < 13 * size * this.k; i++) {
       const a = Math.random() * 6.283;

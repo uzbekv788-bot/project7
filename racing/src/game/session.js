@@ -40,6 +40,7 @@ export class Session {
     const p = this.race.players[0] ?? this.race.cars[0];
     await this.engine.prepare(new THREE.Vector3(p.x, p.y + 1.2, p.z));
     this.frame(0.016, true);
+    if (this.cams[0]) this.fx.warm(this.cams[0].cam);
   }
 
   dispose() {

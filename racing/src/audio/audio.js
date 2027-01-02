@@ -4,6 +4,8 @@ import { bed, engineLoop, hit } from "./synth.js";
 const SR = 32000;
 const STEPS = [0.2, 0.42, 0.68, 0.95]; // shares of the red line that are rendered
 const ONE = ["crash", "boom", "kometa", "zalp", "volna", "kapkan", "forsazh", "kupol", "stena", "remont", "blocked", "pickup", "merge", "count", "go", "tick", "click", "empty", "lap", "win", "shift", "pop", "land"];
+/** Exact length of each loop in seconds: bars * 4 beats * 60 / tempo. */
+const LOOP = { menu: (32 * 240) / 88, city: (56 * 240) / 118, port: (80 * 240) / 172, canyon: (60 * 240) / 126, coast: (80 * 240) / 174 };
 export const MUSIC = { menu: "menu", port: "port", city: "city", canyon: "canyon", coast: "coast" };
 
 /** Mixes engines, tyres, blasts and music. Silent until the first click, as browsers demand. */
@@ -247,16 +249,33 @@ export class Audio {
     const t = this.ctx.currentTime;
     if (old) {
       old.g.gain.setTargetAtTime(0, t, 0.5);
-      setTimeout(() => old.el.pause(), 2500);
+      old.s.stop(t + 3);
+      this.track = null;
     }
-    const a = new window.Audio(`assets/music/${name}.mp3`);
-    a.loop = true;
-    const g = this.ctx.createGain();
-    g.gain.value = 0;
-    g.gain.setTargetAtTime(1, t, 0.6);
-    this.ctx.createMediaElementSource(a).connect(g).connect(this.music);
-    a.play().catch(() => {});
-    this.track = { el: a, g };
+    this.#song(name).then((b) => {
+      if (!b || this.playing !== name) return;
+      const s = this.ctx.createBufferSource();
+      s.buffer = b;
+      s.loop = true;
+      s.loopStart = 0.12;
+      s.loopEnd = 0.12 + LOOP[name];
+      const g = this.ctx.createGain();
+      g.gain.value = 0;
+      g.gain.setTargetAtTime(1, this.ctx.currentTime, 0.6);
+      s.connect(g).connect(this.music);
+      s.start();
+      this.track = { s, g };
+    });
+  }
+
+  /** Decoded music is large, so only the last two pieces stay in memory. */
+  async #song(name) {
+    this.songs ??= new Map();
+    if (!this.songs.has(name)) {
+      this.songs.set(name, fetch(`assets/music/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status)))).then((b) => this.ctx.decodeAudioData(b)).catch((e) => (console.warn("music", name, e.message), null)));
+      if (this.songs.size > 2) this.songs.delete(this.songs.keys().next().value);
+    }
+    return this.songs.get(name);
   }
 
   menuTick() {
